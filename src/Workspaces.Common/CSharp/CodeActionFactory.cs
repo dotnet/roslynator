@@ -58,7 +58,7 @@ internal static class CodeActionFactory
 
         TriviaBlock block = TriviaBlock.FromBetween(first, second);
 
-        if (!block.ContainsComment)
+        if (block.Success && !block.ContainsComment)
         {
             string? indentation = null;
 
@@ -71,7 +71,7 @@ internal static class CodeActionFactory
 
         TriviaBlock block2 = TriviaBlock.FromBetween(second, third);
 
-        if (!block2.ContainsComment)
+        if (block2.Success && !block2.ContainsComment)
         {
             TextChange textChange = GetTextChangeForNewLine(block2, configOptions, newLineReplacement: newLineReplacement, cancellationToken: context.CancellationToken);
             textChanges.Add(textChange);
@@ -116,13 +116,22 @@ internal static class CodeActionFactory
         SyntaxNode root = (await context.GetSyntaxRootAsync().ConfigureAwait(false))!;
         Diagnostic diagnostic = context.Diagnostics[0];
 
+        TriviaBlock block = CreateBlock(root, context.Span.Start);
+
+        // A statement that is still being typed can produce a block that cannot be classified
+        // (a missing ';' followed by skipped tokens, e.g. "var x.ToString();"). Register no code fix
+        // for it instead of throwing, which disables the code fix provider in the IDE.
+        if (!block.Success)
+            return;
+
+        Debug.Assert(context.Span.Start == block.Position);
+
         TextChange textChange = GetTextChangeForNewLine(
-            root,
-            context.Span.Start,
+            block,
             context.Document.GetConfigOptions(root.SyntaxTree),
             indentation,
             increaseIndentation: increaseIndentation,
-            context.CancellationToken);
+            cancellationToken: context.CancellationToken);
 
         CodeAction codeAction = CodeAction.Create(
             title ?? ((textChange.NewText?.Length == 0) ? "Remove newline" : "Add newline"),
@@ -130,21 +139,6 @@ internal static class CodeActionFactory
             EquivalenceKey.Create(diagnostic));
 
         context.RegisterCodeFix(codeAction, diagnostic);
-    }
-
-    private static TextChange GetTextChangeForNewLine(
-        SyntaxNode root,
-        int position,
-        AnalyzerConfigOptions configOptions,
-        string? indentation = null,
-        bool increaseIndentation = false,
-        CancellationToken cancellationToken = default)
-    {
-        TriviaBlock block = CreateBlock(root, position);
-
-        Debug.Assert(position == block.Position);
-
-        return GetTextChangeForNewLine(block, configOptions, indentation: indentation, increaseIndentation: increaseIndentation, cancellationToken: cancellationToken);
     }
 
     public static TextChange GetTextChangeForBlankLine(TriviaBlock block)
