@@ -1,6 +1,8 @@
 # Roslynator.Testing.CSharp.Xunit
 
-Testing framework for unit-testing [Roslyn](https://github.com/dotnet/roslyn) analyzers, refactorings, and code fixes.
+Testing framework for unit-testing [Roslyn](https://github.com/dotnet/roslyn) analyzers, refactorings, and code fixes with xunit v2.
+
+For xunit.v3 use [Roslynator.Testing.CSharp.XunitV3](https://www.nuget.org/packages/Roslynator.Testing.CSharp.XunitV3) instead.
 
 ## Choosing the Roslyn version
 

@@ -9,6 +9,7 @@ dotnet nuget push "../out/release/Roslynator.CSharp.Workspaces.*.nupkg" --source
 dotnet nuget push "../out/release/Roslynator.Testing.Common.*.nupkg" --source $nugetSource --api-key $apiKey
 dotnet nuget push "../out/release/Roslynator.Testing.CSharp.*.nupkg" --source $nugetSource --api-key $apiKey
 dotnet nuget push "../out/release/Roslynator.Testing.CSharp.Xunit.*.nupkg" --source $nugetSource --api-key $apiKey
+dotnet nuget push "../out/release/Roslynator.Testing.CSharp.XunitV3.*.nupkg" --source $nugetSource --api-key $apiKey
 dotnet nuget push "../out/release/Roslynator.Testing.CSharp.MSTest.*.nupkg" --source $nugetSource --api-key $apiKey
 
 dotnet nuget push "../out/release/Roslynator.Analyzers.*.nupkg" --source $nugetSource --api-key $apiKey
