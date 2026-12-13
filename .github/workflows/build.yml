@@ -374,7 +374,8 @@ jobs:
 
   publish_vs_extension:
     needs: build_vs_extension
-    runs-on: windows-latest
+    # VsixPublisher from the VS 2026 SDK (windows-latest/windows-2025) fails with VsixPub0031 (Microsoft.Identity.Client load error)
+    runs-on: windows-2022
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     steps:
       - uses: actions/download-artifact@v4
