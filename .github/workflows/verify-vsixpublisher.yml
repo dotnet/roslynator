@@ -1,0 +1,23 @@
+# TEMPORARY: verifies VsixPublisher authentication per runner image. Remove before merging.
+name: verify-vsixpublisher
+
+on:
+  push:
+    branches: [ fix/vs-extension-publish-runner ]
+
+jobs:
+  login:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-2022, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: VsixPublisher login (no publish)
+        run: |
+          $visualStudioPath = vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VSSDK -property installationPath
+          vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VSSDK -property catalog_productDisplayVersion
+          $vsixPublisher = Join-Path "$visualStudioPath" "VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe"
+          Write-Host "VsixPublisher: $vsixPublisher"
+          & "$vsixPublisher" login -personalAccessToken ${{ secrets.VS_MARKETPLACE_TOKEN }} -publisherName josefpihrt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
