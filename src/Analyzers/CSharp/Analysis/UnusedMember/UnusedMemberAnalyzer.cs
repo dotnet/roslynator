@@ -57,7 +57,7 @@ public sealed class UnusedMemberAnalyzer : BaseDiagnosticAnalyzer
 
         INamedTypeSymbol declarationSymbol = null;
         ImmutableArray<AttributeData> attributes = default;
-        bool isInlineArray = false;
+        var isInlineArray = false;
 
 #if ROSLYN_4_0
         if (typeDeclaration.IsKind(SyntaxKind.StructDeclaration, SyntaxKind.RecordStructDeclaration))
