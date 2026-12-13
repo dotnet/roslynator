@@ -1,4 +1,4 @@
-# TEMPORARY: verifies VsixPublisher authentication per runner image. Remove before merging.
+# TEMPORARY: verifies VsixPublisher authentication with the publisher from Microsoft.VSSDK.BuildTools. Remove before merging.
 name: verify-vsixpublisher
 
 on:
@@ -7,17 +7,21 @@ on:
 
 jobs:
   login:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ windows-2022, windows-latest ]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - name: VsixPublisher login (no publish)
         run: |
-          $visualStudioPath = vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VSSDK -property installationPath
-          vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VSSDK -property catalog_productDisplayVersion
-          $vsixPublisher = Join-Path "$visualStudioPath" "VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe"
+          $package = Join-Path $env:RUNNER_TEMP "microsoft.vssdk.buildtools.$env:VSSDK_VERSION.nupkg"
+          $directory = Join-Path $env:RUNNER_TEMP "vssdk-buildtools"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$env:VSSDK_VERSION/microsoft.vssdk.buildtools.$env:VSSDK_VERSION.nupkg" -OutFile $package
+          $sha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($package)))
+          if ($sha512 -cne $env:VSSDK_SHA512) { throw "Microsoft.VSSDK.BuildTools $env:VSSDK_VERSION has SHA-512 $sha512, expected $env:VSSDK_SHA512." }
+          Expand-Archive -Path $package -DestinationPath $directory -Force
+          $vsixPublisher = Join-Path $directory "tools\vssdk\bin\VsixPublisher.exe"
+          if (-not (Test-Path $vsixPublisher)) { throw "VsixPublisher.exe not found in Microsoft.VSSDK.BuildTools $env:VSSDK_VERSION." }
           Write-Host "VsixPublisher: $vsixPublisher"
           & "$vsixPublisher" login -personalAccessToken ${{ secrets.VS_MARKETPLACE_TOKEN }} -publisherName josefpihrt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        env:
+          VSSDK_VERSION: 18.9.820
+          VSSDK_SHA512: R13VOYo+/h05Aycz6O1RRRblxDL9YTI+TMKsCwAOkoj0S8t0oH1E/9mRLtciTmUQlcvReNpjtmDoqJOAJKXU/Q==
