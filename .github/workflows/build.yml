@@ -391,10 +391,7 @@ jobs:
           $sha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($package)))
           if ($sha512 -cne $env:VSSDK_SHA512) { throw "Microsoft.VSSDK.BuildTools $env:VSSDK_VERSION has SHA-512 $sha512, expected $env:VSSDK_SHA512." }
           Expand-Archive -Path $package -DestinationPath $directory -Force
-          $vsixPublisher = Join-Path $directory "tools\vssdk\bin\VsixPublisher.exe"
-          if (-not (Test-Path $vsixPublisher)) { throw "VsixPublisher.exe not found in Microsoft.VSSDK.BuildTools $env:VSSDK_VERSION." }
-          & "$vsixPublisher" publish -payload Roslynator.VisualStudio.vsix -publishManifest manifest.json -personalAccessToken ${{ secrets.VS_MARKETPLACE_TOKEN }}
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$directory\tools\vssdk\bin\VsixPublisher.exe" publish -payload Roslynator.VisualStudio.vsix -publishManifest manifest.json -personalAccessToken ${{ secrets.VS_MARKETPLACE_TOKEN }}
         working-directory: vs_extension
         name: Publish VS extension to Marketplace
         env:
