@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-13
+
 ### Added
 
 - [Testing Framework] Add package `Roslynator.Testing.CSharp.XunitV3` for test projects that use [xunit.v3](https://xunit.net/docs/getting-started/v3/whats-new) ([PR](https://github.com/dotnet/roslynator/pull/1873))
