@@ -381,9 +381,19 @@ jobs:
         with:
           name: vs_extension
           path: vs_extension
+      # VsixPublisher.exe installed with VS 2026 on the runner fails with VsixPub0031
+      # (it references Microsoft.Identity.Client 4.85.2.0 but its config redirects only up to 4.84.1.0).
+      # Use the VsixPublisher.exe shipped in Microsoft.VSSDK.BuildTools instead (keep the version in sync with src/VisualStudio/VisualStudio.csproj).
       - run: |
-          $visualStudioPath = vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VSSDK -property installationPath
-          $vsixPublisher = Join-Path "$visualStudioPath" "VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe"
-          & "$vsixPublisher" publish -payload Roslynator.VisualStudio.vsix -publishManifest manifest.json -personalAccessToken ${{ secrets.VS_MARKETPLACE_TOKEN }}
+          $package = Join-Path $env:RUNNER_TEMP "microsoft.vssdk.buildtools.$env:VSSDK_VERSION.nupkg"
+          $directory = Join-Path $env:RUNNER_TEMP "vssdk-buildtools"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$env:VSSDK_VERSION/microsoft.vssdk.buildtools.$env:VSSDK_VERSION.nupkg" -OutFile $package
+          $sha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($package)))
+          if ($sha512 -cne $env:VSSDK_SHA512) { throw "Microsoft.VSSDK.BuildTools $env:VSSDK_VERSION has SHA-512 $sha512, expected $env:VSSDK_SHA512." }
+          Expand-Archive -Path $package -DestinationPath $directory -Force
+          & "$directory\tools\vssdk\bin\VsixPublisher.exe" publish -payload Roslynator.VisualStudio.vsix -publishManifest manifest.json -personalAccessToken ${{ secrets.VS_MARKETPLACE_TOKEN }}
         working-directory: vs_extension
         name: Publish VS extension to Marketplace
+        env:
+          VSSDK_VERSION: 18.9.820
+          VSSDK_SHA512: R13VOYo+/h05Aycz6O1RRRblxDL9YTI+TMKsCwAOkoj0S8t0oH1E/9mRLtciTmUQlcvReNpjtmDoqJOAJKXU/Q==
