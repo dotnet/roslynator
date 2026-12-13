@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzer [RCS1013](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1013) to report predefined type names in cref member and parameter lists ([PR](https://github.com/dotnet/roslynator/pull/1864))
 - Fix analyzer [RCS1141](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1141) to not report unnamed parameters of an extension block (`extension(Stream)`) ([PR](https://github.com/dotnet/roslynator/pull/1868) by @EnesKartal)
 - Fix analyzer [RCS1146](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1146) to not throw when the left operand of a comparison is a null literal (`null != x && null == x.Flag`) ([PR](https://github.com/dotnet/roslynator/pull/1862))
+- Fix analyzers [RCS1169](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1169) and [RCS1213](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1213) to not report the element field of a struct marked with `[InlineArray]` ([PR](https://github.com/dotnet/roslynator/pull/1870) by @EnesKartal)
 - [CLI] Fix `NullReferenceException` in `rename-symbol` when `--dry-run` is used or a rename is skipped ([PR](https://github.com/dotnet/roslynator/pull/1847))
 - [CLI] Fix `rename-symbol` failing on anonymous methods without a parameter list (`delegate { }`) when renaming locals ([PR](https://github.com/dotnet/roslynator/pull/1848))
 
