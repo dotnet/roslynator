@@ -383,6 +383,10 @@ public sealed class FixFormattingOfListAnalyzer : BaseDiagnosticAnalyzer
         if (block is null)
         {
             startIndex = line.EndIncludingLineBreak;
+
+            if (!node.FullSpan.Contains(startIndex))
+                return default;
+
             openToken = node.FindToken(startIndex);
 
             if (AnalyzeToken(openToken, isOpen: true))
