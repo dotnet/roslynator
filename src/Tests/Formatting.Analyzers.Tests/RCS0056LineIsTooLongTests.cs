@@ -1938,4 +1938,30 @@ class C
 }
 """");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.LineIsTooLong)]
+    public async Task TestArgumentList_SingleArgumentFollowedByLineBreak()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    string M(string value)
+    {
+[|        return string.Concat(value.Trim().ToUpperInvariant().Replace("a", "b").Replace("c", "d").Replace("e", "f").Normalize()|]
+        );
+    }
+}
+""",
+"""
+class C
+{
+    string M(string value)
+    {
+        return string.Concat(
+            value.Trim().ToUpperInvariant().Replace("a", "b").Replace("c", "d").Replace("e", "f").Normalize()
+        );
+    }
+}
+""");
+    }
 }
