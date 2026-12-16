@@ -77,6 +77,9 @@ internal static class CodeActionFactory
             textChanges.Add(textChange);
         }
 
+        if (textChanges.Count == 0)
+            return;
+
         string title = (position >= second.Span.End)
             ? $"Place new line before '{second}'"
             : $"Place new line after '{second}'";
@@ -96,6 +99,9 @@ internal static class CodeActionFactory
         int position = context.Span.Start;
 
         TriviaBlock block = CreateBlock(root, position);
+
+        if (!block.Success)
+            return;
 
         TextChange textChange = GetTextChangeForBlankLine(block);
 
