@@ -297,7 +297,7 @@ internal readonly struct TriviaBlock
                 }
                 default:
                 {
-                    Debug.Fail(trivia.Kind().ToString());
+                    // Other trivia, such as conflict markers in unfinished code, cannot be classified.
                     return default;
                 }
             }
