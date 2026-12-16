@@ -53,6 +53,11 @@ internal static class CodeActionFactory
             third = second.GetNextToken();
         }
 
+        // The diagnostic can point inside skipped tokens, in which case FindToken returns a
+        // different token. Do not offer a fix around an unrelated token.
+        if (!tokenPredicate(second))
+            return;
+
         AnalyzerConfigOptions configOptions = context.Document.GetConfigOptions(root.SyntaxTree);
         var textChanges = new List<TextChange>();
 

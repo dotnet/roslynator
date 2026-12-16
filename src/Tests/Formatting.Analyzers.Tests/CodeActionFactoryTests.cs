@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -52,7 +53,7 @@ public class CodeActionFactoryTests
     [Fact]
     public async Task RegisterCodeFixesAsync_IncompleteStatementAroundArrowToken_RegistersNoFix()
     {
-        const string source = "class C { string M() § => § ; }";
+        const string source = "class C { string M() . => ; }";
 
         var actions = await RegisterCodeFixesAsync(
             source,
@@ -65,7 +66,54 @@ public class CodeActionFactoryTests
     [Fact]
     public async Task RegisterCodeFixesAsync_IncompleteStatementAroundEqualsToken_RegistersNoFix()
     {
-        const string source = "class C { int x § = § ; }";
+        const string source = "class C { int x . = 1 ; }";
+
+        var actions = await RegisterCodeFixesAsync(
+            source,
+            DiagnosticRules.PlaceNewLineAfterOrBeforeEqualsToken,
+            source.IndexOf("=", StringComparison.Ordinal));
+
+        Assert.Empty(actions);
+    }
+
+    [Fact]
+    public async Task RegisterCodeFixesAsync_EqualsTokenNextToSkippedTokens_RegistersFixForValidSide()
+    {
+        const string source = "class C { int x = 1 ) ; }";
+
+        var actions = await RegisterCodeFixesAsync(
+            source,
+            DiagnosticRules.PlaceNewLineAfterOrBeforeEqualsToken,
+            source.IndexOf("=", StringComparison.Ordinal));
+
+        CodeAction action = Assert.Single(actions);
+        var operations = await action.GetOperationsAsync(CancellationToken.None);
+        var changedSolution = Assert.Single(operations.OfType<ApplyChangesOperation>()).ChangedSolution;
+        var changedDocument = Assert.Single(changedSolution.Projects.Single().Documents);
+        Assert.NotEqual(source, (await changedDocument.GetTextAsync()).ToString());
+    }
+
+    [Fact]
+    public async Task RegisterCodeFixesAsync_ArrowTokenNextToSkippedTokens_RegistersFixForValidSide()
+    {
+        const string source = "class C { string M() => 1 ) ; }";
+
+        var actions = await RegisterCodeFixesAsync(
+            source,
+            DiagnosticRules.PlaceNewLineAfterOrBeforeArrowToken,
+            source.IndexOf("=>", StringComparison.Ordinal));
+
+        CodeAction action = Assert.Single(actions);
+        var operations = await action.GetOperationsAsync(CancellationToken.None);
+        var changedSolution = Assert.Single(operations.OfType<ApplyChangesOperation>()).ChangedSolution;
+        var changedDocument = Assert.Single(changedSolution.Projects.Single().Documents);
+        Assert.NotEqual(source, (await changedDocument.GetTextAsync()).ToString());
+    }
+
+    [Fact]
+    public async Task RegisterCodeFixesAsync_TokenBetweenMultiLineComments_RegistersNoFix()
+    {
+        const string source = "class C { int x /*a*/ = /*b*/ 1; }";
 
         var actions = await RegisterCodeFixesAsync(
             source,
@@ -78,7 +126,7 @@ public class CodeActionFactoryTests
     [Fact]
     public async Task RegisterCodeFixesAsync_IncompleteBlankLine_RegistersNoFix()
     {
-        const string source = "class C { void M() {} § void N() {} }";
+        const string source = "class C { void M() {} . void N() {} }";
 
         var actions = await RegisterCodeFixesAsync(
             source,
