@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- [CLI] Simplify the internals of `rename-symbol` without changing its behavior ([PR](https://github.com/dotnet/roslynator/pull/1867))
+
 ## [5.1.0] - 2026-12-13
 
 ### Added
