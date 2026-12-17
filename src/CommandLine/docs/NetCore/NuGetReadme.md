@@ -4,7 +4,7 @@
 
 ## Requirements
 
-.NET SDK 8, 9, 10, or 11.
+.NET SDK 8, 9, 10 or 11.
 
 ## Installation
 
