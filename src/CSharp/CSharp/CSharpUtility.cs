@@ -705,29 +705,17 @@ internal static class CSharpUtility
 
     public static TypeParameterListSyntax? GetTypeParameterList(SyntaxNode declaration)
     {
+        if (declaration is TypeDeclarationSyntax typeDeclaration)
+            return typeDeclaration.TypeParameterList;
+
         switch (declaration.Kind())
         {
-            case SyntaxKind.ClassDeclaration:
-                return ((ClassDeclarationSyntax)declaration).TypeParameterList;
-            case SyntaxKind.InterfaceDeclaration:
-                return ((InterfaceDeclarationSyntax)declaration).TypeParameterList;
-            case SyntaxKind.StructDeclaration:
-                return ((StructDeclarationSyntax)declaration).TypeParameterList;
             case SyntaxKind.MethodDeclaration:
                 return ((MethodDeclarationSyntax)declaration).TypeParameterList;
             case SyntaxKind.DelegateDeclaration:
                 return ((DelegateDeclarationSyntax)declaration).TypeParameterList;
             case SyntaxKind.LocalFunctionStatement:
                 return ((LocalFunctionStatementSyntax)declaration).TypeParameterList;
-            case SyntaxKind.RecordDeclaration:
-#if ROSLYN_4_0
-            case SyntaxKind.RecordStructDeclaration:
-#endif
-                return ((RecordDeclarationSyntax)declaration).TypeParameterList;
-#if ROSLYN_5_0
-            case SyntaxKind.ExtensionBlockDeclaration:
-                return ((ExtensionBlockDeclarationSyntax)declaration).TypeParameterList;
-#endif
             default:
                 return null;
         }
