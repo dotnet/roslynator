@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fix analyzer [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) ([PR](https://github.com/dotnet/roslynator/pull/1742) by @MattFromRVA)
+- Fix code fix for [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) to not move the semicolon to a new line ([PR](https://github.com/dotnet/roslynator/pull/1742) by @MattFromRVA)
 
 ## [5.1.0] - 2026-12-13
 
