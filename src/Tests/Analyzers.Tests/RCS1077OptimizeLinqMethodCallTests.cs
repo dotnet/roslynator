@@ -1658,4 +1658,101 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
+    public async Task Test_CallConvertAllInsteadOfSelectAndToList_IReadOnlyList()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    void M(List<object> items)
+    {
+        IReadOnlyList<string> x = items
+            .[|Select(f => f.ToString())
+            .ToList()|];
+    }
+}
+", @"
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    void M(List<object> items)
+    {
+        IReadOnlyList<string> x = items
+            .ConvertAll(f => f.ToString());
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
+    public async Task Test_CallConvertAllInsteadOfSelectAndToList_PreservesSingleLineCommentInRemovedSegment()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    void M(List<object> items)
+    {
+        var x = items
+            .[|Select(f => f.ToString()) // keep this
+            .ToList()|];
+    }
+}
+", @"
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    void M(List<object> items)
+    {
+        var x = items
+            .ConvertAll(f => f.ToString()) // keep this
+            ;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
+    public async Task Test_CallConvertAllInsteadOfSelectAndToList_PreservesMultipleCommentsInRemovedSegment()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    void M(List<object> items)
+    {
+        var x = items
+            .[|Select(f => f.ToString()) // first
+            // second
+            /* third */.ToList()|];
+    }
+}
+", @"
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    void M(List<object> items)
+    {
+        var x = items
+            .ConvertAll(f => f.ToString()) // first
+            // second
+            /* third */;
+    }
+}
+");
+    }
 }

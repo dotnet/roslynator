@@ -593,18 +593,16 @@ public sealed class OptimizeLinqMethodCallCodeFixProvider : BaseCodeFixProvider
 
         InvocationExpressionSyntax newInvocationExpression = ChangeInvokedMethodName(selectInvocation, "ConvertAll");
 
-        IEnumerable<SyntaxTrivia> removedTrivia = toListInvocation.DescendantTrivia(
-            TextSpan.FromBounds(selectInvocation.Span.End, toListInvocation.Span.End));
+        List<SyntaxTrivia> removedTrivia = toListInvocation
+            .DescendantTrivia(TextSpan.FromBounds(selectInvocation.Span.End, toListInvocation.Span.End))
+            .ToList();
 
-        if (removedTrivia.Any(f => !f.IsWhitespaceOrEndOfLineTrivia()))
-        {
-            newInvocationExpression = newInvocationExpression.WithTrailingTrivia(
-                removedTrivia.Where(f => !f.IsWhitespaceOrEndOfLineTrivia()).Concat(toListInvocation.GetTrailingTrivia()));
-        }
-        else
-        {
-            newInvocationExpression = newInvocationExpression.WithTrailingTrivia(toListInvocation.GetTrailingTrivia());
-        }
+        // Single-line comment must stay terminated by a new line, otherwise it would comment out the code that follows
+        if (!removedTrivia.Any(f => f.IsKind(SyntaxKind.SingleLineCommentTrivia)))
+            removedTrivia.RemoveAll(f => f.IsWhitespaceOrEndOfLineTrivia());
+
+        newInvocationExpression = newInvocationExpression.WithTrailingTrivia(
+            removedTrivia.Concat(toListInvocation.GetTrailingTrivia()));
 
         return document.ReplaceNodeAsync(toListInvocation, newInvocationExpression, cancellationToken);
     }
