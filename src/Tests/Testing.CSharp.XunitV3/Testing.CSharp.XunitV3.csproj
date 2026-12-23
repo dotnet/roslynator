@@ -1,0 +1,51 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Version>$(RoslynatorTestingVersion)</Version>
+    <AssemblyName>Roslynator.Testing.CSharp.XunitV3</AssemblyName>
+    <!-- Same namespace as Roslynator.Testing.CSharp.Xunit so that moving from xunit v2 to xunit.v3 only requires swapping the package reference. -->
+    <RootNamespace>Roslynator.Testing.CSharp.Xunit</RootNamespace>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <DocumentationFile>bin\$(Configuration)\$(TargetFramework)\$(AssemblyName).xml</DocumentationFile>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Roslynator.Testing.CSharp.XunitV3</PackageId>
+    <PackageVersion>$(RoslynatorTestingPackageVersion)</PackageVersion>
+    <Company></Company>
+    <Description>Testing framework for Roslyn analyzers, refactorings and code fixes (xunit.v3).</Description>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/dotnet/roslynator</PackageProjectUrl>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReleaseNotes></PackageReleaseNotes>
+    <PackageTags>Roslyn;CodeAnalysis;Test;UnitTest;xunit;xunit.v3</PackageTags>
+    <PackageReadmeFile>docs/README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/dotnet/roslynator.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.assert" Version="1.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Testing.CSharp\Testing.CSharp.csproj" />
+  </ItemGroup>
+
+  <!-- The verifiers are shared with Roslynator.Testing.CSharp.Xunit; only the assertion library differs. -->
+  <ItemGroup>
+    <Compile Include="..\Testing.CSharp.Xunit\Testing\**\*.cs" LinkBase="Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\..\images\roslynator-logo-small.png" Pack="true" PackagePath="icon.png" Visible="false" />
+    <None Include="docs\NuGetReadme.md" Pack="true" PackagePath="docs\README.md" />
+  </ItemGroup>
+
+</Project>

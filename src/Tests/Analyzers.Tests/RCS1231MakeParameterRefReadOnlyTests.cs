@@ -122,6 +122,25 @@ readonly struct C
 ", options: Options.AddAllowedCompilerDiagnosticId("CS0100"));
     }
 
+#if ROSLYN_TEST_4_12_OR_GREATER
+    // Test source uses 'params ReadOnlySpan<T>' (params collections, C# 13 / Roslyn 4.12).
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_ParamsReadOnlySpan()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System;
+
+readonly struct C
+{
+    void M(params ReadOnlySpan<C> c)
+    {
+    }
+}
+");
+    }
+
+#endif
+
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
     public async Task TestNoDiagnostic_MethodReferencedAsMethodGroup()
     {
@@ -181,6 +200,22 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_RefStruct_Returned()
+    {
+        await VerifyNoDiagnosticAsync(@"
+public readonly ref struct RefStruct;
+
+public static class Methods
+{
+    public static RefStruct DoSomething(RefStruct @struct)
+    {
+        return @struct;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
     public async Task TestNoDiagnostic_ExpressionTree()
     {
         await VerifyNoDiagnosticAsync(@"
@@ -199,6 +234,49 @@ class C
     }
 
     public DateTime P { get; set; }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_CancellationToken_SyncTaskReturningMethod()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System.Threading;
+using System.Threading.Tasks;
+
+class C
+{
+    public Task DoThatWay(CancellationToken cancellationToken)
+    {
+        return Task.FromCanceled(cancellationToken);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task Test_ReadOnlyStruct_SyncTaskReturningMethod()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Threading.Tasks;
+
+readonly struct C
+{
+    public Task<int> M(C [|c|])
+    {
+        return Task.FromResult(c.GetHashCode());
+    }
+}
+", @"
+using System.Threading.Tasks;
+
+readonly struct C
+{
+    public Task<int> M(in C c)
+    {
+        return Task.FromResult(c.GetHashCode());
+    }
 }
 ");
     }

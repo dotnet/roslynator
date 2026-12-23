@@ -22,7 +22,7 @@ internal static class UseElementAccessAnalysis
             return false;
 
         ExtensionMethodSymbolInfo reducedExtensionMethodInfo = semanticModel.GetReducedExtensionMethodInfo(invocationExpression, cancellationToken);
-        IMethodSymbol methodSymbol = reducedExtensionMethodInfo.Symbol;
+        IMethodSymbol? methodSymbol = reducedExtensionMethodInfo.Symbol;
 
         if (methodSymbol is null)
             return false;
@@ -30,10 +30,22 @@ internal static class UseElementAccessAnalysis
         if (!IsLinqElementAt(methodSymbol, allowImmutableArrayExtension: true))
             return false;
 
-        ITypeSymbol typeSymbol = semanticModel.GetTypeSymbol(invocationInfo.Expression, cancellationToken);
+        ITypeSymbol? typeSymbol = semanticModel.GetTypeSymbol(invocationInfo.Expression, cancellationToken);
+
+        if (typeSymbol is null)
+            return false;
 
         if (!HasAccessibleIndexer(typeSymbol, reducedExtensionMethodInfo.ReducedSymbolOrSymbol.ReturnType, semanticModel, invocationExpression.SpanStart))
             return false;
+
+        // GetSpeculativeSymbolInfo cannot bind a MemberBindingExpression (conditional access,
+        // e.g. 'x?.Values.ElementAt(0)') as a standalone expression, so the speculative element
+        // access below would throw. That binding's only purpose is infinite-recursion detection,
+        // which we intentionally skip here. The recursion scenario is still technically reachable
+        // via conditional access (a member returning the enclosing indexer's type), but it's rare
+        // enough that we accept not guarding it in order to fix the crash.
+        if (invocationInfo.Expression.IsKind(SyntaxKind.MemberBindingExpression))
+            return true;
 
         ElementAccessExpressionSyntax elementAccess = SyntaxFactory.ElementAccessExpression(
             invocationInfo.Expression,
@@ -55,7 +67,7 @@ internal static class UseElementAccessAnalysis
             return false;
 
         ExtensionMethodSymbolInfo reducedExtensionMethodInfo = semanticModel.GetReducedExtensionMethodInfo(invocationInfo.InvocationExpression, cancellationToken);
-        IMethodSymbol methodSymbol = reducedExtensionMethodInfo.Symbol;
+        IMethodSymbol? methodSymbol = reducedExtensionMethodInfo.Symbol;
 
         if (methodSymbol is null)
             return false;
@@ -63,9 +75,10 @@ internal static class UseElementAccessAnalysis
         if (!IsLinqExtensionOfIEnumerableOfTWithoutParameters(methodSymbol, "First", allowImmutableArrayExtension: true))
             return false;
 
-        ITypeSymbol typeSymbol = semanticModel.GetTypeSymbol(invocationInfo.Expression, cancellationToken);
+        ITypeSymbol? typeSymbol = semanticModel.GetTypeSymbol(invocationInfo.Expression, cancellationToken);
 
-        return HasAccessibleIndexer(typeSymbol, reducedExtensionMethodInfo.ReducedSymbolOrSymbol.ReturnType, semanticModel, invocationInfo.InvocationExpression.SpanStart);
+        return typeSymbol is not null
+            && HasAccessibleIndexer(typeSymbol, reducedExtensionMethodInfo.ReducedSymbolOrSymbol.ReturnType, semanticModel, invocationInfo.InvocationExpression.SpanStart);
     }
 
     public static bool IsFixableLast(
@@ -83,7 +96,7 @@ internal static class UseElementAccessAnalysis
             return false;
 
         ExtensionMethodSymbolInfo reducedExtensionMethodInfo = semanticModel.GetReducedExtensionMethodInfo(invocationInfo.InvocationExpression, cancellationToken);
-        IMethodSymbol methodSymbol = reducedExtensionMethodInfo.Symbol;
+        IMethodSymbol? methodSymbol = reducedExtensionMethodInfo.Symbol;
 
         if (methodSymbol is null)
             return false;
@@ -91,9 +104,10 @@ internal static class UseElementAccessAnalysis
         if (!IsLinqExtensionOfIEnumerableOfTWithoutParameters(methodSymbol, "Last", allowImmutableArrayExtension: true))
             return false;
 
-        ITypeSymbol typeSymbol = semanticModel.GetTypeSymbol(invocationInfo.Expression, cancellationToken);
+        ITypeSymbol? typeSymbol = semanticModel.GetTypeSymbol(invocationInfo.Expression, cancellationToken);
 
-        return HasAccessibleIndexer(typeSymbol, reducedExtensionMethodInfo.ReducedSymbolOrSymbol.ReturnType, semanticModel, invocationInfo.InvocationExpression.SpanStart);
+        return typeSymbol is not null
+            && HasAccessibleIndexer(typeSymbol, reducedExtensionMethodInfo.ReducedSymbolOrSymbol.ReturnType, semanticModel, invocationInfo.InvocationExpression.SpanStart);
     }
 
     private static bool CheckInfiniteRecursion(
@@ -102,11 +116,11 @@ internal static class UseElementAccessAnalysis
         SemanticModel semanticModel,
         CancellationToken cancellationToken)
     {
-        ISymbol symbol = semanticModel.GetEnclosingSymbol(position, cancellationToken);
+        ISymbol? symbol = semanticModel.GetEnclosingSymbol(position, cancellationToken);
 
         if (symbol is not null)
         {
-            IPropertySymbol propertySymbol = null;
+            IPropertySymbol? propertySymbol = null;
 
             if (symbol.Kind == SymbolKind.Property)
             {

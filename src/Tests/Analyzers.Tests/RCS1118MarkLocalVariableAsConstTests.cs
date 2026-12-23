@@ -122,4 +122,74 @@ public static class C
     }
 }");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task TestNoDiagnostic_InArgument()
+    {
+        await VerifyNoDiagnosticAsync(@"
+public static class C
+{
+    static void Foo()
+    {
+        int x = 0;
+        Bar(in x);
+    }
+
+    public static void Bar(in int p)
+    {
+    }
+}");
+    }
+
+#if ROSLYN_TEST_4_8_OR_GREATER
+    // Test source uses a 'ref readonly' parameter (C# 12 / Roslyn 4.8).
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task TestNoDiagnostic_InArgument_RefReadOnlyParameter()
+    {
+        await VerifyNoDiagnosticAsync(@"
+public static class C
+{
+    static void Foo()
+    {
+        int x = 0;
+        Bar(in x);
+    }
+
+    public static void Bar(ref readonly int p)
+    {
+    }
+}");
+    }
+
+#endif
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task Test_InParameter_WithoutInKeyword()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+public static class C
+{
+    static void Foo()
+    {
+        [|int|] x = 0;
+        Bar(x);
+    }
+
+    public static void Bar(in int p)
+    {
+    }
+}", @"
+public static class C
+{
+    static void Foo()
+    {
+        const int x = 0;
+        Bar(x);
+    }
+
+    public static void Bar(in int p)
+    {
+    }
+}");
+    }
 }

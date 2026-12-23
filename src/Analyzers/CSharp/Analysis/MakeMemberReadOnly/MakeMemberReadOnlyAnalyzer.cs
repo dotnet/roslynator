@@ -58,22 +58,9 @@ public sealed class MakeMemberReadOnlyAnalyzer : BaseDiagnosticAnalyzer
         if (typeDeclaration.Modifiers.Contains(SyntaxKind.PartialKeyword))
             return;
 
-        MakeMemberReadOnlyWalker walker = null;
+        var walker = new MakeMemberReadOnlyWalker(context.SemanticModel, context.CancellationToken);
 
-        try
-        {
-            walker = MakeMemberReadOnlyWalker.GetInstance();
-
-            walker.SemanticModel = context.SemanticModel;
-            walker.CancellationToken = context.CancellationToken;
-
-            AnalyzeTypeDeclaration(context, typeDeclaration, walker);
-        }
-        finally
-        {
-            if (walker is not null)
-                MakeMemberReadOnlyWalker.Free(walker);
-        }
+        AnalyzeTypeDeclaration(context, typeDeclaration, walker);
     }
 
     private static void AnalyzeTypeDeclaration(
@@ -85,6 +72,10 @@ public sealed class MakeMemberReadOnlyAnalyzer : BaseDiagnosticAnalyzer
 
         bool skipProperty = !DiagnosticRules.UseReadOnlyAutoProperty.IsEffective(context)
             || ((CSharpCompilation)context.Compilation).LanguageVersion < LanguageVersion.CSharp6;
+
+        bool isInlineArray = !skipField
+            && typeDeclaration.IsKind(SyntaxKind.StructDeclaration)
+            && context.SemanticModel.GetDeclaredSymbol(typeDeclaration, context.CancellationToken)?.HasAttribute(MetadataNames.System_Runtime_CompilerServices_InlineArrayAttribute) == true;
 
         Dictionary<string, (SyntaxNode node, ISymbol symbol)> symbols = walker.Symbols;
 
@@ -130,6 +121,12 @@ public sealed class MakeMemberReadOnlyAnalyzer : BaseDiagnosticAnalyzer
                         break;
 
                     var fieldDeclaration = (FieldDeclarationSyntax)memberDeclaration;
+
+                    if (isInlineArray
+                        && !fieldDeclaration.Modifiers.Contains(SyntaxKind.StaticKeyword))
+                    {
+                        break;
+                    }
 
                     foreach (VariableDeclaratorSyntax declarator in fieldDeclaration.Declaration.Variables)
                     {
