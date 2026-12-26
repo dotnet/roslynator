@@ -95,7 +95,7 @@ internal static class ConvertStatementsToIfElseRefactoring
                 }
             }
 
-            // Newer Roslyn formatter keeps the existing line break between 'else' and 'if'
+            // Formatter in Roslyn 5.3+ keeps the existing line break between 'else' and 'if'
             if (elseStatement.IsKind(SyntaxKind.IfStatement)
                 && elseStatement.GetLeadingTrivia().IsEmptyOrWhitespace())
             {
