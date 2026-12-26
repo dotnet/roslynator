@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [CLI] Add support for .NET 11 ([PR](https://github.com/dotnet/roslynator/pull/1884) by @LiorBanai)
 
+### Changed
+
+- [CLI] Bump Roslyn to 5.13.0 ([PR](https://github.com/dotnet/roslynator/pull/1892))
+
+### Removed
+
+- [CLI] Remove support for .NET 8 and .NET 9, which reached end of support ([PR](https://github.com/dotnet/roslynator/pull/1892))
+  - The tool requires .NET 10 or later to run. Projects that target older frameworks can still be analyzed.
+
 ### Fixed
 
 - Fix analyzer [RCS1134](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1134) to not report `continue` with a label (C# 15), which can target an outer loop ([PR](https://github.com/dotnet/roslynator/pull/1890) by @gvdnikhil)
