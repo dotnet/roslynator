@@ -44,8 +44,10 @@ public sealed class UseExplicitlyOrImplicitlyTypedArrayAnalyzer : BaseDiagnostic
         ImplicitOrExplicitArrayCreationAnalysis.Instance.AnalyzeImplicitCreation(ref context);
     }
 
+#if ROSLYN_4_7
     private static void AnalyzeCollectionExpression(SyntaxNodeAnalysisContext context)
     {
         ImplicitOrExplicitArrayCreationAnalysis.Instance.AnalyzeCollectionExpression(ref context);
     }
+#endif
 }

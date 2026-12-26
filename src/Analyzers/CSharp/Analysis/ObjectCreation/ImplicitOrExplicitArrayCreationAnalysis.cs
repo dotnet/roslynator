@@ -160,7 +160,9 @@ internal class ImplicitOrExplicitArrayCreationAnalysis : ImplicitOrExplicitCreat
         AnalyzeExplicit(ref context, isObvious: false, allowCollectionExpression: allowCollectionExpression);
     }
 
+#pragma warning disable RCS1163 // Parameter is used only when ROSLYN_4_7 is defined
     private bool AnalyzeExplicit(ref SyntaxNodeAnalysisContext context, bool isObvious, bool allowCollectionExpression = true)
+#pragma warning restore RCS1163
     {
         TypeStyle style = GetTypeStyle(ref context);
 
