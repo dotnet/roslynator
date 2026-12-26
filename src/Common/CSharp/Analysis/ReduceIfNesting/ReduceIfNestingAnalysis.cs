@@ -30,6 +30,13 @@ internal static class ReduceIfNestingAnalysis
         if (!IsFixable(ifStatement))
             return Fail(ifStatement);
 
+        // For a nested if statement, AnalyzeCore checks only the enclosing if statements for overlapping variables.
+        if (SyntaxInfo.StatementListInfo(ifStatement).Success
+            && IfStatementLocalVariableAnalysis.DoDeclaredVariablesOverlapWithOuterScope(ifStatement, semanticModel))
+        {
+            return Fail(ifStatement);
+        }
+
         return AnalyzeCore(ifStatement, semanticModel, SyntaxKind.None, options, cancellationToken);
     }
 
