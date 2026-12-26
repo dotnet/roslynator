@@ -51,6 +51,7 @@ internal readonly struct IsKindExpressionInfo
         SemanticModel semanticModel,
         bool walkDownParentheses = true,
         bool allowMissing = false,
+        bool syntaxNodeExtensionOnly = true,
         CancellationToken cancellationToken = default)
     {
         ExpressionSyntax expression = WalkAndCheck(node, walkDownParentheses, allowMissing);
@@ -77,7 +78,7 @@ internal readonly struct IsKindExpressionInfo
                 if (right is null)
                     break;
 
-                IsKindExpressionInfo info = Create(binaryExpression, kind, left, right, semanticModel, cancellationToken);
+                IsKindExpressionInfo info = Create(binaryExpression, kind, left, right, semanticModel, syntaxNodeExtensionOnly, cancellationToken);
 
                 if (info.Success)
                 {
@@ -85,7 +86,7 @@ internal readonly struct IsKindExpressionInfo
                 }
                 else
                 {
-                    return Create(binaryExpression, kind, right, left, semanticModel, cancellationToken);
+                    return Create(binaryExpression, kind, right, left, semanticModel, syntaxNodeExtensionOnly, cancellationToken);
                 }
             }
             case SyntaxKind.InvocationExpression:
@@ -128,6 +129,7 @@ internal readonly struct IsKindExpressionInfo
         ExpressionSyntax expression1,
         ExpressionSyntax expression2,
         SemanticModel semanticModel,
+        bool syntaxNodeExtensionOnly,
         CancellationToken cancellationToken)
     {
         switch (expression1)
@@ -139,7 +141,7 @@ internal readonly struct IsKindExpressionInfo
                 if (!invocationInfo.Success)
                     break;
 
-                if (!IsKindMethod(invocationInfo.Name, semanticModel, cancellationToken))
+                if (!IsKindMethod(invocationInfo.Name, semanticModel, syntaxNodeExtensionOnly, cancellationToken))
                     break;
 
                 return new IsKindExpressionInfo(binaryExpression, invocationInfo.Expression, expression2, (binaryExpressionKind == SyntaxKind.EqualsExpression) ? IsKindExpressionStyle.Kind : IsKindExpressionStyle.NotKind);
@@ -163,7 +165,7 @@ internal readonly struct IsKindExpressionInfo
                 }
                 else
                 {
-                    if (!IsKindMethod(memberBindingExpression.Name, semanticModel, cancellationToken))
+                    if (!IsKindMethod(memberBindingExpression.Name, semanticModel, syntaxNodeExtensionOnly, cancellationToken))
                         break;
 
                     IsKindExpressionStyle style = (binaryExpressionKind == SyntaxKind.EqualsExpression) ? IsKindExpressionStyle.KindConditional : IsKindExpressionStyle.NotKindConditional;
@@ -179,11 +181,12 @@ internal readonly struct IsKindExpressionInfo
     private static bool IsKindMethod(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
+        bool syntaxNodeExtensionOnly,
         CancellationToken cancellationToken)
     {
         return expression is IdentifierNameSyntax identifierName
             && string.Equals(identifierName.Identifier.ValueText, "Kind", StringComparison.Ordinal)
-            && CSharpSymbolUtility.IsKindExtensionMethod(expression, semanticModel, cancellationToken);
+            && CSharpSymbolUtility.IsKindMethod(expression, semanticModel, syntaxNodeExtensionOnly, cancellationToken);
     }
 
     private static bool IsIsKindMethod(
