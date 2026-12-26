@@ -54,7 +54,8 @@ For more information see the [.NET Foundation Code of Conduct](https://dotnetfou
 
 ## Command Line Tool
 
-To install the CLI:
+Check the [supported .NET SDK versions](https://josefpihrt.github.io/docs/roslynator/cli#requirements) before installing the CLI.
+
 ```sh
 dotnet tool install -g roslynator.dotnet.cli
 ```
