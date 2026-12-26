@@ -51,6 +51,14 @@ internal static class Program
                 return ExitCodes.Success;
             }
 
+            args = CommandGroups.JoinCommandName(args);
+
+            if (CommandGroups.TryGetGroupWithoutCommand(args, out string commandGroup))
+            {
+                HelpCommand.WriteCommandsHelp(commandGroup);
+                return ExitCodes.Success;
+            }
+
             bool? success = null;
 
             ParserResult<BaseCommandLineOptions> defaultResult = parser
@@ -107,6 +115,7 @@ internal static class Program
                     typeof(MigrateCommandLineOptions),
                     typeof(PhysicalLinesOfCodeCommandLineOptions),
                     typeof(RenameSymbolCommandLineOptions),
+                    typeof(RulesAuditCommandLineOptions),
                     typeof(SpellcheckCommandLineOptions),
                     typeof(FindSymbolCommandLineOptions),
                 });
@@ -189,6 +198,8 @@ internal static class Program
                             return PhysicalLinesOfCodeAsync(physicalLinesOfCodeCommandLineOptions).Result;
                         case RenameSymbolCommandLineOptions renameSymbolCommandLineOptions:
                             return RenameSymbolAsync(renameSymbolCommandLineOptions).Result;
+                        case RulesAuditCommandLineOptions rulesAuditCommandLineOptions:
+                            return RulesAuditAsync(rulesAuditCommandLineOptions).Result;
                         case SpellcheckCommandLineOptions spellcheckCommandLineOptions:
                             return SpellcheckAsync(spellcheckCommandLineOptions).Result;
                         case FindSymbolCommandLineOptions findSymbolCommandLineOptions:
@@ -342,6 +353,21 @@ internal static class Program
             return ExitCodes.Error;
 
         var command = new AnalyzeCommand(options, severityLevel, projectFilter, CreateFileSystemFilter(options));
+
+        CommandStatus status = await command.ExecuteAsync(paths, options.MSBuildPath, options.Properties);
+
+        return GetExitCode(status);
+    }
+
+    private static async Task<int> RulesAuditAsync(RulesAuditCommandLineOptions options)
+    {
+        if (!options.TryGetProjectFilter(out ProjectFilter projectFilter))
+            return ExitCodes.Error;
+
+        if (!TryParsePaths(options.Paths, out ImmutableArray<PathInfo> paths))
+            return ExitCodes.Error;
+
+        var command = new RulesAuditCommand(options, projectFilter, CreateFileSystemFilter(options));
 
         CommandStatus status = await command.ExecuteAsync(paths, options.MSBuildPath, options.Properties);
 

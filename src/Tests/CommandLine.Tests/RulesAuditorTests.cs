@@ -1,0 +1,390 @@
+// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
+
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+using Roslynator.CommandLine.Rules;
+using Xunit;
+
+namespace Roslynator.CommandLine.Tests;
+
+public static class RulesAuditorTests
+{
+    private static readonly string _root = Path.Combine(Path.GetTempPath(), "repo");
+
+    [Fact]
+    public static void Metadata_ContainsConflictingRules()
+    {
+        foreach ((string id1, string id2) in RoslynatorRules.Conflicts)
+        {
+            Assert.False(RoslynatorRules.Metadata[id1].IsRemoved);
+            Assert.False(RoslynatorRules.Metadata[id2].IsRemoved);
+        }
+
+        Assert.True(RoslynatorRules.Metadata["RCS0004"].IsRemoved);
+        Assert.Contains(new RuleOption("roslynator_empty_string_style", true), RoslynatorRules.Metadata["RCS1078"].Options);
+    }
+
+    [Fact]
+    public static async Task DisabledRuleWithoutSeverity_IsUndecided()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync("", ("RCS1208", false), ("RCS1001", true)));
+
+        Assert.Equal((RuleIssueKind.UndecidedRule, "RCS1208"), (issue.Kind, issue.RuleId));
+        Assert.Empty(issue.Edits);
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("suggestion")]
+    public static async Task DisabledRuleWithSeverity_IsDecided(string severity)
+    {
+        Assert.Empty(await AuditAsync($"dotnet_diagnostic.RCS1208.severity = {severity}", ("RCS1208", false)));
+    }
+
+    [Fact]
+    public static async Task DisabledRuleInNoWarn_IsDecided()
+    {
+        Assert.Empty(await AuditAsync(
+            [(".editorconfig", "root = true")],
+            ["A.cs"],
+            noWarn: "RCS1208",
+            ("RCS1208", false)));
+    }
+
+    [Fact]
+    public static async Task RequiredOptionNotSet()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync("dotnet_diagnostic.RCS1078.severity = warning", ("RCS1078", false)));
+
+        Assert.Equal((RuleIssueKind.MissingRequiredOption, "RCS1078"), (issue.Kind, issue.RuleId));
+        Assert.Contains("roslynator_empty_string_style", issue.Message);
+        Assert.Empty(issue.Edits);
+    }
+
+    [Theory]
+    [InlineData("dotnet_diagnostic.RCS1078.severity = warning\nroslynator_empty_string_style = literal", "RCS1078")]
+    [InlineData("dotnet_diagnostic.RCS1016.severity = warning\nroslynator_use_block_body_when_expression_spans_over_multiple_lines = true", "RCS1016")]
+    public static async Task RequiredOptionSet(string config, string id)
+    {
+        Assert.Empty(await AuditAsync(config, (id, false)));
+    }
+
+    [Fact]
+    public static async Task OptionOfDisabledRule_RuleIsEnabled()
+    {
+        const string config = "roslynator_empty_string_style = literal";
+
+        ImmutableArray<RuleIssue> issues = await AuditAsync(config, ("RCS1078", false));
+
+        // The rule is not reported again as undecided.
+        RuleIssue issue = Assert.Single(issues);
+        Assert.Equal(RuleIssueKind.IneffectiveOption, issue.Kind);
+
+        string fixedConfig = Fix(config, issues);
+
+        Assert.Equal(config + "\ndotnet_diagnostic.RCS1078.severity = suggestion", fixedConfig);
+        Assert.Empty(await AuditAsync(fixedConfig, ("RCS1078", false)));
+    }
+
+    [Fact]
+    public static async Task OptionOfExplicitlyDisabledRule_IsIgnored()
+    {
+        Assert.Empty(await AuditAsync("roslynator_empty_string_style = literal\ndotnet_diagnostic.RCS1078.severity = none", ("RCS1078", false)));
+    }
+
+    [Fact]
+    public static async Task OptionOfUnavailableRule_IsIgnored()
+    {
+        Assert.Empty(await AuditAsync("roslynator_equals_token_new_line = before", ("RCS1001", true)));
+    }
+
+    [Fact]
+    public static async Task OptionSharedByMoreRules_RuleThatRequiresOptionIsEnabled()
+    {
+        ImmutableArray<RuleIssue> issues = await AuditAsync("roslynator_arrow_token_new_line = before", ("RCS0032", false), ("RCS0062", false));
+
+        RuleIssue issue = Assert.Single(issues, f => f.Kind == RuleIssueKind.IneffectiveOption);
+        Assert.Equal("RCS0032", Assert.Single(issue.Edits).EnabledRuleId);
+
+        Assert.Equal("RCS0062", Assert.Single(issues, f => f.Kind == RuleIssueKind.UndecidedRule).RuleId);
+    }
+
+    [Fact]
+    public static async Task OptionInNestedFile_RuleIsEnabledInParentFile()
+    {
+        ImmutableArray<RuleIssue> issues = await AuditAsync(
+            [
+                (".editorconfig", "root = true\n[*.cs]\nroslynator_empty_string_style = literal"),
+                ("sub/.editorconfig", "[*.cs]\nroslynator_empty_string_style = field"),
+            ],
+            ["A.cs", "sub/B.cs"],
+            noWarn: null,
+            ("RCS1078", false));
+
+        Assert.Equal(GetPath(".editorconfig"), Assert.Single(issues).FilePath);
+    }
+
+    [Fact]
+    public static async Task RemovedRule()
+    {
+        const string config = "dotnet_diagnostic.RCS0004.severity = none\ndotnet_diagnostic.RCS1001.severity = none";
+
+        ImmutableArray<RuleIssue> issues = await AuditAsync(config, ("RCS1001", true));
+
+        Assert.Equal(RuleIssueKind.RemovedRule, Assert.Single(issues).Kind);
+        Assert.Equal("dotnet_diagnostic.RCS1001.severity = none", Fix(config, issues));
+    }
+
+    [Fact]
+    public static async Task RemovedRule_StillInReferencedAnalyzers_IsIgnored()
+    {
+        Assert.Empty(await AuditAsync("dotnet_diagnostic.RCS0004.severity = none", ("RCS0004", false)));
+    }
+
+    [Fact]
+    public static async Task DuplicateKey_LastOneIsPreserved()
+    {
+        const string config = "dotnet_diagnostic.RCS1001.severity = none\nindent_size = 4\nindent_size = 2\ndotnet_diagnostic.rcs1001.severity = error\n";
+
+        ImmutableArray<RuleIssue> issues = await AuditAsync(config, ("RCS1001", true));
+
+        Assert.Equal(RuleIssueKind.DuplicateKey, Assert.Single(issues).Kind);
+        Assert.Equal("indent_size = 4\nindent_size = 2\ndotnet_diagnostic.rcs1001.severity = error\n", Fix(config, issues));
+    }
+
+    [Fact]
+    public static async Task ConflictingRules()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync("dotnet_diagnostic.RCS1111.severity = warning", ("RCS1031", true), ("RCS1111", false)));
+
+        Assert.Equal(RuleIssueKind.ConflictingRules, issue.Kind);
+        Assert.Empty(issue.Edits);
+    }
+
+    [Fact]
+    public static async Task ConflictingRulesInDifferentDirectories_AreIgnored()
+    {
+        Assert.DoesNotContain(RuleIssueKind.ConflictingRules, (await AuditAsync(
+            [
+                ("a/.editorconfig", "[*.cs]\ndotnet_diagnostic.RCS0044.severity = warning"),
+                ("b/.editorconfig", "[*.cs]\ndotnet_diagnostic.RCS0045.severity = warning"),
+            ],
+            ["a/A.cs", "b/B.cs"],
+            noWarn: null,
+            ("RCS0044", false),
+            ("RCS0045", false))).Select(f => f.Kind));
+    }
+
+    [Fact]
+    public static async Task GeneratedFilesAndExternalConfigFiles_AreIgnored()
+    {
+        Assert.Empty(await AuditAsync(
+            [
+                ("src/.editorconfig", "[*.cs]\nroslynator_empty_string_style = literal\ndotnet_diagnostic.RCS1078.severity = warning"),
+                ("../packages/x/.globalconfig", "is_global = true\ndotnet_diagnostic.RCS0004.severity = none"),
+            ],
+            ["src/A.cs", "obj/B.cs", "../packages/x/C.cs"],
+            noWarn: null,
+            ("RCS1078", true)));
+    }
+
+    [Fact]
+    public static async Task RuleConfiguredOnlyInDirectory_IsPartiallyConfigured()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync(
+            [("sub/.editorconfig", "[*.cs]\ndotnet_diagnostic.RCS1208.severity = none")],
+            ["A.cs", "sub/B.cs"],
+            noWarn: null,
+            ("RCS1208", false)));
+
+        Assert.Equal(RuleIssueKind.PartiallyConfiguredRule, issue.Kind);
+        Assert.Contains(Path.Combine("sub", ".editorconfig"), issue.Message);
+        Assert.True(issue.IsUndecided);
+    }
+
+    [Theory]
+    [InlineData("dotnet_analyzer_diagnostic.severity = none")]
+    [InlineData("dotnet_analyzer_diagnostic.category-roslynator.severity = none")]
+    public static async Task RuleSuppressedInBulk_IsNotEffective(string config)
+    {
+        Assert.Empty(await AuditAsync(config, ("RCS1254", true)));
+    }
+
+    [Fact]
+    public static async Task RuleSuppressedInBulk_ExplicitSeverityHasPrecedence()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync(
+            "dotnet_analyzer_diagnostic.severity = none\ndotnet_diagnostic.RCS1254.severity = warning",
+            ("RCS1254", true)));
+
+        Assert.Equal(RuleIssueKind.MissingRequiredOption, issue.Kind);
+    }
+
+    [Fact]
+    public static async Task BulkSeverity_DoesNotDecideDisabledRule()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync("dotnet_analyzer_diagnostic.severity = warning", ("RCS1208", false)));
+
+        Assert.Equal(RuleIssueKind.UndecidedRule, issue.Kind);
+    }
+
+    [Fact]
+    public static async Task InvalidOptionValue()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync(
+            "dotnet_diagnostic.RCS1078.severity = warning\nroslynator_empty_string_style = literall",
+            ("RCS1078", false)));
+
+        Assert.Equal(RuleIssueKind.InvalidOptionValue, issue.Kind);
+        Assert.Contains("literal", issue.Message);
+    }
+
+    [Fact]
+    public static async Task OptionInMoreSections_RuleIsEnabledForAllFiles()
+    {
+        const string config = "[*.cs]\nroslynator_empty_string_style = literal\n[sub/**.cs]\nroslynator_empty_string_style = field\n";
+
+        ImmutableArray<RuleIssue> issues = await AuditAsync(
+            [(".editorconfig", config)],
+            ["A.cs", "sub/B.cs"],
+            noWarn: null,
+            ("RCS1078", false));
+
+        Assert.Equal(1, Assert.Single(issues).LineIndex);
+    }
+
+    [Fact]
+    public static async Task OptionInDisjointSections_RuleIsEnabledInEachOfThem()
+    {
+        ImmutableArray<RuleIssue> issues = await AuditAsync(
+            [(".editorconfig", "[a/*.cs]\nroslynator_empty_string_style = literal\n[b/*.cs]\nroslynator_empty_string_style = field\n")],
+            ["a/A.cs", "b/B.cs"],
+            noWarn: null,
+            ("RCS1078", false));
+
+        Assert.Equal([1, 3], issues.Select(f => f.LineIndex));
+        Assert.All(issues, f => Assert.Equal("RCS1078", Assert.Single(f.Edits).EnabledRuleId));
+    }
+
+    [Fact]
+    public static async Task OptionInNestedRootFile_RuleIsEnabledInBothFiles()
+    {
+        ImmutableArray<RuleIssue> issues = await AuditAsync(
+            [
+                (".editorconfig", "[*.cs]\nroslynator_empty_string_style = literal"),
+                ("sub/.editorconfig", "root = true\n[*.cs]\nroslynator_empty_string_style = field"),
+            ],
+            ["A.cs", "sub/B.cs"],
+            noWarn: null,
+            ("RCS1078", false));
+
+        Assert.Equal([GetPath(".editorconfig"), GetPath("sub/.editorconfig")], issues.Select(f => f.FilePath));
+    }
+
+    [Theory]
+    [InlineData("roslynator_empty_string_style = literal", true)]
+    [InlineData("[*.vb]\nroslynator_empty_string_style = literal", false)]
+    public static async Task OptionThatIsNotAppliedToAnyFile_RuleIsNotEnabled(string config, bool isOutsideSection)
+    {
+        ImmutableArray<RuleIssue> issues = await AuditAsync([(".editorconfig", config)], ["A.cs"], noWarn: null, ("RCS1078", false));
+
+        Assert.All(issues, f => Assert.Empty(f.Edits));
+        Assert.Equal(isOutsideSection, issues.Any(f => f.Kind == RuleIssueKind.EntryOutsideSection));
+        Assert.Contains(issues, f => f.Kind == RuleIssueKind.UndecidedRule);
+    }
+
+    [Fact]
+    public static async Task TabLength_DoesNotEnableRule()
+    {
+        Assert.Equal(RuleIssueKind.UndecidedRule, Assert.Single(await AuditAsync("roslynator_tab_length = 4", ("RCS0056", false))).Kind);
+    }
+
+    [Fact]
+    public static async Task FileOutsideRepository_IsNotChanged()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync(
+            [("../.editorconfig", "[*.cs]\ndotnet_diagnostic.RCS0004.severity = none")],
+            ["A.cs"],
+            noWarn: null,
+            ("RCS1001", true)));
+
+        Assert.Equal(RuleIssueKind.RemovedRule, issue.Kind);
+        Assert.Empty(issue.Edits);
+    }
+
+    [Fact]
+    public static async Task RuleNewerThanTool_IsUnknown()
+    {
+        RulesAuditor auditor = await CreateAuditorAsync([(".editorconfig", "root = true")], ["A.cs"], null, ("RCS1999", true));
+
+        Assert.Equal(["RCS1999"], auditor.UnknownRules);
+    }
+
+    private static string Fix(string config, IEnumerable<RuleIssue> issues)
+    {
+        const string header = "[*.cs]\n";
+
+        return ConfigFile.Parse("", header + config).ApplyEdits(issues.SelectMany(f => f.Edits)).Substring(header.Length);
+    }
+
+    private static Task<ImmutableArray<RuleIssue>> AuditAsync(string config, params (string, bool)[] rules)
+    {
+        return AuditAsync([(".editorconfig", "[*.cs]\n" + config)], ["A.cs"], noWarn: null, rules);
+    }
+
+    private static async Task<ImmutableArray<RuleIssue>> AuditAsync(
+        (string Path, string Text)[] configFiles,
+        string[] sourceFiles,
+        string noWarn,
+        params (string, bool)[] rules)
+    {
+        return (await CreateAuditorAsync(configFiles, sourceFiles, noWarn, rules)).GetIssues();
+    }
+
+    private static async Task<RulesAuditor> CreateAuditorAsync(
+        (string Path, string Text)[] configFiles,
+        string[] sourceFiles,
+        string noWarn,
+        params (string Id, bool IsEnabledByDefault)[] rules)
+    {
+        using var workspace = new AdhocWorkspace();
+
+        var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+
+        if (noWarn is not null)
+            compilationOptions = compilationOptions.WithSpecificDiagnosticOptions([new(noWarn, ReportDiagnostic.Suppress)]);
+
+        var projectId = ProjectId.CreateNewId();
+
+        Solution solution = workspace.CurrentSolution.AddProject(ProjectInfo.Create(
+            projectId,
+            VersionStamp.Create(),
+            "A",
+            "A",
+            LanguageNames.CSharp,
+            filePath: GetPath("A.csproj"),
+            compilationOptions: compilationOptions));
+
+        foreach (string path in sourceFiles)
+            solution = solution.AddDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), "class C { }", filePath: GetPath(path));
+
+        foreach ((string path, string text) in configFiles)
+            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), SourceText.From(text), filePath: GetPath(path));
+
+        var auditor = new RulesAuditor(_root);
+
+        await auditor.AddProjectAsync(
+            solution.GetProject(projectId),
+            rules.Select(f => new DiagnosticDescriptor(f.Id, f.Id, f.Id, "Roslynator", DiagnosticSeverity.Info, f.IsEnabledByDefault)));
+
+        return auditor;
+    }
+
+    private static string GetPath(string path) => Path.GetFullPath(Path.Combine(_root, path));
+}

@@ -137,6 +137,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\Analyzers.xml" LogicalName="Roslynator.CommandLine.Analyzers.xml" Visible="false" />
+    <EmbeddedResource Include="..\ConfigOptions.xml" LogicalName="Roslynator.CommandLine.ConfigOptions.xml" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\..\images\roslynator-logo-small.png" Pack="true" PackagePath="icon.png" Visible="false" />
     <None Include="docs\NetCore\NuGetReadme.md" Pack="true" PackagePath="docs\README.md" />
     <None Remove="_._" />
