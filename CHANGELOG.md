@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fix analyzer [RCS1134](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1134) to not report `continue` with a label (C# 15), which can target an outer loop ([PR](https://github.com/dotnet/roslynator/pull/1890) by @gvdnikhil)
+- Fix the new line code fixes ([RCS0033](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0033) and related rules) to not throw on an incomplete statement such as `var x.ToString();`, where a skipped token leaves a block that cannot be classified ([PR](https://github.com/dotnet/roslynator/pull/1878) by @Beehtrix)
 
 ## [5.1.0] - 2026-12-13
 
@@ -31,7 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzer [RCS1141](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1141) to not report unnamed parameters of an extension block (`extension(Stream)`) ([PR](https://github.com/dotnet/roslynator/pull/1868) by @EnesKartal)
 - Fix analyzer [RCS1146](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1146) to not throw when the left operand of a comparison is a null literal (`null != x && null == x.Flag`) ([PR](https://github.com/dotnet/roslynator/pull/1862))
 - Fix analyzers [RCS1169](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1169) and [RCS1213](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1213) to not report the element field of a struct marked with `[InlineArray]` ([PR](https://github.com/dotnet/roslynator/pull/1870) by @EnesKartal)
-- Fix the new line code fixes ([RCS0033](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0033) and related rules) to not throw on an incomplete statement such as `var x.ToString();`, where a skipped token leaves a block that cannot be classified ([PR](https://github.com/dotnet/roslynator/pull/1878))
 - [CLI] Fix `NullReferenceException` in `rename-symbol` when `--dry-run` is used or a rename is skipped ([PR](https://github.com/dotnet/roslynator/pull/1847))
 - [CLI] Fix `rename-symbol` failing on anonymous methods without a parameter list (`delegate { }`) when renaming locals ([PR](https://github.com/dotnet/roslynator/pull/1848))
 
