@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -55,7 +56,7 @@ public class CodeActionFactoryTests
     {
         const string source = "class C { string M() . => ; }";
 
-        var actions = await RegisterCodeFixesAsync(
+        List<CodeAction> actions = await RegisterCodeFixesAsync(
             source,
             DiagnosticRules.PlaceNewLineAfterOrBeforeArrowToken,
             source.IndexOf("=>", StringComparison.Ordinal));
@@ -68,10 +69,10 @@ public class CodeActionFactoryTests
     {
         const string source = "class C { int x . = 1 ; }";
 
-        var actions = await RegisterCodeFixesAsync(
+        List<CodeAction> actions = await RegisterCodeFixesAsync(
             source,
             DiagnosticRules.PlaceNewLineAfterOrBeforeEqualsToken,
-            source.IndexOf("=", StringComparison.Ordinal));
+            source.IndexOf('='));
 
         Assert.Empty(actions);
     }
@@ -81,15 +82,15 @@ public class CodeActionFactoryTests
     {
         const string source = "class C { int x = 1 ) ; }";
 
-        var actions = await RegisterCodeFixesAsync(
+        List<CodeAction> actions = await RegisterCodeFixesAsync(
             source,
             DiagnosticRules.PlaceNewLineAfterOrBeforeEqualsToken,
-            source.IndexOf("=", StringComparison.Ordinal));
+            source.IndexOf('='));
 
         CodeAction action = Assert.Single(actions);
-        var operations = await action.GetOperationsAsync(CancellationToken.None);
-        var changedSolution = Assert.Single(operations.OfType<ApplyChangesOperation>()).ChangedSolution;
-        var changedDocument = Assert.Single(changedSolution.Projects.Single().Documents);
+        ImmutableArray<CodeActionOperation> operations = await action.GetOperationsAsync(CancellationToken.None);
+        Solution changedSolution = Assert.Single(operations.OfType<ApplyChangesOperation>()).ChangedSolution;
+        Document changedDocument = Assert.Single(changedSolution.Projects.Single().Documents);
         Assert.NotEqual(source, (await changedDocument.GetTextAsync()).ToString());
     }
 
@@ -98,15 +99,15 @@ public class CodeActionFactoryTests
     {
         const string source = "class C { string M() => 1 ) ; }";
 
-        var actions = await RegisterCodeFixesAsync(
+        List<CodeAction> actions = await RegisterCodeFixesAsync(
             source,
             DiagnosticRules.PlaceNewLineAfterOrBeforeArrowToken,
             source.IndexOf("=>", StringComparison.Ordinal));
 
         CodeAction action = Assert.Single(actions);
-        var operations = await action.GetOperationsAsync(CancellationToken.None);
-        var changedSolution = Assert.Single(operations.OfType<ApplyChangesOperation>()).ChangedSolution;
-        var changedDocument = Assert.Single(changedSolution.Projects.Single().Documents);
+        ImmutableArray<CodeActionOperation> operations = await action.GetOperationsAsync(CancellationToken.None);
+        Solution changedSolution = Assert.Single(operations.OfType<ApplyChangesOperation>()).ChangedSolution;
+        Document changedDocument = Assert.Single(changedSolution.Projects.Single().Documents);
         Assert.NotEqual(source, (await changedDocument.GetTextAsync()).ToString());
     }
 
@@ -115,10 +116,10 @@ public class CodeActionFactoryTests
     {
         const string source = "class C { int x /*a*/ = /*b*/ 1; }";
 
-        var actions = await RegisterCodeFixesAsync(
+        List<CodeAction> actions = await RegisterCodeFixesAsync(
             source,
             DiagnosticRules.PlaceNewLineAfterOrBeforeEqualsToken,
-            source.IndexOf("=", StringComparison.Ordinal));
+            source.IndexOf('='));
 
         Assert.Empty(actions);
     }
@@ -128,10 +129,10 @@ public class CodeActionFactoryTests
     {
         const string source = "class C { void M() {} . void N() {} }";
 
-        var actions = await RegisterCodeFixesAsync(
+        List<CodeAction> actions = await RegisterCodeFixesAsync(
             source,
             DiagnosticRules.AddBlankLineBetweenClosingBraceAndNextStatement,
-            source.IndexOf("}", StringComparison.Ordinal) + 1);
+            source.IndexOf('}') + 1);
 
         Assert.Empty(actions);
     }
