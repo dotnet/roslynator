@@ -16,6 +16,7 @@ Create a Markdown file in this folder. The name does not matter as long as it is
 - Each entry starts with `- `. Indent its nested bullets and continuation lines.
 - Start the entry with `[CLI]` or `[Testing Framework]` if the change belongs there.
 - Describe the change for users, not the implementation.
+- Do not rename a file of another pull request or add entries to it. The pull request is found by the commit that added the file.
 
 These are added automatically during the release, so leave them out:
 
@@ -28,7 +29,7 @@ Changes that do not affect users (CI, refactoring, tests, internal docs) need no
 
 ## Check the format
 
-Optional, requires the .NET 10 SDK or newer. Run from the root of the repository:
+CI checks the format. To check it locally, run this from the root of the repository (requires the .NET 10 SDK or newer):
 
 ```bash
 dotnet run .claude/skills/release-roslynator/scripts/release_changelog.cs -- --check

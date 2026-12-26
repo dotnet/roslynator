@@ -35,6 +35,8 @@ jobs:
             8.0.x
             9.0.x
             10.0.x
+      - name: Check changelog entries
+        run: dotnet run ../.claude/skills/release-roslynator/scripts/release_changelog.cs -- --check
       - run: dotnet tool install -g GitVersion.Tool --version 5.11.1
       - name: Resolve version
         id: version

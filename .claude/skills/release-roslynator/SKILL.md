@@ -40,7 +40,7 @@ CI / GitVersion details: [references/release-and-ci.md](references/release-and-c
 
 **STOP until user confirms Step 1.**
 
-1. Branch from latest `main` (e.g. `release/X.Y.Z`).
+1. Branch from latest `main` (e.g. `release/X.Y.Z`; use another name such as `release/X.Y.Z-2` when repeating this step).
 2. Preview the new section. The script needs `gh` signed in and the .NET 10 SDK or newer:
 
    ```bash
@@ -53,7 +53,7 @@ CI / GitVersion details: [references/release-and-ci.md](references/release-and-c
    - adds PR links, authors (except the maintainer and bots) and `RCS` / `RR` docs links
    - writes the section to root [`CHANGELOG.md`](../../../CHANGELOG.md) and [`src/VisualStudioCode/package/CHANGELOG.md`](../../../src/VisualStudioCode/package/CHANGELOG.md)
    - deletes the used files
-4. Review the wording and order of the entries. Make any edit in **both** changelogs. Show the final section to the user before pushing.
+4. Review the wording and order of the entries. Make any edit in root `CHANGELOG.md` only, then run the script again: it copies the section to the VS Code changelog. Show the final section to the user before pushing.
 5. Commit, push, open PR — title `Bump version to X.Y.Z`.
 
 **STOP.** Wait for Step 2 confirmation.
@@ -66,10 +66,12 @@ Check that no entry was merged to `main` in the meantime:
 
 ```bash
 git fetch origin main
-git diff --stat HEAD...origin/main -- changelog_unreleased CHANGELOG.md
+git diff --stat HEAD...origin/main -- :/changelog_unreleased :/CHANGELOG.md
 ```
 
 If it prints anything, merge `origin/main` into the release branch, run the script again with the same version (it adds the new entries to the existing section), push, and repeat Step 2.
+
+If the merge reports a modify/delete conflict, an entry that is already in the version section was edited on `main`. Keep the file, remove the old text of the entry from the version section in root `CHANGELOG.md`, complete the merge and then run the script.
 
 Squash-merge the bump PR (after CI is acceptable to the user):
 
@@ -88,7 +90,7 @@ Pull latest `main`. Note the squash commit SHA on `main`.
 Check the commit that will be tagged. It must list only `changelog_unreleased/README.md`, and `## [Unreleased]` in its `CHANGELOG.md` must be empty:
 
 ```bash
-git ls-tree --name-only <sha> changelog_unreleased/
+git ls-tree --full-tree --name-only <sha> changelog_unreleased/
 ```
 
 Otherwise the release would contain a change that is missing from its changelog. If the entry was merged after the bump PR, use the squash commit of the bump PR as the target. If it is already in the bump commit, **STOP** and repeat Step 1 with the same version.

@@ -28,7 +28,7 @@ try
 {
     return Run();
 }
-catch (ChangelogException ex)
+catch (Exception ex) when (ex is ChangelogException or IOException or UnauthorizedAccessException)
 {
     Console.Error.WriteLine(ex.Message);
     return 1;
@@ -80,7 +80,8 @@ int Run()
     if (!DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         throw new ChangelogException($"Invalid date '{date}', expected YYYY-MM-DD.");
 
-    if (Execute("git", "tag", "--list", $"v{version}").Length > 0)
+    // The tag is created on GitHub so it does not have to exist locally.
+    if (Execute("git", "ls-remote", "--tags", $"https://github.com/{Repository}", $"refs/tags/v{version}").Length > 0)
         throw new ChangelogException($"Version {version} is already released (tag 'v{version}' exists).");
 
     if (files.Count > 0 && Execute("git", "rev-parse", "--is-shallow-repository") == "true")
@@ -93,12 +94,15 @@ int Run()
         throw new ChangelogException($"{vsCodeChangelog.Path}: section [Unreleased] must be empty.");
 
     // Entries that are already in the changelog are kept as they are.
+    // An entry can be both there and in a file if the previous run failed before the file was deleted.
     List<Entry> entries =
     [
         .. ParseSection(changelog.Current, $"CHANGELOG.md [{version}]"),
         .. ParseSection(changelog.Unreleased, "CHANGELOG.md [Unreleased]"),
         .. ResolveEntries(files)
     ];
+
+    entries = [.. entries.Distinct()];
 
     if (entries.Count == 0)
         throw new ChangelogException("There are no unreleased changes.");
@@ -153,8 +157,17 @@ List<EntryFile> ReadEntryFiles(string directory)
 
         List<Entry> entries = Parse(File.ReadAllText(path).ReplaceLineEndings("\n"), name, errors);
 
-        if (entries.Exists(f => Regex.IsMatch(f.Text, @"/pull/(?!\d)")))
-            errors.Add($"{name}: replace the placeholder with a pull request number or remove the link.");
+        foreach (Entry entry in entries)
+        {
+            string[] lines = entry.Text.Split('\n');
+
+            if (entry.Text.Contains($"github.com/{Repository}/pull/", StringComparison.OrdinalIgnoreCase)
+                && !pullRequestLinkRegex.IsMatch(lines[FindParagraphEnd(lines)]))
+            {
+                errors.Add($"{name}: a pull request link must be at the end of the first paragraph of the entry "
+                    + $"and have the form '([PR](https://github.com/{Repository}/pull/1234))'. It can be left out.");
+            }
+        }
 
         files.Add(new EntryFile(path, entries));
     }
@@ -269,12 +282,8 @@ List<Entry> ResolveEntries(List<EntryFile> files)
         {
             try
             {
-                List<string> lines = [.. entry.Text.Split('\n')];
-
-                // The link belongs to the end of the first paragraph, before nested bullets.
-                int index = lines.FindIndex(1, f => f.Length == 0 || f.TrimStart().StartsWith("- ", StringComparison.Ordinal));
-                index = (index == -1 ? lines.Count : index) - 1;
-
+                string[] lines = entry.Text.Split('\n');
+                int index = FindParagraphEnd(lines);
                 Match match = pullRequestLinkRegex.Match(lines[index]);
 
                 int number = match.Success
@@ -304,25 +313,43 @@ List<Entry> ResolveEntries(List<EntryFile> files)
     return [.. resolved.OrderBy(f => f.Number).Select(f => f.Entry)];
 }
 
+// Returns index of the last line of the first paragraph, which is where the pull request link belongs.
+// The paragraph ends before a blank line, a nested list or a code block.
+static int FindParagraphEnd(string[] lines)
+{
+    int index = Array.FindIndex(lines, 1, f => f.Length == 0 || Regex.IsMatch(f, @"^\s*([-*+]\s|\d+[.)]\s|```|~~~)"));
+
+    return (index == -1 ? lines.Length : index) - 1;
+}
+
 int FindPullRequest(string path)
 {
+    const string Hint = $"End the entry with '([PR](https://github.com/{Repository}/pull/1234))'.";
+
     string commit = Execute("git", "log", "-1", "--diff-filter=A", "--format=%H %s", "--", path);
 
     if (commit.Length == 0)
-        throw new ChangelogException("the file is not committed.");
+        throw new ChangelogException($"the file is not committed. {Hint}");
 
     // Subject of a squashed commit ends with the number of the pull request.
     Match match = Regex.Match(commit, @"\(#(\d+)\)$");
 
-    string number = match.Success
-        ? match.Groups[1].Value
-        : Execute("gh", "api", $"repos/{Repository}/commits/{commit[..40]}/pulls", "--jq", ".[0].number // empty");
+    if (match.Success)
+        return int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+
+    string number;
+
+    try
+    {
+        number = Execute("gh", "api", $"repos/{Repository}/commits/{commit[..40]}/pulls", "--jq", ".[0].number // empty");
+    }
+    catch (ChangelogException ex)
+    {
+        throw new ChangelogException($"{ex.Message}\n  {Hint}");
+    }
 
     if (number.Length == 0)
-    {
-        throw new ChangelogException($"no pull request found for commit {commit[..9]}. "
-            + $"End the entry with '([PR](https://github.com/{Repository}/pull/1234))'.");
-    }
+        throw new ChangelogException($"no pull request found for commit {commit[..9]}. {Hint}");
 
     return int.Parse(number, CultureInfo.InvariantCulture);
 }
@@ -345,12 +372,12 @@ string? GetAuthor(int number)
     return author;
 }
 
-// Inline code and existing links are matched first so that ids inside them are left alone.
+// Inline code, existing links and URLs are matched first so that ids inside them are left alone.
 static string AddDocsLinks(string text)
 {
     return Regex.Replace(
         text,
-        @"(?<code>`+).+?\k<code>|\[[^\]]*\]\([^)]*\)|\b(?<id>(?<prefix>RCS|RR)\d{4})\b",
+        @"(?<code>`+).+?\k<code>|\[[^\]]*\]\([^)]*\)|https?://[^\s)>]+|\b(?<id>(?<prefix>RCS|RR)\d{4})\b",
         m => m.Groups["id"].Success
             ? $"[{m.Value}]({DocsUrl}/{(m.Groups["prefix"].Value == "RCS" ? "analyzers" : "refactorings")}/{m.Value})"
             : m.Value,
@@ -438,6 +465,11 @@ class Changelog
         }
 
         _after = text[end..];
+
+        Match latest = Regex.Match(_after, @"^## \[(\d+\.\d+\.\d+)");
+
+        if (latest.Success && System.Version.Parse(version.Split('-')[0]) < System.Version.Parse(latest.Groups[1].Value))
+            throw new ChangelogException($"{path}: version {version} is lower than the latest version {latest.Groups[1].Value}.");
     }
 
     public string Path { get; }
