@@ -1,7 +1,7 @@
 // Assembles files in 'changelog_unreleased' into a new version section of the changelogs.
 //
 // dotnet run release_changelog.cs -- --check
-// dotnet run release_changelog.cs -- --version X.Y.Z [--date YYYY-MM-DD] [--dry-run]
+// dotnet run release_changelog.cs -- --version X.Y.Z [--dry-run]
 
 // No packages are needed without AOT, so the script does not depend on NuGet sources.
 #:property PublishAot=false
@@ -37,7 +37,6 @@ catch (Exception ex) when (ex is ChangelogException or IOException or Unauthoriz
 int Run()
 {
     string? version = null;
-    string date = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     var check = false;
     var dryRun = false;
 
@@ -53,9 +52,6 @@ int Run()
                 break;
             case "--version" when i + 1 < args.Length:
                 version = args[++i];
-                break;
-            case "--date" when i + 1 < args.Length:
-                date = args[++i];
                 break;
             default:
                 throw new ChangelogException($"Unknown or incomplete argument '{args[i]}'.");
@@ -76,9 +72,6 @@ int Run()
 
     if (!Regex.IsMatch(version!, @"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$"))
         throw new ChangelogException($"Invalid version '{version}'.");
-
-    if (!DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-        throw new ChangelogException($"Invalid date '{date}', expected YYYY-MM-DD.");
 
     // The tag is created on GitHub so it does not have to exist locally.
     if (Execute("git", "ls-remote", "--tags", $"https://github.com/{Repository}", $"refs/tags/v{version}").Length > 0)
@@ -107,6 +100,7 @@ int Run()
     if (entries.Count == 0)
         throw new ChangelogException("There are no unreleased changes.");
 
+    string date = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     var sb = new StringBuilder($"## [{version}] - {date}\n");
 
     foreach (string category in categories)
@@ -239,7 +233,7 @@ List<Entry> Parse(string text, string source, List<string> errors)
         }
         else
         {
-            errors.Add($"{source}({i + 1}): a line must start with '- ' or be indented under an entry.");
+            errors.Add($"{source}({i + 1}): a line must start with '- ' or be indented under an entry by at least two spaces.");
         }
     }
 

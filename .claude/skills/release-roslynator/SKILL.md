@@ -15,7 +15,6 @@ Four hard-gated steps: changelog PR → merge → GitHub release (`v*`) → opti
 
 - **Analyzer/extension version** (e.g. `4.17.0`) — required. If missing: **STOP. Do NOT proceed.** Ask the user.
 - **CLI version** (e.g. `0.15.0` / `cli-v0.15.0`) — only needed if Step 4 is confirmed.
-- **Today’s date** for changelog headers (`YYYY-MM-DD`).
 
 **Not for:** day-to-day contributor work.
 
@@ -72,6 +71,8 @@ git diff --stat HEAD...origin/main -- :/changelog_unreleased :/CHANGELOG.md
 If it prints anything, merge `origin/main` into the release branch, run the script again with the same version (it adds the new entries to the existing section), push, and repeat Step 2.
 
 If the merge reports a modify/delete conflict, an entry that is already in the version section was edited on `main`. Keep the file, remove the old text of the entry from the version section in root `CHANGELOG.md`, complete the merge and then run the script.
+
+If it reports a conflict in `CHANGELOG.md`, an entry was added there directly. Keep both sides, with the new entry under the right heading of the version section, complete the merge and then run the script.
 
 Squash-merge the bump PR (after CI is acceptable to the user):
 

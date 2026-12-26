@@ -13,7 +13,7 @@ Create a Markdown file in this folder. The name does not matter as long as it is
 ```
 
 - Allowed headings: `### Added`, `### Breaking`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`. A file can contain more than one.
-- Each entry starts with `- `. Indent its nested bullets and continuation lines.
+- Each entry starts with `- `. Indent its nested bullets and continuation lines by two spaces.
 - Start the entry with `[CLI]` or `[Testing Framework]` if the change belongs there.
 - Describe the change for users, not the implementation.
 - Do not rename a file of another pull request or add entries to it. The pull request is found by the commit that added the file.
@@ -21,7 +21,7 @@ Create a Markdown file in this folder. The name does not matter as long as it is
 These are added automatically during the release, so leave them out:
 
 - the link to the pull request and its author
-- links to the documentation of `RCS####` and `RR####`
+- links to the documentation of `RCS####` and `RR####` (write the ids without backticks, otherwise they are not linked)
 
 If the entry belongs to a different pull request than the one that adds the file, end it with `([PR](https://github.com/dotnet/roslynator/pull/1234))`. That link is then used instead.
 
