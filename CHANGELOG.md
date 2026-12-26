@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzer [RCS1263](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1263) to not report valid type parameters on C# 15 union declarations ([PR](https://github.com/dotnet/roslynator/pull/1888) by @cbersch)
 - Fix the new line code fixes ([RCS0033](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0033) and related rules) to not throw on an incomplete statement such as `var x.ToString();`, where a skipped token leaves a block that cannot be classified ([PR](https://github.com/dotnet/roslynator/pull/1878) by @Beehtrix)
 - Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not remove `continue`, `break` or `return` that is not redundant ([PR](https://github.com/dotnet/roslynator/pull/1894) by @gvdnikhil)
-- [CLI] Fix exit code of `fix` command to be 1 when it stops because of compiler errors; previously it was 0 if there were no unfixed analyzer diagnostics
+- [CLI] Fix exit code of `fix` command to be 1 when it stops because of compiler errors; previously it was 0 if there were no unfixed analyzer diagnostics ([PR](https://github.com/dotnet/roslynator/pull/1899))
 
 ## [5.1.0] - 2026-12-13
 
