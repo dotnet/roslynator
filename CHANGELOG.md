@@ -7,9 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Fix code fix for [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to not throw when the only argument ends with a line break ([PR](https://github.com/dotnet/roslynator/pull/1882))
+## [5.1.1] - 2026-12-26
 
 ### Added
 
@@ -27,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix code fix for [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to not throw when the only argument ends with a line break ([PR](https://github.com/dotnet/roslynator/pull/1882))
 - Fix code fix for [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) to not move the semicolon to a new line ([PR](https://github.com/dotnet/roslynator/pull/1742) by @MattFromRVA)
 - Fix analyzer [RCS1134](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1134) to not report `continue` with a label (C# 15), which can target an outer loop ([PR](https://github.com/dotnet/roslynator/pull/1890) by @gvdnikhil)
 - Fix refactoring [RR0211](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0211) to keep `else if` on a single line with newer Roslyn versions ([PR](https://github.com/dotnet/roslynator/pull/1893))
@@ -41,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzers to not skip a diagnostic that is enabled on the command line (for example `/warnaserror+:RCS1114`) but disabled in `.editorconfig` ([PR](https://github.com/dotnet/roslynator/pull/1900))
   - The command line takes precedence since Roslyn 3.9. The CLI commands `analyze` and `fix` now use the same precedence.
   - A rule that is disabled by default is now enabled when its severity is explicitly set to `default`, as in Roslyn.
+- [CLI] Fix `spellcheck` command crashing on a misspelling in a raw string literal ([PR](https://github.com/dotnet/roslynator/pull/1903))
 
 ## [5.1.0] - 2026-12-13
 

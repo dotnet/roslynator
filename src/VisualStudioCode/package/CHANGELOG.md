@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.1.1] - 2026-12-26
+
+### Added
+
+- [CLI] Add support for .NET 11 ([PR](https://github.com/dotnet/roslynator/pull/1884) by @LiorBanai)
+
+### Changed
+
+- [CLI] Bump Roslyn to 5.13.0 ([PR](https://github.com/dotnet/roslynator/pull/1892))
+- [CLI] Simplify the internals of `rename-symbol` without changing its behavior ([PR](https://github.com/dotnet/roslynator/pull/1867))
+
+### Removed
+
+- [CLI] Remove support for .NET 8 and .NET 9, which reached end of support ([PR](https://github.com/dotnet/roslynator/pull/1892))
+  - The tool requires .NET 10 or later to run. Projects that target older frameworks can still be analyzed.
+
+### Fixed
+
+- Fix code fix for [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to not throw when the only argument ends with a line break ([PR](https://github.com/dotnet/roslynator/pull/1882))
+- Fix code fix for [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) to not move the semicolon to a new line ([PR](https://github.com/dotnet/roslynator/pull/1742) by @MattFromRVA)
+- Fix analyzer [RCS1134](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1134) to not report `continue` with a label (C# 15), which can target an outer loop ([PR](https://github.com/dotnet/roslynator/pull/1890) by @gvdnikhil)
+- Fix refactoring [RR0211](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0211) to keep `else if` on a single line with newer Roslyn versions ([PR](https://github.com/dotnet/roslynator/pull/1893))
+- Fix analyzer [RCS1263](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1263) to not report valid type parameters on C# 15 union declarations ([PR](https://github.com/dotnet/roslynator/pull/1888) by @cbersch)
+- Fix the new line code fixes ([RCS0033](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0033) and related rules) to not throw on an incomplete statement such as `var x.ToString();`, where a skipped token leaves a block that cannot be classified ([PR](https://github.com/dotnet/roslynator/pull/1878) by @Beehtrix)
+- Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not remove `continue`, `break` or `return` that is not redundant ([PR](https://github.com/dotnet/roslynator/pull/1894) by @gvdnikhil)
+- [CLI] Fix `rename-symbol` ignoring `--ask` and `--on-error` (`abort`, `ask`, `fix` and `skip`) ([PR](https://github.com/dotnet/roslynator/pull/1896))
+- [CLI] Fix `fix` to stop when a project has compiler errors and `--ignore-compiler-errors` is not set; previously it continued unless there were more than 11 errors ([PR](https://github.com/dotnet/roslynator/pull/1897))
+  - Use `--ignore-compiler-errors` or `--ignored-compiler-diagnostics` to continue despite compiler errors.
+- Fix performance of [RCS1046](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1046) and [RCS1047](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1047) when either of them is disabled ([PR](https://github.com/dotnet/roslynator/pull/1898))
+- [CLI] Fix exit code of `fix` command to be 1 when it stops because of compiler errors; previously it was 0 if there were no unfixed analyzer diagnostics ([PR](https://github.com/dotnet/roslynator/pull/1899))
+- Fix analyzers to not skip a diagnostic that is enabled on the command line (for example `/warnaserror+:RCS1114`) but disabled in `.editorconfig` ([PR](https://github.com/dotnet/roslynator/pull/1900))
+  - The command line takes precedence since Roslyn 3.9. The CLI commands `analyze` and `fix` now use the same precedence.
+  - A rule that is disabled by default is now enabled when its severity is explicitly set to `default`, as in Roslyn.
+- [CLI] Fix `spellcheck` command crashing on a misspelling in a raw string literal ([PR](https://github.com/dotnet/roslynator/pull/1903))
+
 ## [5.1.0] - 2026-12-13
 
 ### Added
