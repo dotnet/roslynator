@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzers to not skip a diagnostic that is enabled on the command line (for example `/warnaserror+:RCS1114`) but disabled in `.editorconfig` ([PR](https://github.com/dotnet/roslynator/pull/1900))
   - The command line takes precedence since Roslyn 3.9. The CLI commands `analyze` and `fix` now use the same precedence.
   - A rule that is disabled by default is now enabled when its severity is explicitly set to `default`, as in Roslyn.
+- [CLI] Fix `spellcheck` command crashing on a misspelling in a raw string literal ([PR](https://github.com/dotnet/roslynator/pull/1903))
 
 ## [5.1.0] - 2026-12-13
 
