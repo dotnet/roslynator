@@ -1,18 +1,13 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Roslynator.CommandLine;
 
 internal class ConsoleDialog : IUserDialog
 {
-    private readonly CancellationToken _cancellationToken;
-
-    public ConsoleDialog(ConsoleDialogDefinition definition, string indent, CancellationToken cancellationToken = default)
+    public ConsoleDialog(ConsoleDialogDefinition definition, string indent)
     {
-        _cancellationToken = cancellationToken;
         Definition = definition;
         Indent = indent;
     }
@@ -27,7 +22,7 @@ internal class ConsoleDialog : IUserDialog
         {
             Console.Write($"{Indent}{text} ({Definition.ShortHelp}): ");
 
-            string s = ReadLine()?.Trim();
+            string s = Console.ReadLine()?.Trim();
 
             if (s is not null)
             {
@@ -50,15 +45,5 @@ internal class ConsoleDialog : IUserDialog
 
             Console.WriteLine($"{Indent}Value '{s}' is invalid. Allowed values are: {Definition.LongHelp}");
         }
-    }
-
-    private string ReadLine()
-    {
-        // Console.ReadLine keeps waiting after ctrl+c when the event Console.CancelKeyPress is canceled.
-        Task<string> task = Task.Run(() => Console.ReadLine());
-
-        task.Wait(_cancellationToken);
-
-        return task.Result;
     }
 }

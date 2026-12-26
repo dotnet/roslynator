@@ -15,8 +15,6 @@ namespace Roslynator.CommandLine;
 
 internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommandResult>
 {
-    private CliSymbolRenameState _previousState;
-
     public RenameSymbolCommand(
         RenameSymbolCommandLineOptions options,
         in ProjectFilter projectFilter,
@@ -102,24 +100,16 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
                     options.IgnoredCompilerDiagnosticIds.Add(id);
             }
 
-            // Answers 'Yes to All' and 'No to All' apply to all projects and solutions.
-            var state = new CliSymbolRenameState(
+            return new CliSymbolRenameState(
                 solution,
                 predicate: Predicate,
                 getNewName: GetNewName,
-                ask: _previousState?.Ask ?? Options.Ask,
+                ask: Options.Ask,
                 interactive: Options.Interactive,
                 codeContext: -1,
-                errorResolution: _previousState?.ErrorResolution ?? ErrorResolution,
-                options: options)
-            {
-                UserDialog = new ConsoleDialog(ConsoleDialogDefinition.Default, "    ", cancellationToken),
-                DryRun = _previousState?.DryRun ?? Options.DryRun,
-            };
-
-            _previousState = state;
-
-            return state;
+                errorResolution: ErrorResolution,
+                userDialog: new ConsoleDialog(ConsoleDialogDefinition.Default, "    "),
+                options: options);
         }
     }
 }
