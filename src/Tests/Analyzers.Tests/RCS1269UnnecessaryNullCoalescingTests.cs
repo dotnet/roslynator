@@ -101,7 +101,7 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task Test_NonNullableLocal()
+    public async Task Test_LocalInitializedWithParameter()
     {
         await VerifyDiagnosticAndFixAsync("""
 #nullable enable
@@ -153,7 +153,7 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task Test_NullableLocal_AfterNullCheck()
+    public async Task Test_NullableParameter_AfterNullCheck()
     {
         await VerifyDiagnosticAndFixAsync("""
 #nullable enable
@@ -182,32 +182,6 @@ class C
     }
 }
 """);
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task Test_NestedCoalesce_OuterOnly()
-    {
-        await VerifyDiagnosticAndFixAsync(@"
-#nullable enable
-
-class C
-{
-    void M(string? maybe, string notNull, string extra)
-    {
-        string x = (maybe ?? notNull) [|?? extra|];
-    }
-}
-", @"
-#nullable enable
-
-class C
-{
-    void M(string? maybe, string notNull, string extra)
-    {
-        string x = (maybe ?? notNull);
-    }
-}
-");
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
@@ -495,627 +469,360 @@ class C
 ");
     }
 
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_Method()
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("""var x = Old.Get() ?? "";""")]
+    [InlineData("""var x = old.P ?? "";""")]
+    [InlineData("""old.F ??= "";""")]
+    [InlineData("""var x = old.List[0] ?? "";""")]
+    [InlineData("""string? s = Old.Get(); var x = s ?? "";""")]
+    [InlineData("""var (a, b) = Old.Tuple(); var x = a ?? "";""")]
+    [InlineData("""if (Old.Get() is var s) { var x = s ?? ""; }""")]
+    [InlineData("""foreach (var s in old.List) { var x = s ?? ""; }""")]
+    [InlineData("""var x = from s in old.List select s ?? "";""")]
+    [InlineData("""var x = (p.Length switch { 1 => Old.Get(), _ => "" }) ?? "";""")]
+    [InlineData("""var x = Id(Old.Get()) ?? "";""")]
+    [InlineData("""var x = items[0] ?? "";""")]
+    [InlineData("""items[0] ??= "";""")]
+    [InlineData("""ref string s = ref items[0]; s ??= "";""")]
+    [InlineData("""var x = items.Select(f => f ?? "");""")]
+    [InlineData("""string s = null!; s ??= "";""")]
+    [InlineData("""p = Old.Get(); var x = p ?? "";""")]
+    [InlineData("""p = null!; p ??= "";""")]
+    [InlineData("""(p, _) = Old.Tuple(); var x = p ?? "";""")]
+    [InlineData("""Old.TryGet(out p); var x = p ?? "";""")]
+    [InlineData("""ref string r = ref p; r = null!; var x = p ?? "";""")]
+    [InlineData("""n ??= Old.Get(); var x = n ?? "";""")]
+    [InlineData("""d ??= ""; var x = d ?? "";""")]
+    [InlineData("""o ??= ""; var x = o ?? "";""")]
+    [InlineData("""var x = dyn ?? "";""")]
+    public async Task TestNoDiagnostic_ValueNotGuaranteed(string statements)
     {
-        await VerifyNoDiagnosticAsync("""
+        await VerifyNoDiagnosticAsync($$"""
 #nullable disable
+using System.Collections.Generic;
+using System.Linq;
+
 class Old
 {
     public string F;
     public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
+    public List<string> List;
     public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
+    public static (string, string) Tuple() => default;
     public static void TryGet(out string value) => value = null;
 }
+
 #nullable enable
 
 class C
 {
-    void M(Old old)
+    T Id<T>(T value) => value;
+
+    void M(Old old, string p, string? n, string[] items, dynamic dyn, ref string o, string d = null!)
     {
-        string x = Old.Get() ?? "";
+        {{statements}}
     }
 }
 """);
     }
 
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_Property()
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("string _s;")]
+    [InlineData("string _s = null!;")]
+    [InlineData("string _s = default!;")]
+    [InlineData("string _s = Get();")]
+    [InlineData("string _s { get; set; }")]
+    [InlineData("string _s { get; set; } = null!;")]
+    [InlineData("string _s => Get();")]
+    [InlineData("string _s; C() { _s = null!; }")]
+    public async Task TestNoDiagnostic_MemberWithoutNonNullInitializer(string declaration)
     {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
+        await VerifyNoDiagnosticAsync($$"""
 #nullable enable
+#pragma warning disable CS8618
 
 class C
 {
-    void M(Old old)
-    {
-        string x = old.P ?? "";
-    }
+    {{declaration}}
+
+    static string Get() => null!;
+
+    string M() => _s ?? "x";
 }
 """);
     }
 
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_Field_CoalesceAssignment()
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("""struct S { string _v; public string M() => _v ??= "x"; }""")]
+    [InlineData("""struct S { public string P { get; set; } public string M() => P ?? "x"; }""")]
+    [InlineData("""struct S(string p) { public string M() => p ?? "x"; }""")]
+    [InlineData("""struct S { string _v = "a"; public S() { } public string M() => _v ?? "x"; }""")]
+    public async Task TestNoDiagnostic_Struct(string declaration)
     {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
+        await VerifyNoDiagnosticAsync($$"""
 #nullable enable
+#pragma warning disable CS8618
 
-class C
-{
-    void M(Old old)
-    {
-        old.F ??= "";
-    }
-}
+{{declaration}}
 """);
     }
 
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_ArrayElement()
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("a ?? throw new ArgumentNullException(nameof(a))")]
+    [InlineData("a ?? b ?? throw new InvalidOperationException()")]
+    public async Task TestNoDiagnostic_ThrowExpression(string expression)
     {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(Old old)
-    {
-        string x = old.Items[0] ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_Indexer()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(Old old)
-    {
-        string x = old.List[0] ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_Cast()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(Old old)
-    {
-        string x = (string)Old.Get() ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_Local()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(Old old)
-    {
-        string? s = Old.Get();
-        string x = s ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_VarLocal()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(Old old)
-    {
-        var s = Old.Get();
-        string x = s ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_LocalAssignment()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(Old old)
-    {
-        string s = "";
-        s = Old.Get();
-        string x = s ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_OutVariable()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(Old old)
-    {
-        Old.TryGet(out var s);
-        string x = s ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_ForEach()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(Old old)
-    {
-        foreach (var s in old.List)
-        {
-            string x = s ?? "";
-        }
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_NotAnnotatedCode_Await()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    async System.Threading.Tasks.Task M(Old old)
-    {
-        string x = await Old.GetAsync() ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_ThrowExpression()
-    {
-        await VerifyNoDiagnosticAsync("""
+        await VerifyNoDiagnosticAsync($$"""
 #nullable enable
 using System;
 
 class C
 {
-    string _s;
+    string M(string a, string b) => {{expression}};
+}
+""");
+    }
 
-    public C(string s)
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("var x = s ?? o;")]
+    [InlineData("M2(s ?? o);")]
+    public async Task TestNoDiagnostic_WiderType(string statement)
     {
-        _s = s ?? throw new ArgumentNullException(nameof(s));
+        await VerifyNoDiagnosticAsync($$"""
+#nullable enable
+
+class C
+{
+    void M(string s, object o)
+    {
+        {{statement}}
+    }
+
+    void M2(object x) { }
+    void M2(string x) { }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("s ?? null")]
+    [InlineData("s ?? default(string)")]
+    [InlineData("s ?? s")]
+    public async Task TestNoDiagnostic_ReportedByRCS1143(string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+#nullable enable
+
+class C
+{
+    string? M(string s) => {{expression}};
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("""Get().P ??= "x";""")]
+    [InlineData("""list[i++] ??= "x";""")]
+    public async Task TestNoDiagnostic_SideEffect(string statement)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+#nullable enable
+using System.Collections.Generic;
+
+class C
+{
+    public string P { get; set; } = "";
+
+    C Get() => this;
+
+    void M(List<string> list, int i)
+    {
+        {{statement}}
     }
 }
 """);
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_ThrowExpression_Chain()
+    public async Task TestNoDiagnostic_ExpressionTree()
     {
         await VerifyNoDiagnosticAsync("""
+#nullable enable
+using System.Linq;
+
+class C
+{
+    public string Name { get; set; } = "";
+
+    void M(IQueryable<C> q)
+    {
+        var x = q.Select(f => f.Name ?? "none");
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    public async Task Test_CoalesceAssignment_LabeledStatement()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+#nullable enable
+
+class C
+{
+    void M(string x)
+    {
+        goto l;
+    l:
+        x [|??= "a"|];
+    }
+}
+""", """
+#nullable enable
+
+class C
+{
+    void M(string x)
+    {
+        goto l;
+    l:
+        ;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    public async Task Test_CoalesceAssignment_LocalFunctionReturningValue()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+#nullable enable
+
+class C
+{
+    void M(string x)
+    {
+        string L() => x [|??= "a"|];
+    }
+}
+""", """
+#nullable enable
+
+class C
+{
+    void M(string x)
+    {
+        string L() => x;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    public async Task Test_CoalesceAssignment_GlobalStatement()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+#nullable enable
+
+string s = "";
+C.P [|??= "a"|];
+s = "b";
+
+class C
+{
+    public static string P { get; set; } = "";
+}
+""", """
+#nullable enable
+
+string s = "";
+s = "b";
+
+class C
+{
+    public static string P { get; set; } = "";
+}
+""", options: Options.WithCompilationOptions(Options.CompilationOptions.WithOutputKind(OutputKind.ConsoleApplication)));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    public async Task Test_DelegateInvocation()
+    {
+        await VerifyDiagnosticAndFixAsync("""
 #nullable enable
 using System;
 
 class C
 {
-    string M(string a, string b) => a ?? b ?? throw new InvalidOperationException();
-}
-""");
-    }
+    void D(string s) { }
 
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_LazyInitialization_Field()
+    void M(Action<string> h)
     {
-        await VerifyNoDiagnosticAsync("""
+        (h [|?? D|])("a");
+    }
+}
+""", """
 #nullable enable
+using System;
 
 class C
 {
-    string _s = null!;
+    void D(string s) { }
 
-    string S => _s ??= "x";
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_LazyInitialization_Field_Default()
+    void M(Action<string> h)
     {
-        await VerifyNoDiagnosticAsync("""
-#nullable enable
-
-class C
-{
-    string _s = default!;
-
-    string S => _s ??= "x";
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_LazyInitialization_Property()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable enable
-
-class C
-{
-    string _s { get; set; } = null!;
-
-    string S => _s ??= "x";
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_LazyInitialization_Local()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable enable
-
-class C
-{
-    void M()
-    {
-        string s = null!;
-        s ??= "x";
+        h("a");
     }
 }
 """);
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task Test_Await()
+    public async Task Test_Comment()
     {
         await VerifyDiagnosticAndFixAsync("""
 #nullable enable
+
+class C
+{
+    string M(string s)
+    {
+        return s // why
+            [|?? "a"|];
+    }
+}
+""", """
+#nullable enable
+
+class C
+{
+    string M(string s)
+    {
+        return s // why
+            ;
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("""void M() => _x [|??= "a"|];""")]
+    [InlineData("""void M() { Action a = () => _x [|??= "a"|]; }""")]
+    [InlineData("""void M() { Func<Task> a = async () => _x [|??= "a"|]; }""")]
+    [InlineData("string P { set => _x [|??= value|]; }")]
+    [InlineData("""void M() { for (int i = 0; i < 1; i++, _x [|??= "a"|]) { } }""")]
+    public async Task Test_CoalesceAssignment_ValueNotUsed_NoFix(string member)
+    {
+        await VerifyDiagnosticAndNoFixAsync($$"""
+#nullable enable
+using System;
 using System.Threading.Tasks;
 
 class C
 {
-    async Task<string> M(Task<string> t) => await t [|?? ""|];
-}
-""", """
-#nullable enable
-using System.Threading.Tasks;
+    string _x = "";
 
-class C
-{
-    async Task<string> M(Task<string> t) => await t;
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task Test_VarLocal_FromAnnotatedMethod()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-#nullable enable
-
-class C
-{
-    string Get() => "";
-
-    void M()
-    {
-        var s = Get();
-        string x = s [|?? ""|];
-    }
-}
-""", """
-#nullable enable
-
-class C
-{
-    string Get() => "";
-
-    void M()
-    {
-        var s = Get();
-        string x = s;
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task Test_NestedCoalesce_OuterNotAnnotated()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(string b, string c)
-    {
-        string x = Old.Get() ?? (b [|?? c|]);
-    }
-}
-""", """
-#nullable disable
-class Old
-{
-    public string F;
-    public string P { get; set; }
-    public string[] Items;
-    public System.Collections.Generic.List<string> List;
-    public static string Get() => null;
-    public static System.Threading.Tasks.Task<string> GetAsync() => null;
-    public static void TryGet(out string value) => value = null;
-}
-#nullable enable
-
-class C
-{
-    void M(string b, string c)
-    {
-        string x = Old.Get() ?? (b);
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_ArrayElement_CoalesceExpression()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable enable
-
-class C
-{
-    void M(string[] items)
-    {
-        string x = items[0] ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_ArrayElement_CoalesceAssignment()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable enable
-
-class C
-{
-    void M(string[] items)
-    {
-        items[0] ??= "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_ArrayElement_Local()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable enable
-
-class C
-{
-    void M(string[] items)
-    {
-        string s = items[0];
-        string x = s ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task TestNoDiagnostic_ArrayElement_ForEach()
-    {
-        await VerifyNoDiagnosticAsync("""
-#nullable enable
-
-class C
-{
-    void M(string[] items)
-    {
-        foreach (string s in items)
-        {
-            string x = s ?? "";
-        }
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
-    public async Task Test_ListElement()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-#nullable enable
-using System.Collections.Generic;
-
-class C
-{
-    void M(List<string> items)
-    {
-        string x = items[0] [|?? ""|];
-    }
-}
-""", """
-#nullable enable
-using System.Collections.Generic;
-
-class C
-{
-    void M(List<string> items)
-    {
-        string x = items[0];
-    }
+    {{member}}
 }
 """);
     }

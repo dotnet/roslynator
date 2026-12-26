@@ -7964,7 +7964,7 @@ class C
 }]]></After>
       </Sample>
     </Samples>
-    <Remarks>This analyzer uses nullable flow analysis. A non-nullable field or property used with `??=` for lazy initialization should be declared as `T?`. Values from code without nullable annotations, members initialized with `null!`, array elements and `?? throw` are not reported.</Remarks>
+    <Remarks>This analyzer reports only parameters that are not reassigned and fields and auto-properties of a class that have a non-null initializer. Other values (local variables, method calls, array elements etc.) are not reported because nullable flow analysis cannot guarantee that they are not null at runtime. `?? throw` is not reported because it is a deliberate runtime check. Declare a member as `T?` if it can be set to null, for example with `null!`.</Remarks>
   </Analyzer>
   <Analyzer>
     <Id>RCS9001</Id>

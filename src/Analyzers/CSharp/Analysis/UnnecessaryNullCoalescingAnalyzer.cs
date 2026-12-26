@@ -1,7 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
-using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -11,6 +11,9 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Roslynator.CSharp.Analysis;
 
+// Nullable flow analysis reports 'not null' also for values it knows nothing about (code without nullable annotations,
+// values suppressed with '!', array elements, fields of default(struct) etc.). For this reason the analyzer reports
+// only those operands that are known to be initialized: parameters and members with a non-null initializer.
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UnnecessaryNullCoalescingAnalyzer : BaseDiagnosticAnalyzer
 {
@@ -45,36 +48,21 @@ public sealed class UnnecessaryNullCoalescingAnalyzer : BaseDiagnosticAnalyzer
     {
         var coalesceExpression = (BinaryExpressionSyntax)context.Node;
 
-        if (coalesceExpression.SpanContainsDirectives())
+        if (!IsUnnecessary(coalesceExpression, context.SemanticModel, context.CancellationToken))
             return;
 
-        ExpressionSyntax left = coalesceExpression.Left;
-        ExpressionSyntax right = coalesceExpression.Right;
-
-        if (left?.IsMissing != false || right?.IsMissing != false)
-            return;
-
-        if (!IsNullableAnnotationsEnabled(context))
-            return;
-
-        // 'x ?? throw ...' is a deliberate runtime guard
-        if (IsThrowGuard(right))
-            return;
-
+        // the whole right side of the outer expression is going to be removed
         ExpressionSyntax coalesced = coalesceExpression.WalkUpParentheses();
 
         if (coalesced.Parent is BinaryExpressionSyntax outerCoalesce
             && outerCoalesce.IsKind(SyntaxKind.CoalesceExpression)
             && outerCoalesce.Right == coalesced
-            && IsNeverNullReference(outerCoalesce.Left, context.SemanticModel, context.CancellationToken))
+            && IsUnnecessary(outerCoalesce, context.SemanticModel, context.CancellationToken))
         {
             return;
         }
 
-        if (!IsUnnecessaryNullCoalescingLeft(left, context.SemanticModel, context.CancellationToken))
-            return;
-
-        ReportDiagnostic(context, coalesceExpression.SyntaxTree, coalesceExpression.OperatorToken, right);
+        ReportDiagnostic(context, coalesceExpression.OperatorToken, coalesceExpression.Right);
     }
 
     private static void AnalyzeCoalesceAssignmentExpression(SyntaxNodeAnalysisContext context)
@@ -84,39 +72,42 @@ public sealed class UnnecessaryNullCoalescingAnalyzer : BaseDiagnosticAnalyzer
         if (assignment.SpanContainsDirectives())
             return;
 
-        ExpressionSyntax left = assignment.Left;
-        ExpressionSyntax right = assignment.Right;
-
-        if (left?.IsMissing != false || right?.IsMissing != false)
+        if (assignment.Left.IsMissing || assignment.Right.IsMissing)
             return;
 
-        if (!IsNullableAnnotationsEnabled(context))
+        if (!HasNoSideEffect(assignment.Left))
             return;
 
-        if (!IsUnnecessaryNullCoalescingLeft(left, context.SemanticModel, context.CancellationToken))
+        if (!IsNeverNull(assignment.Left, context.SemanticModel, context.CancellationToken))
             return;
 
-        ReportDiagnostic(context, assignment.SyntaxTree, assignment.OperatorToken, right);
+        ReportDiagnostic(context, assignment.OperatorToken, assignment.Right);
     }
 
-    private static bool IsNullableAnnotationsEnabled(SyntaxNodeAnalysisContext context)
-    {
-        return (context.SemanticModel.GetNullableContext(context.Node.SpanStart) & NullableContext.AnnotationsEnabled) != 0;
-    }
-
-    private static bool IsUnnecessaryNullCoalescingLeft(
-        ExpressionSyntax left,
+    private static bool IsUnnecessary(
+        BinaryExpressionSyntax coalesceExpression,
         SemanticModel semanticModel,
         CancellationToken cancellationToken)
     {
-        ExpressionSyntax walkedLeft = left.WalkDownParentheses();
+        ExpressionSyntax left = coalesceExpression.Left;
+        ExpressionSyntax right = coalesceExpression.Right;
 
-        if (IsHandledBySimplifyCoalesceExpression(walkedLeft, semanticModel, cancellationToken))
-            return false;
-
-        return IsNeverNullReference(left, semanticModel, cancellationToken);
+        return !coalesceExpression.SpanContainsDirectives()
+            && !left.IsMissing
+            && !right.IsMissing
+            && !IsThrowGuard(right)
+            && IsNeverNull(left, semanticModel, cancellationToken)
+            // 'string ?? object' is 'object'
+            && SymbolEqualityComparer.Default.Equals(
+                semanticModel.GetTypeInfo(left, cancellationToken).Type,
+                semanticModel.GetTypeInfo(coalesceExpression, cancellationToken).Type)
+            // reported by RCS1143
+            && !SimplifyCoalesceExpressionAnalyzer.IsFixable(coalesceExpression, semanticModel, cancellationToken)
+            // query provider can translate the expression, e.g. to SQL
+            && !coalesceExpression.IsInExpressionTree(semanticModel, cancellationToken);
     }
 
+    // x ?? throw new ArgumentNullException(nameof(x))
     private static bool IsThrowGuard(ExpressionSyntax right)
     {
         ExpressionSyntax expression = right.WalkDownParentheses();
@@ -127,235 +118,212 @@ public sealed class UnnecessaryNullCoalescingAnalyzer : BaseDiagnosticAnalyzer
         return expression.IsKind(SyntaxKind.ThrowExpression);
     }
 
-    private static bool IsNeverNullReference(
-        ExpressionSyntax expression,
-        SemanticModel semanticModel,
-        CancellationToken cancellationToken)
+    private static bool HasNoSideEffect(ExpressionSyntax expression)
     {
-        return HasNotNullReferenceFlow(expression, semanticModel, cancellationToken)
-            && !IsUnverified(expression, semanticModel, new HashSet<ISymbol>(SymbolEqualityComparer.Default), cancellationToken);
+        expression = expression.WalkDownParentheses();
+
+        while (expression is MemberAccessExpressionSyntax memberAccess)
+            expression = memberAccess.Expression.WalkDownParentheses();
+
+        return expression is SimpleNameSyntax
+            or InstanceExpressionSyntax
+            or AliasQualifiedNameSyntax
+            or PredefinedTypeSyntax;
     }
 
-    private static bool HasNotNullReferenceFlow(
+    private static bool IsNeverNull(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
         CancellationToken cancellationToken)
     {
+        expression = expression.WalkDownParentheses();
+
+        if (expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax))
+            return false;
+
+        if ((semanticModel.GetNullableContext(expression.SpanStart) & NullableContext.AnnotationsEnabled) == 0)
+            return false;
+
         TypeInfo typeInfo = semanticModel.GetTypeInfo(expression, cancellationToken);
 
         if (typeInfo.Nullability.FlowState != NullableFlowState.NotNull)
             return false;
 
-        ITypeSymbol type = typeInfo.Type;
+        if (typeInfo.Type?.IsReferenceType != true
+            || typeInfo.Type.TypeKind is TypeKind.Error or TypeKind.Dynamic)
+        {
+            return false;
+        }
 
-        return type?.IsErrorType() == false
-            && type.IsReferenceType;
+        return semanticModel.GetSymbol(expression, cancellationToken) switch
+        {
+            IParameterSymbol parameter => IsNeverNullParameter(parameter, expression, cancellationToken),
+            IFieldSymbol field => IsInitializedMember(field, field.NullableAnnotation, cancellationToken),
+            IPropertySymbol property => IsInitializedMember(property, property.NullableAnnotation, cancellationToken),
+            _ => false,
+        };
     }
 
-    /// <summary>
-    /// Flow analysis reports 'not null' also for values it knows nothing about: values that come from code without nullable annotations,
-    /// values whose warning is suppressed with '!' and array elements.
-    /// </summary>
-    private static bool IsUnverified(
+    private static bool IsNeverNullParameter(
+        IParameterSymbol parameter,
         ExpressionSyntax expression,
-        SemanticModel semanticModel,
-        HashSet<ISymbol> visitedLocals,
         CancellationToken cancellationToken)
     {
-        expression = expression.WalkDownParentheses();
-
-        switch (expression)
+        if (parameter.RefKind != RefKind.None
+            || parameter.NullableAnnotation == NullableAnnotation.None)
         {
-            case PostfixUnaryExpressionSyntax postfixUnary:
-                return postfixUnary.IsKind(SyntaxKind.SuppressNullableWarningExpression);
-            case CastExpressionSyntax cast:
-                return IsUnverified(cast.Expression, semanticModel, visitedLocals, cancellationToken);
-            case AssignmentExpressionSyntax assignment:
-                return IsUnverified(assignment.Right, semanticModel, visitedLocals, cancellationToken);
-            case BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.CoalesceExpression):
-                return IsUnverified(binary.Right, semanticModel, visitedLocals, cancellationToken);
-            case ConditionalExpressionSyntax conditional:
-                return IsUnverified(conditional.WhenTrue, semanticModel, visitedLocals, cancellationToken)
-                    || IsUnverified(conditional.WhenFalse, semanticModel, visitedLocals, cancellationToken);
-            case AwaitExpressionSyntax awaitExpression:
-                return semanticModel.GetAwaitExpressionInfo(awaitExpression).GetResultMethod?.ReturnNullableAnnotation == NullableAnnotation.None;
-            case IdentifierNameSyntax:
-            case MemberAccessExpressionSyntax:
-            case InvocationExpressionSyntax:
-            case ElementAccessExpressionSyntax:
-                break;
-            default:
-                return false;
+            return false;
         }
 
-        switch (semanticModel.GetSymbol(expression, cancellationToken))
+        // string x = null!
+        if (parameter.NullableAnnotation == NullableAnnotation.NotAnnotated
+            && parameter.HasExplicitDefaultValue
+            && parameter.ExplicitDefaultValue is null)
         {
-            case null:
-                // elements of a new array are null regardless of the element type
-                return expression is ElementAccessExpressionSyntax elementAccess
-                    && semanticModel.GetTypeInfo(elementAccess.Expression, cancellationToken).Type is IArrayTypeSymbol;
-            case IMethodSymbol method:
-                return method.ReturnNullableAnnotation == NullableAnnotation.None;
-            case IFieldSymbol field:
-                return field.NullableAnnotation == NullableAnnotation.None
-                    || HasSuppressedInitializer(field, cancellationToken);
-            case IPropertySymbol property:
-                return property.NullableAnnotation == NullableAnnotation.None
-                    || HasSuppressedInitializer(property, cancellationToken);
-            case IEventSymbol @event:
-                return @event.NullableAnnotation == NullableAnnotation.None;
-            case IParameterSymbol parameter:
-                return parameter.NullableAnnotation == NullableAnnotation.None
-                    || IsAssignedUnverifiedValue(parameter, expression, semanticModel, visitedLocals, cancellationToken);
-            case ILocalSymbol local:
-                return local.NullableAnnotation == NullableAnnotation.None
-                    || IsAssignedUnverifiedValue(local, expression, semanticModel, visitedLocals, cancellationToken);
-            default:
-                return false;
-        }
-    }
-
-    // string _value = null!;
-    private static bool HasSuppressedInitializer(ISymbol symbol, CancellationToken cancellationToken)
-    {
-        foreach (SyntaxReference syntaxReference in symbol.DeclaringSyntaxReferences)
-        {
-            EqualsValueClauseSyntax initializer = syntaxReference.GetSyntax(cancellationToken) switch
-            {
-                VariableDeclaratorSyntax declarator => declarator.Initializer,
-                PropertyDeclarationSyntax property => property.Initializer,
-                _ => null,
-            };
-
-            if (initializer?.Value.WalkDownParentheses().IsKind(SyntaxKind.SuppressNullableWarningExpression) == true)
-                return true;
+            return false;
         }
 
-        return false;
-    }
-
-    private static bool IsAssignedUnverifiedValue(
-        ISymbol localOrParameter,
-        ExpressionSyntax expression,
-        SemanticModel semanticModel,
-        HashSet<ISymbol> visitedLocals,
-        CancellationToken cancellationToken)
-    {
-        if (!visitedLocals.Add(localOrParameter))
+        // type of a lambda parameter is usually inferred, e.g. from an array
+        if (parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction })
             return false;
 
-        SyntaxNode scope = expression.FirstAncestor<MemberDeclarationSyntax>();
+        SyntaxNode scope;
 
-        if (scope is null or GlobalStatementSyntax)
-            scope = expression.SyntaxTree.GetRoot(cancellationToken);
+        if (parameter.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is ParameterSyntax parameterSyntax)
+        {
+            scope = parameterSyntax.Parent?.Parent;
+
+            // parameter of a primary constructor can be assigned in another part of the type and it is null in default(struct)
+            if (scope is TypeDeclarationSyntax typeDeclaration
+                && (typeDeclaration.Modifiers.Contains(SyntaxKind.PartialKeyword)
+                    || parameter.ContainingType?.IsValueType == true))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            // 'value' in a setter
+            scope = expression.FirstAncestor<AccessorDeclarationSyntax>();
+        }
+
+        if (scope is null)
+            return false;
 
         foreach (SyntaxNode node in scope.DescendantNodes())
         {
-            switch (node)
+            if (node is IdentifierNameSyntax identifierName
+                && identifierName.Identifier.ValueText == parameter.Name
+                && IsWritten(identifierName, expression, parameter.NullableAnnotation))
             {
-                case VariableDeclaratorSyntax { Initializer: not null } declarator:
-                {
-                    if (IsDeclared(declarator, declarator.Identifier)
-                        && IsUnverified(declarator.Initializer.Value, semanticModel, visitedLocals, cancellationToken))
-                    {
-                        return true;
-                    }
-
-                    break;
-                }
-                case ForEachStatementSyntax forEach:
-                {
-                    if (IsDeclared(forEach, forEach.Identifier)
-                        && (semanticModel.GetTypeInfo(forEach.Expression, cancellationToken).Type is IArrayTypeSymbol
-                            || semanticModel.GetForEachStatementInfo(forEach).ElementType?.NullableAnnotation == NullableAnnotation.None))
-                    {
-                        return true;
-                    }
-
-                    break;
-                }
-                case AssignmentExpressionSyntax assignment:
-                {
-                    if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression, SyntaxKind.CoalesceAssignmentExpression)
-                        && !assignment.Span.Contains(expression.Span)
-                        && IsReference(assignment.Left)
-                        && IsUnverified(assignment.Right, semanticModel, visitedLocals, cancellationToken))
-                    {
-                        return true;
-                    }
-
-                    break;
-                }
-                case ArgumentSyntax argument:
-                {
-                    if (argument.RefOrOutKeyword.IsKind(SyntaxKind.OutKeyword, SyntaxKind.RefKeyword)
-                        && IsOutOrRefTarget(argument.Expression)
-                        && semanticModel.DetermineParameter(argument, cancellationToken: cancellationToken)?.NullableAnnotation == NullableAnnotation.None)
-                    {
-                        return true;
-                    }
-
-                    break;
-                }
+                return false;
             }
         }
 
-        return false;
-
-        bool IsDeclared(SyntaxNode declaration, SyntaxToken identifier)
-        {
-            return identifier.ValueText == localOrParameter.Name
-                && SymbolEqualityComparer.Default.Equals(semanticModel.GetDeclaredSymbol(declaration, cancellationToken), localOrParameter);
-        }
-
-        bool IsReference(ExpressionSyntax target)
-        {
-            return target.WalkDownParentheses() is IdentifierNameSyntax identifierName
-                && identifierName.Identifier.ValueText == localOrParameter.Name
-                && SymbolEqualityComparer.Default.Equals(semanticModel.GetSymbol(identifierName, cancellationToken), localOrParameter);
-        }
-
-        bool IsOutOrRefTarget(ExpressionSyntax target)
-        {
-            return (target is DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation })
-                ? IsDeclared(designation, designation.Identifier)
-                : IsReference(target);
-        }
+        return true;
     }
 
-    private static bool IsHandledBySimplifyCoalesceExpression(
-        ExpressionSyntax left,
-        SemanticModel semanticModel,
-        CancellationToken cancellationToken)
+    private static bool IsWritten(IdentifierNameSyntax identifierName, ExpressionSyntax analyzedExpression, NullableAnnotation annotation)
     {
-        switch (left.Kind())
+        ExpressionSyntax expression = identifierName.WalkUpParentheses();
+
+        switch (expression.Parent)
         {
-            case SyntaxKind.ObjectCreationExpression:
-            case SyntaxKind.AnonymousObjectCreationExpression:
-            case SyntaxKind.ArrayCreationExpression:
-            case SyntaxKind.ImplicitArrayCreationExpression:
-            case SyntaxKind.InterpolatedStringExpression:
-            case SyntaxKind.ThisExpression:
-            case SyntaxKind.StringLiteralExpression:
-            case SyntaxKind.TypeOfExpression:
+            case AssignmentExpressionSyntax assignment:
+            {
+                if (assignment.Left != expression)
+                    return false;
+
+                // '??=' does not change a value that is never null
+                return !assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression)
+                    || (annotation != NullableAnnotation.NotAnnotated && identifierName != analyzedExpression);
+            }
+            case RefExpressionSyntax:
+            {
                 return true;
+            }
+            case PrefixUnaryExpressionSyntax prefixUnary:
+            {
+                return prefixUnary.IsKind(SyntaxKind.AddressOfExpression);
+            }
+            case ArgumentSyntax argument:
+            {
+                if (argument.RefOrOutKeyword.IsKind(SyntaxKind.RefKeyword, SyntaxKind.OutKeyword))
+                    return true;
+
+                // (x, y) = ...
+                SyntaxNode node = argument;
+
+                while (node.Parent is TupleExpressionSyntax or ArgumentSyntax)
+                    node = node.Parent;
+
+                return node is TupleExpressionSyntax
+                    && ((node.Parent is AssignmentExpressionSyntax assignment && assignment.Left == node)
+                        || (node.Parent is ForEachVariableStatementSyntax forEachVariable && forEachVariable.Variable == node));
+            }
+            default:
+            {
+                return false;
+            }
         }
-
-        Optional<object> optional = semanticModel.GetConstantValue(left, cancellationToken);
-
-        return optional.HasValue
-            && optional.Value is not null;
     }
 
-    private static void ReportDiagnostic(
-        SyntaxNodeAnalysisContext context,
-        SyntaxTree syntaxTree,
-        SyntaxToken operatorToken,
-        ExpressionSyntax right)
+    private static bool IsInitializedMember(ISymbol symbol, NullableAnnotation annotation, CancellationToken cancellationToken)
+    {
+        if (annotation != NullableAnnotation.NotAnnotated)
+            return false;
+
+        // initializer is not executed for default(struct)
+        if (!symbol.IsStatic
+            && symbol.ContainingType?.TypeKind != TypeKind.Class)
+        {
+            return false;
+        }
+
+        EqualsValueClauseSyntax initializer = symbol.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) switch
+        {
+            VariableDeclaratorSyntax declarator => declarator.Initializer,
+            PropertyDeclarationSyntax property => property.Initializer,
+            _ => null,
+        };
+
+        return initializer is not null
+            && IsNeverNullInitializer(initializer.Value.WalkDownParentheses());
+    }
+
+    // Initializer can be in another syntax tree so it is examined only syntactically.
+    private static bool IsNeverNullInitializer(ExpressionSyntax expression)
+    {
+        switch (expression)
+        {
+            case BaseObjectCreationExpressionSyntax:
+            case ArrayCreationExpressionSyntax:
+            case ImplicitArrayCreationExpressionSyntax:
+            case InterpolatedStringExpressionSyntax:
+            case TypeOfExpressionSyntax:
+            case AnonymousFunctionExpressionSyntax:
+#if ROSLYN_4_7
+            case CollectionExpressionSyntax:
+#endif
+                return true;
+            case LiteralExpressionSyntax:
+                return expression.IsKind(SyntaxKind.StringLiteralExpression);
+            // string.Empty, ImmutableList<T>.Empty
+            case MemberAccessExpressionSyntax memberAccess:
+                return memberAccess.Name.Identifier.ValueText == "Empty";
+            // Array.Empty<T>(), Enumerable.Empty<T>()
+            case InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: GenericNameSyntax genericName } }:
+                return genericName.Identifier.ValueText == "Empty";
+            default:
+                return false;
+        }
+    }
+
+    private static void ReportDiagnostic(SyntaxNodeAnalysisContext context, SyntaxToken operatorToken, ExpressionSyntax right)
     {
         DiagnosticHelpers.ReportDiagnostic(
             context,
             DiagnosticRules.UnnecessaryNullCoalescing,
-            Location.Create(syntaxTree, TextSpan.FromBounds(operatorToken.SpanStart, right.Span.End)));
+            Location.Create(context.Node.SyntaxTree, TextSpan.FromBounds(operatorToken.SpanStart, right.Span.End)));
     }
 }
