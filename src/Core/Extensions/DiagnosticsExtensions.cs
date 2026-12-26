@@ -455,31 +455,7 @@ public static class DiagnosticsExtensions
         CompilationOptions compilationOptions,
         CancellationToken cancellationToken = default)
     {
-        // Command line options (SpecificDiagnosticOptions) take precedence over syntax tree options since Roslyn 3.9,
-        // in Roslyn 3.8 it is the other way around. An assembly compiled against 3.8 may run on both, so the diagnostic
-        // is considered effective if either of them enables it. Roslyn filters out what should not be reported.
-        bool isSpecified = compilationOptions.SpecificDiagnosticOptions.TryGetValue(descriptor.Id, out ReportDiagnostic commandLineValue);
-
-        if (isSpecified
-            && commandLineValue != Microsoft.CodeAnalysis.ReportDiagnostic.Default
-            && commandLineValue != Microsoft.CodeAnalysis.ReportDiagnostic.Suppress)
-        {
-            return true;
-        }
-
-        SyntaxTreeOptionsProvider? provider = compilationOptions.SyntaxTreeOptionsProvider;
-
-        if (provider?.TryGetDiagnosticValue(syntaxTree, descriptor.Id, cancellationToken, out ReportDiagnostic reportDiagnostic) != true)
-        {
-            reportDiagnostic = commandLineValue;
-
-            // 'Default' is either a missing value or '/warnaserror-:ID', which does not override global options since Roslyn 3.9.
-            if (reportDiagnostic == Microsoft.CodeAnalysis.ReportDiagnostic.Default
-                && (!isSpecified || !descriptor.IsEnabledByDefault))
-            {
-                provider?.TryGetGlobalDiagnosticValue(descriptor.Id, cancellationToken, out reportDiagnostic);
-            }
-        }
+        TryGetConfiguredSeverity(descriptor, syntaxTree, compilationOptions, cancellationToken, out ReportDiagnostic reportDiagnostic);
 
         return reportDiagnostic switch
         {
@@ -495,36 +471,53 @@ public static class DiagnosticsExtensions
         CompilationOptions? compilationOptions,
         CancellationToken cancellationToken = default)
     {
-        if (compilationOptions is not null)
+        if (compilationOptions is not null
+            && TryGetConfiguredSeverity(descriptor, syntaxTree, compilationOptions, cancellationToken, out ReportDiagnostic reportDiagnostic))
         {
-            // Same precedence as in Roslyn 3.9 and later: command line options, syntax tree options, global options.
-            // The exception is 'Default' ('/warnaserror-:ID') which does not override the other options.
-            bool isSpecified = compilationOptions.SpecificDiagnosticOptions.TryGetValue(descriptor.Id, out ReportDiagnostic reportDiagnostic);
-
-            if (isSpecified
-                && reportDiagnostic != Microsoft.CodeAnalysis.ReportDiagnostic.Default)
-            {
-                return reportDiagnostic;
-            }
-
-            SyntaxTreeOptionsProvider? provider = compilationOptions.SyntaxTreeOptionsProvider;
-
-            if (syntaxTree is not null
-                && provider?.TryGetDiagnosticValue(syntaxTree, descriptor.Id, cancellationToken, out ReportDiagnostic treeReportDiagnostic) == true)
-            {
-                return ReportDiagnosticOrDescriptorDefaultSeverity(treeReportDiagnostic, descriptor);
-            }
-
-            if (provider?.TryGetGlobalDiagnosticValue(descriptor.Id, cancellationToken, out ReportDiagnostic globalReportDiagnostic) == true)
-                return ReportDiagnosticOrDescriptorDefaultSeverity(globalReportDiagnostic, descriptor);
-
-            if (isSpecified)
-                return ReportDiagnosticOrDescriptorDefaultSeverity(reportDiagnostic, descriptor);
+            return ReportDiagnosticOrDescriptorDefaultSeverity(reportDiagnostic, descriptor);
         }
 
         return (descriptor.IsEnabledByDefault)
             ? descriptor.DefaultSeverity.ToReportDiagnostic()
             : Microsoft.CodeAnalysis.ReportDiagnostic.Suppress;
+    }
+
+    // Command line options (/nowarn, /warnaserror) take precedence over .editorconfig and .editorconfig takes precedence
+    // over global config. Roslyn 3.8 checks .editorconfig first but the order used since Roslyn 3.9 is applied to all versions.
+    // https://github.com/dotnet/roslyn/pull/48125
+    // https://learn.microsoft.com/dotnet/fundamentals/code-analysis/configuration-files#precedence
+    private static bool TryGetConfiguredSeverity(
+        DiagnosticDescriptor descriptor,
+        SyntaxTree? syntaxTree,
+        CompilationOptions compilationOptions,
+        CancellationToken cancellationToken,
+        out ReportDiagnostic reportDiagnostic)
+    {
+        bool isSpecified = compilationOptions.SpecificDiagnosticOptions.TryGetValue(descriptor.Id, out reportDiagnostic);
+
+        // 'Default' means '/warnaserror-:ID', which does not override config files.
+        if (isSpecified
+            && reportDiagnostic != Microsoft.CodeAnalysis.ReportDiagnostic.Default)
+        {
+            return true;
+        }
+
+        SyntaxTreeOptionsProvider? provider = compilationOptions.SyntaxTreeOptionsProvider;
+
+        if (provider is not null)
+        {
+            if (syntaxTree is not null
+                && provider.TryGetDiagnosticValue(syntaxTree, descriptor.Id, cancellationToken, out reportDiagnostic))
+            {
+                return true;
+            }
+
+            if (provider.TryGetGlobalDiagnosticValue(descriptor.Id, cancellationToken, out reportDiagnostic))
+                return true;
+        }
+
+        reportDiagnostic = Microsoft.CodeAnalysis.ReportDiagnostic.Default;
+        return isSpecified;
     }
 
     internal static bool IsEffective(this DiagnosticDescriptor descriptor, Compilation compilation)

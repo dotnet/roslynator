@@ -74,8 +74,8 @@ class C
     [InlineData(ReportDiagnostic.Error, ReportDiagnostic.Suppress, null, true, true)]
     [InlineData(ReportDiagnostic.Error, ReportDiagnostic.Default, null, true, true)]
     [InlineData(ReportDiagnostic.Error, null, ReportDiagnostic.Suppress, true, true)]
-    // command line suppresses the rule but syntax tree wins in Roslyn 3.8
-    [InlineData(ReportDiagnostic.Suppress, ReportDiagnostic.Warn, null, true, true)]
+    // command line suppresses the rule
+    [InlineData(ReportDiagnostic.Suppress, ReportDiagnostic.Warn, null, false, false)]
     [InlineData(ReportDiagnostic.Suppress, null, null, false, false)]
     [InlineData(ReportDiagnostic.Suppress, null, ReportDiagnostic.Warn, false, false)]
     // /warnaserror-:ID
@@ -83,8 +83,7 @@ class C
     [InlineData(ReportDiagnostic.Default, ReportDiagnostic.Suppress, null, false, false)]
     [InlineData(ReportDiagnostic.Default, ReportDiagnostic.Warn, null, true, true)]
     [InlineData(ReportDiagnostic.Default, null, ReportDiagnostic.Warn, true, true)]
-    // global value is ignored in Roslyn 3.8
-    [InlineData(ReportDiagnostic.Default, null, ReportDiagnostic.Suppress, true, false)]
+    [InlineData(ReportDiagnostic.Default, null, ReportDiagnostic.Suppress, false, false)]
     // command line is not specified
     [InlineData(null, null, null, true, false)]
     [InlineData(null, ReportDiagnostic.Suppress, ReportDiagnostic.Warn, false, false)]
