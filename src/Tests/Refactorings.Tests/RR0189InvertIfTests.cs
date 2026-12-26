@@ -890,4 +890,33 @@ class C
 }
 ", equivalenceKey: EquivalenceKey.Create(RefactoringId, "Recursive"));
     }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task TestNoRefactoring_NestedIf_ConflictingLocalVariables()
+    {
+        await VerifyNoRefactoringAsync(@"
+class C
+{
+    void M(bool p, bool q, bool r)
+    {
+        if (r)
+        {
+            if (p)
+            {
+                var x = 1;
+                M2(x);
+            }
+
+            [||]if (q)
+            {
+                var x = 2;
+                M2(x);
+            }
+        }
+    }
+
+    void M2(int value) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
 }
