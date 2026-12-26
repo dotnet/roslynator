@@ -33,6 +33,11 @@ public sealed class AddOrRemoveTrailingCommaCodeFixProvider : BaseCodeFixProvide
             out SyntaxNode node,
             predicate: f =>
             {
+                // Diagnostic is always located before the closing brace/bracket of the reported node.
+                // A node that ends at the diagnostic position is (a part of) its last element.
+                if (f.Span.End <= context.Span.End)
+                    return false;
+
                 switch (f.Kind())
                 {
                     case SyntaxKind.ArrayInitializerExpression:
