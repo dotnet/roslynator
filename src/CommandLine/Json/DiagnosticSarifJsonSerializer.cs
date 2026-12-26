@@ -21,7 +21,7 @@ internal static class DiagnosticSarifJsonSerializer
         NullValueHandling = NullValueHandling.Ignore,
         ContractResolver = new DefaultContractResolver()
         {
-            NamingStrategy = new CamelCaseNamingStrategy()
+            NamingStrategy = new CamelCaseNamingStrategy(),
         },
     };
 
@@ -34,7 +34,7 @@ internal static class DiagnosticSarifJsonSerializer
         var rootObject = new RootObject();
         var run = new Run()
         {
-            Results = new List<Result>()
+            Results = new List<Result>(),
         };
         foreach (DiagnosticInfo diagnostic in diagnostics)
         {
@@ -49,7 +49,7 @@ internal static class DiagnosticSarifJsonSerializer
                         {
                             ArtifactLocation = new ArtifactLocation()
                             {
-                                Uri = new Uri(diagnostic.LineSpan.Path).AbsoluteUri
+                                Uri = new Uri(diagnostic.LineSpan.Path).AbsoluteUri,
                             },
                             Region = new Region()
                             {
@@ -79,7 +79,7 @@ internal static class DiagnosticSarifJsonSerializer
             .Distinct()
             .Select(path => new Artifact()
             {
-                Location = new ArtifactLocation() { Uri = new Uri(path).AbsoluteUri }
+                Location = new ArtifactLocation() { Uri = new Uri(path).AbsoluteUri },
             })
             .ToArray();
         Assembly assembly = typeof(DiagnosticSarifJsonSerializer).Assembly;

@@ -57,7 +57,7 @@ public readonly struct XmlElementInfo
             {
                 XmlEmptyElementSyntax xmlEmptyElement => xmlEmptyElement.Attributes.Any(),
                 XmlElementSyntax xmlElement => xmlElement.StartTag.Attributes.Any(),
-                _ => false
+                _ => false,
             };
         }
     }

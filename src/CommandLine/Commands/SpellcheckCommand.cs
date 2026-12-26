@@ -49,7 +49,7 @@ internal class SpellcheckCommand : MSBuildWorkspaceCommand<SpellcheckCommandResu
             Visibility.Public => VisibilityFilter.All,
             Visibility.Internal => VisibilityFilter.Internal | VisibilityFilter.Private,
             Visibility.Private => VisibilityFilter.Private,
-            _ => throw new InvalidOperationException()
+            _ => throw new InvalidOperationException(),
         };
 
         var options = new SpellcheckOptions()
