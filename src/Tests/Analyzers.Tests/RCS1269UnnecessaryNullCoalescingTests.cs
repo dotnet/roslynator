@@ -826,4 +826,250 @@ class C
 }
 """);
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("\"\"")]
+    [InlineData("string.Empty")]
+    [InlineData("new string(' ', 1)")]
+    [InlineData("p")]
+    [InlineData("_f")]
+    [InlineData("Get()")]
+    [InlineData("p.Trim()")]
+    [InlineData("this.Get()")]
+    [InlineData("string.Concat(p, p)")]
+    public async Task Test_Local(string value)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    readonly string _f = "";
+
+    string Get() => "";
+    static C Create() => new C();
+
+    void M(string p, string? n, List<string> list)
+    {
+        var s = {{value}};
+        var x = s [|?? "a"|];
+    }
+}
+""", $$"""
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    readonly string _f = "";
+
+    string Get() => "";
+    static C Create() => new C();
+
+    void M(string p, string? n, List<string> list)
+    {
+        var s = {{value}};
+        var x = s;
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("Get()")]
+    [InlineData("p.Trim()")]
+    [InlineData("p.Trim().ToUpper()")]
+    [InlineData("string.Concat(p, p)")]
+    public async Task Test_MethodCall(string value)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    readonly string _f = "";
+
+    string Get() => "";
+    static C Create() => new C();
+
+    void M(string p, string? n, List<string> list)
+    {
+        var x = {{value}} [|?? "a"|];
+    }
+}
+""", $$"""
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    readonly string _f = "";
+
+    string Get() => "";
+    static C Create() => new C();
+
+    void M(string p, string? n, List<string> list)
+    {
+        var x = {{value}};
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    public async Task Test_Local_InitializedWithLocal()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    readonly string _f = "";
+
+    string Get() => "";
+    static C Create() => new C();
+
+    void M(string p, string? n, List<string> list)
+    {
+        var a = p.Trim();
+        var b = a;
+        var x = b [|?? "a"|];
+    }
+}
+""", """
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    readonly string _f = "";
+
+    string Get() => "";
+    static C Create() => new C();
+
+    void M(string p, string? n, List<string> list)
+    {
+        var a = p.Trim();
+        var b = a;
+        var x = b;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    public async Task Test_Local_CoalesceAssignment()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    readonly string _f = "";
+
+    string Get() => "";
+    static C Create() => new C();
+
+    void M(string p, string? n, List<string> list)
+    {
+        string? s = p;
+        s [|??= "a"|];
+        s [|??= "b"|];
+    }
+}
+""", """
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    readonly string _f = "";
+
+    string Get() => "";
+    static C Create() => new C();
+
+    void M(string p, string? n, List<string> list)
+    {
+        string? s = p;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    public async Task Test_Local_TopLevel()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+#nullable enable
+
+var s = "";
+var x = s [|?? "a"|];
+""", """
+#nullable enable
+
+var s = "";
+var x = s;
+""", options: Options.WithCompilationOptions(Options.CompilationOptions.WithOutputKind(OutputKind.ConsoleApplication)));
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullCoalescing)]
+    [InlineData("""var s = ""; s = null!; var x = s ?? "";""")]
+    [InlineData("""var s = p; s = n!; var x = s ?? "";""")]
+    [InlineData("""string s; s = p; var x = s ?? "";""")]
+    [InlineData("""var s = n!; var x = s ?? "";""")]
+    [InlineData("""var s = p; ref var r = ref s; r = null!; var x = s ?? "";""")]
+    [InlineData("""var s = p; System.Action a = () => s = null!; a(); var x = s ?? "";""")]
+    [InlineData("""var s = p; Out(out s); var x = s ?? "";""")]
+    [InlineData("""var s = p; (s, _) = (n!, 1); var x = s ?? "";""")]
+    [InlineData("""var s = list[0]; var x = s ?? "";""")]
+    [InlineData("""var s = list.First(); var x = s ?? "";""")]
+    [InlineData("""var x = list.First() ?? "";""")]
+    [InlineData("""var x = Id(n!) ?? "";""")]
+    [InlineData("""var x = func() ?? "";""")]
+    [InlineData("""var x = func.Invoke() ?? "";""")]
+    [InlineData("""var x = p.ToString().Clone() as string ?? "";""")]
+    [InlineData("""var x = MaybeNull() ?? "";""")]
+    [InlineData("Conv c = p; var x = c ?? new Conv();")]
+    public async Task TestNoDiagnostic_Local(string statements)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
+
+class Conv
+{
+    public static implicit operator Conv(string value) => null!;
+}
+
+class C
+{
+    T Id<T>(T value) => value;
+
+    [return: MaybeNull]
+    string MaybeNull() => null;
+
+    void Out(out string value) => value = null!;
+
+    void M(string p, string? n, List<string> list, Func<string> func)
+    {
+        {{statements}}
+    }
+}
+""");
+    }
 }

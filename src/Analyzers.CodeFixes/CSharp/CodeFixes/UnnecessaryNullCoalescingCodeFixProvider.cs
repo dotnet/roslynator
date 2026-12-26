@@ -142,7 +142,7 @@ public sealed class UnnecessaryNullCoalescingCodeFixProvider : BaseCodeFixProvid
         if (trailingTrivia.All(f => f.IsWhitespaceOrEndOfLineTrivia()))
             trailingTrivia = right.GetTrailingTrivia();
 
-        // left is an identifier or a member access so parentheses are not necessary
+        // left is a primary expression so parentheses are not necessary
         // and '(x)(y)' would be parsed as a cast
         ExpressionSyntax oldNode = expression.WalkUpParentheses();
         ExpressionSyntax newNode = left.WalkDownParentheses();

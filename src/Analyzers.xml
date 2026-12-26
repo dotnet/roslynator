@@ -7964,7 +7964,7 @@ class C
 }]]></After>
       </Sample>
     </Samples>
-    <Remarks>This analyzer reports only parameters that are not reassigned and fields and auto-properties of a class that have a non-null initializer. Other values (local variables, method calls, array elements etc.) are not reported because nullable flow analysis cannot guarantee that they are not null at runtime. `?? throw` is not reported because it is a deliberate runtime check. Declare a member as `T?` if it can be set to null, for example with `null!`.</Remarks>
+    <Remarks>This analyzer reports only values whose origin is known: parameters that are not reassigned, fields and auto-properties of a class that have a non-null initializer, calls of non-generic methods that are annotated as returning a non-null value, and local variables that are initialized with such a value and not reassigned. Other values (array elements, values from code without nullable annotations etc.) are not reported because nullable flow analysis cannot guarantee that they are not null at runtime. `?? throw` is not reported because it is a deliberate runtime check. Declare a member as `T?` if it can be set to null, for example with `null!`.</Remarks>
   </Analyzer>
   <Analyzer>
     <Id>RCS9001</Id>

@@ -13,10 +13,14 @@ namespace Roslynator.CSharp.Analysis;
 
 // Nullable flow analysis reports 'not null' also for values it knows nothing about (code without nullable annotations,
 // values suppressed with '!', array elements, fields of default(struct) etc.). For this reason the analyzer reports
-// only those operands that are known to be initialized: parameters and members with a non-null initializer.
+// only those operands whose origin is known: parameters, members and locals with a non-null initializer
+// and calls of methods that are annotated as returning a non-null value.
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UnnecessaryNullCoalescingAnalyzer : BaseDiagnosticAnalyzer
 {
+    // var b = a; var c = b; ...
+    private const int MaxLocalDepth = 5;
+
     private static ImmutableArray<DiagnosticDescriptor> _supportedDiagnostics;
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
@@ -134,11 +138,12 @@ public sealed class UnnecessaryNullCoalescingAnalyzer : BaseDiagnosticAnalyzer
     private static bool IsNeverNull(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int localDepth = 0)
     {
         expression = expression.WalkDownParentheses();
 
-        if (expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax))
+        if (expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax))
             return false;
 
         if ((semanticModel.GetNullableContext(expression.SpanStart) & NullableContext.AnnotationsEnabled) == 0)
@@ -158,6 +163,8 @@ public sealed class UnnecessaryNullCoalescingAnalyzer : BaseDiagnosticAnalyzer
         return semanticModel.GetSymbol(expression, cancellationToken) switch
         {
             IParameterSymbol parameter => IsNeverNullParameter(parameter, expression, cancellationToken),
+            ILocalSymbol local => IsNeverNullLocal(local, expression, semanticModel, localDepth, cancellationToken),
+            IMethodSymbol method => expression is InvocationExpressionSyntax && ReturnsNotNull(method),
             IFieldSymbol field => IsInitializedMember(field, field.NullableAnnotation, cancellationToken),
             IPropertySymbol property => IsInitializedMember(property, property.NullableAnnotation, cancellationToken),
             _ => false,
@@ -210,17 +217,71 @@ public sealed class UnnecessaryNullCoalescingAnalyzer : BaseDiagnosticAnalyzer
         if (scope is null)
             return false;
 
+        return !IsReassigned(parameter.Name, scope, expression, parameter.NullableAnnotation);
+    }
+
+    private static bool IsNeverNullLocal(
+        ILocalSymbol local,
+        ExpressionSyntax expression,
+        SemanticModel semanticModel,
+        int depth,
+        CancellationToken cancellationToken)
+    {
+        if (depth == MaxLocalDepth
+            || local.RefKind != RefKind.None)
+        {
+            return false;
+        }
+
+        // 'foreach', 'out', deconstruction and pattern variables do not have a declarator
+        if (local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is not VariableDeclaratorSyntax { Initializer.Value: { } value } declarator)
+            return false;
+
+        if (!IsNeverNullInitializer(value.WalkDownParentheses())
+            && !IsNeverNull(value, semanticModel, cancellationToken, depth + 1))
+        {
+            return false;
+        }
+
+        if (semanticModel.GetConversion(value, cancellationToken).IsUserDefined)
+            return false;
+
+        // statement that contains the declaration
+        SyntaxNode scope = declarator.Parent?.Parent;
+
+        if (scope is LocalDeclarationStatementSyntax)
+            scope = scope.Parent;
+
+        if (scope is GlobalStatementSyntax)
+            scope = scope.Parent;
+
+        // the initial value is not null so '??=' never changes it
+        return scope is not null
+            && !IsReassigned(local.Name, scope, expression, NullableAnnotation.NotAnnotated);
+    }
+
+    private static bool ReturnsNotNull(IMethodSymbol method)
+    {
+        // nullability of a type argument can be inferred from code without nullable annotations
+        return method.MethodKind is MethodKind.Ordinary or MethodKind.ReducedExtension or MethodKind.LocalFunction
+            && !method.IsGenericMethod
+            && method.OriginalDefinition.ReturnNullableAnnotation == NullableAnnotation.NotAnnotated
+            && method.OriginalDefinition.ReturnType.TypeKind != TypeKind.TypeParameter;
+    }
+
+    private static bool IsReassigned(string name, SyntaxNode scope, ExpressionSyntax analyzedExpression, NullableAnnotation annotation)
+    {
         foreach (SyntaxNode node in scope.DescendantNodes())
         {
             if (node is IdentifierNameSyntax identifierName
-                && identifierName.Identifier.ValueText == parameter.Name
-                && IsWritten(identifierName, expression, parameter.NullableAnnotation))
+                && identifierName.Identifier.ValueText == name
+                && IsWritten(identifierName, analyzedExpression, annotation))
             {
-                return false;
+                return true;
             }
         }
 
-        return true;
+        return false;
     }
 
     private static bool IsWritten(IdentifierNameSyntax identifierName, ExpressionSyntax analyzedExpression, NullableAnnotation annotation)
