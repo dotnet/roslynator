@@ -20,7 +20,7 @@ internal static class DiagnosticGitLabJsonSerializer
         NullValueHandling = NullValueHandling.Ignore,
         ContractResolver = new DefaultContractResolver()
         {
-            NamingStrategy = new CamelCaseNamingStrategy()
+            NamingStrategy = new CamelCaseNamingStrategy(),
         },
     };
 
@@ -47,7 +47,7 @@ internal static class DiagnosticGitLabJsonSerializer
                             Path = FormatPath(diagnostic.LineSpan.Path, baseDirectoryPath),
                             Lines = new GitLabLocationLines()
                             {
-                                Begin = diagnostic.LineSpan.StartLinePosition.Line + 1
+                                Begin = diagnostic.LineSpan.StartLinePosition.Line + 1,
                             },
                         };
                     }
