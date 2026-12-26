@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzer [RCS1263](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1263) to not report valid type parameters on C# 15 union declarations ([PR](https://github.com/dotnet/roslynator/pull/1888) by @cbersch)
 - Fix the new line code fixes ([RCS0033](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0033) and related rules) to not throw on an incomplete statement such as `var x.ToString();`, where a skipped token leaves a block that cannot be classified ([PR](https://github.com/dotnet/roslynator/pull/1878) by @Beehtrix)
 - Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not remove `continue`, `break` or `return` that is not redundant ([PR](https://github.com/dotnet/roslynator/pull/1894) by @gvdnikhil)
-- Fix analyzers to not skip a diagnostic that is enabled on the command line (for example `/warnaserror+:RCS1114`) but disabled in `.editorconfig`
+- Fix analyzers to not skip a diagnostic that is enabled on the command line (for example `/warnaserror+:RCS1114`) but disabled in `.editorconfig` ([PR](https://github.com/dotnet/roslynator/pull/1900))
   - The command line takes precedence since Roslyn 3.9. The CLI commands `analyze` and `fix` now use the same precedence.
 
 ## [5.1.0] - 2026-12-13
