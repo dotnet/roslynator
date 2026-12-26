@@ -183,10 +183,12 @@ internal sealed class ConfigFile
         if (line.EndsWith("\r\n", StringComparison.Ordinal))
             return "\r\n";
 
-        if (line.EndsWith("\n", StringComparison.Ordinal))
-            return "\n";
-
-        return (line.EndsWith("\r", StringComparison.Ordinal)) ? "\r" : Environment.NewLine;
+        return line.LastOrDefault() switch
+        {
+            '\n' => "\n",
+            '\r' => "\r",
+            _ => Environment.NewLine,
+        };
     }
 
     public static void Update(string path, IEnumerable<ConfigFileEdit> edits)

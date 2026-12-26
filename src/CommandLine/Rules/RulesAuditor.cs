@@ -465,7 +465,7 @@ internal sealed class RulesAuditor
             : "configured only in some of the projects";
     }
 
-    private static string JoinProjects(IReadOnlyCollection<string> names)
+    private static string JoinProjects(HashSet<string> names)
     {
         return $"{((names.Count == 1) ? "project" : "projects")} {Join(names)}";
     }
