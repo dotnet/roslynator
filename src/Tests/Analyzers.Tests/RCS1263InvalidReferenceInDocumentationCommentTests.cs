@@ -209,6 +209,18 @@ public struct Foo(string value)
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
+    public async Task TestNoDiagnostic_GenericStruct_TypeParam()
+    {
+        await VerifyNoDiagnosticAsync("""
+/// <typeparam name="T">The type of the value.</typeparam>
+public struct Foo<T>
+{
+    public T Value { get; }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
     public async Task TestNoDiagnostic_ExtensionBlock_ParamAndTypeParam()
     {
         await VerifyNoDiagnosticAsync("""
@@ -248,4 +260,32 @@ static class C
 }
 """);
     }
+
+#if ROSLYN_TEST_5_12_OR_GREATER
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
+    public async Task TestNoDiagnostic_UnionDeclaration_TypeParam()
+    {
+        await VerifyNoDiagnosticAsync("""
+/// <summary>Either a value of <typeparamref name="T"/> or an error message.</summary>
+/// <typeparam name="T">The type of the value.</typeparam>
+public union Result<T>(T, string)
+    where T : notnull;
+""", options: Options.AddAllowedCompilerDiagnosticIds(["CS0518", "CS0656"]));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
+    public async Task Test_UnionDeclaration_InvalidTypeParam()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+/// <summary>Either a value of <typeparamref name="T"/> or an error message.</summary>
+/// <typeparam name="[|T1|]">The type of the value.</typeparam>
+public union Result<T>(T, string)
+    where T : notnull;
+""", """
+/// <summary>Either a value of <typeparamref name="T"/> or an error message.</summary>
+public union Result<T>(T, string)
+    where T : notnull;
+""", options: Options.AddAllowedCompilerDiagnosticIds(["CS0518", "CS0656"]));
+    }
+#endif
 }

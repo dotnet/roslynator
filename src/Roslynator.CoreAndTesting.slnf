@@ -10,6 +10,7 @@
       "Tests\\Core.Tests\\Core.Tests.csproj",
       "Tests\\Testing.CSharp.MSTest\\Testing.CSharp.MSTest.csproj",
       "Tests\\Testing.CSharp.Xunit\\Testing.CSharp.Xunit.csproj",
+      "Tests\\Testing.CSharp.XunitV3\\Testing.CSharp.XunitV3.csproj",
       "Tests\\Testing.CSharp\\Testing.CSharp.csproj",
       "Tests\\Testing.Common\\Testing.Common.csproj",
       "Tests\\Testing.VisualBasic\\Testing.VisualBasic.csproj",

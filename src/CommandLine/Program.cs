@@ -29,6 +29,9 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+#if NETCOREAPP
+        CompositionAssemblyResolver.Register();
+#endif
 #if DEBUG
         if (args.LastOrDefault() == "--debug")
         {

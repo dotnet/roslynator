@@ -7,6 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix code fix for [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to not throw when the only argument ends with a line break ([PR](https://github.com/dotnet/roslynator/pull/1882))
+
+### Added
+
+- [CLI] Add support for .NET 11 ([PR](https://github.com/dotnet/roslynator/pull/1884) by @LiorBanai)
+
+### Changed
+
+- [CLI] Bump Roslyn to 5.13.0 ([PR](https://github.com/dotnet/roslynator/pull/1892))
+- [CLI] Simplify the internals of `rename-symbol` without changing its behavior ([PR](https://github.com/dotnet/roslynator/pull/1867))
+
+### Removed
+
+- [CLI] Remove support for .NET 8 and .NET 9, which reached end of support ([PR](https://github.com/dotnet/roslynator/pull/1892))
+  - The tool requires .NET 10 or later to run. Projects that target older frameworks can still be analyzed.
+
+### Fixed
+
+- Fix code fix for [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) to not move the semicolon to a new line ([PR](https://github.com/dotnet/roslynator/pull/1742) by @MattFromRVA)
+- Fix analyzer [RCS1134](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1134) to not report `continue` with a label (C# 15), which can target an outer loop ([PR](https://github.com/dotnet/roslynator/pull/1890) by @gvdnikhil)
+- Fix refactoring [RR0211](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0211) to keep `else if` on a single line with newer Roslyn versions ([PR](https://github.com/dotnet/roslynator/pull/1893))
+- Fix analyzer [RCS1263](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1263) to not report valid type parameters on C# 15 union declarations ([PR](https://github.com/dotnet/roslynator/pull/1888) by @cbersch)
+- Fix the new line code fixes ([RCS0033](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0033) and related rules) to not throw on an incomplete statement such as `var x.ToString();`, where a skipped token leaves a block that cannot be classified ([PR](https://github.com/dotnet/roslynator/pull/1878) by @Beehtrix)
+- Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not remove `continue`, `break` or `return` that is not redundant ([PR](https://github.com/dotnet/roslynator/pull/1894) by @gvdnikhil)
+
+## [5.1.0] - 2026-12-13
+
+### Added
+
+- [Testing Framework] Add package `Roslynator.Testing.CSharp.XunitV3` for test projects that use [xunit.v3](https://xunit.net/docs/getting-started/v3/whats-new) ([PR](https://github.com/dotnet/roslynator/pull/1873))
+  - It has the same API (namespace `Roslynator.Testing.CSharp.Xunit`) as `Roslynator.Testing.CSharp.Xunit`, but it depends on `xunit.v3.assert` instead of the xunit v2 `xunit.assert`, so moving a test project to xunit.v3 only requires swapping the package reference.
+
+### Fixed
+
+- Fix code fix for [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to choose a better place to wrap a line (e.g. members of an anonymous object instead of splitting `a.TwoFactorEnabled`) ([PR](https://github.com/dotnet/roslynator/pull/1863))
+- Fix analyzer [RCS0053](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0053) to treat the braces of an anonymous object creation like an object initializer (e.g. a lambda `f => new { ... }` passed as the only argument) ([PR](https://github.com/dotnet/roslynator/pull/1858))
+- Fix analyzer [RCS0053](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0053) to not report a correctly formatted block (e.g. a lambda body, object initializer or switch expression) of the only argument in a top-level statement ([PR](https://github.com/dotnet/roslynator/pull/1858))
+- Fix analyzer [RCS1013](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1013) to report predefined type names in cref member and parameter lists ([PR](https://github.com/dotnet/roslynator/pull/1864))
+- Fix analyzer [RCS1141](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1141) to not report unnamed parameters of an extension block (`extension(Stream)`) ([PR](https://github.com/dotnet/roslynator/pull/1868) by @EnesKartal)
+- Fix analyzer [RCS1146](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1146) to not throw when the left operand of a comparison is a null literal (`null != x && null == x.Flag`) ([PR](https://github.com/dotnet/roslynator/pull/1862))
+- Fix analyzers [RCS1169](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1169) and [RCS1213](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1213) to not report the element field of a struct marked with `[InlineArray]` ([PR](https://github.com/dotnet/roslynator/pull/1870) by @EnesKartal)
+- [CLI] Fix `NullReferenceException` in `rename-symbol` when `--dry-run` is used or a rename is skipped ([PR](https://github.com/dotnet/roslynator/pull/1847))
+- [CLI] Fix `rename-symbol` failing on anonymous methods without a parameter list (`delegate { }`) when renaming locals ([PR](https://github.com/dotnet/roslynator/pull/1848))
+
+## [5.0.1] - 2026-10-04
+
+### Fixed
+
+- Set Visual Studio extension `InstallationTarget` to API version `[17.14,)` so Marketplace publish succeeds (VsixPub0029; API 18.0 is experimental). Installable on Visual Studio 2022 17.14+ and Visual Studio 2026 ([VS 2026 extension compatibility](https://aka.ms/vs2026extensioncompat)).
+- [CLI] Reference the compiled output of referenced projects that cannot be loaded into the workspace (for example F# projects), so their types are no longer reported as missing (`CS0103`/`CS0246`) during analysis ([PR](https://github.com/dotnet/roslynator/pull/1833))
+- [CLI] Fix loading of analyzers that reference `System.Composition` on the .NET 10 SDK ([PR](https://github.com/dotnet/roslynator/pull/1831))
+- Fix code fix for [RCS1233](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1233) to add parentheses when the new `&&`/`||` expression is an operand of an operator with higher precedence (e.g. `a && b | c` is now fixed to `a && (b || c)`) ([PR](https://github.com/dotnet/roslynator/pull/1837))
+
+## [5.0.0] - 2026-08-21
+
 ### Added
 
 - Add analyzer "Unnecessary null coalescing" ([RCS1269](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1269)) ([#1826](https://github.com/dotnet/roslynator/pull/1826))
@@ -27,8 +84,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bump Roslyn to 5.0.0 ([PR](https://github.com/dotnet/roslynator/pull/1787))
   - CLI targets Roslyn 5.0.0
   - Solution build and tests use Roslyn 5.0.0 by default (the testing *packages* floor at 3.8.0; see Breaking)
-- Replace Visual Studio 2022 extension with **Roslynator 2026** for Visual Studio 2026 (`[18.0,19.0)`) ([PR](https://github.com/dotnet/roslynator/pull/1787))
+- Replace Visual Studio 2022 extension with **Roslynator 2026** (`josefpihrt.Roslynator2026`) ([PR](https://github.com/dotnet/roslynator/pull/1787))
   - Extension ships refactorings and compiler diagnostic code fixes; analyzers via NuGet
+  - Intended install range was later corrected to API `[17.14,)` in 5.0.1 (Marketplace rejects API 18.0)
   - [Roslynator 2022](https://marketplace.visualstudio.com/items?itemName=josefpihrt.Roslynator2022) remains available as the last 4.x VSIX
 - Visual Studio Code extension ships refactorings and compiler diagnostic code fixes only ([PR](https://github.com/dotnet/roslynator/pull/1787))
   - Analyzers require Roslynator NuGet packages
