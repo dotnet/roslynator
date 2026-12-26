@@ -76,6 +76,22 @@ jobs:
             ../wordb/data/tech.names.txt \
             ../wordb/data/tech.acronyms.txt
 
+  test_latest_roslyn:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+      # Analyzers are compiled against Roslyn 5.0 but run in the compiler of the user's SDK, which may be newer.
+      - run: dotnet test Roslynator.sln /p:RoslynatorTestRoslynVersion=5.13.0
+
   build_core_and_testing:
     if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v')
     needs: pre_build

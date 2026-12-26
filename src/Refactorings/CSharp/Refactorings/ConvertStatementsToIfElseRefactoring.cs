@@ -95,6 +95,13 @@ internal static class ConvertStatementsToIfElseRefactoring
                 }
             }
 
+            // Newer Roslyn formatter keeps the existing line break between 'else' and 'if'
+            if (elseStatement.IsKind(SyntaxKind.IfStatement)
+                && elseStatement.GetLeadingTrivia().IsEmptyOrWhitespace())
+            {
+                elseStatement = elseStatement.WithoutLeadingTrivia();
+            }
+
             StatementSyntax newStatement = lastIf.Statement;
 
             if (!newStatement.IsKind(SyntaxKind.Block))
