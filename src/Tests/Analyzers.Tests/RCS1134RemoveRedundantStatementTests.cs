@@ -307,4 +307,99 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantStatement)]
+    public async Task Test_Continue_NestedLoop()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+    void M(int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            foreach (int value in row)
+            {
+                if (value == 3)
+                {
+                    [|continue;|]
+                }
+            }
+
+            M(rows);
+        }
+    }
+}
+", @"
+class C
+{
+    void M(int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            foreach (int value in row)
+            {
+                if (value == 3)
+                {
+                }
+            }
+
+            M(rows);
+        }
+    }
+}
+");
+    }
+
+#if ROSLYN_TEST_5_9_OR_GREATER
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantStatement)]
+    public async Task TestNoDiagnostic_LabeledContinue()
+    {
+        await VerifyNoDiagnosticAsync(@"
+class C
+{
+    void M(int[][] rows)
+    {
+        outer:
+        foreach (int[] row in rows)
+        {
+            foreach (int value in row)
+            {
+                if (value == 3)
+                {
+                    continue outer;
+                }
+            }
+
+            M(rows);
+        }
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantStatement)]
+    public async Task TestNoDiagnostic_LabeledContinue_LastStatementOfLoop()
+    {
+        await VerifyNoDiagnosticAsync(@"
+class C
+{
+    void M(int[][] rows)
+    {
+        outer:
+        foreach (int[] row in rows)
+        {
+            foreach (int value in row)
+            {
+                M(rows);
+                continue outer;
+            }
+
+            M(rows);
+        }
+    }
+}
+");
+    }
+#endif
 }
