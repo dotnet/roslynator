@@ -108,7 +108,10 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
                 interactive: Options.Interactive,
                 codeContext: -1,
                 errorResolution: ErrorResolution,
-                options: options);
+                options: options)
+            {
+                UserDialog = new ConsoleDialog(ConsoleDialogDefinition.Default, "    ")
+            };
         }
     }
 }

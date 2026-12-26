@@ -55,7 +55,7 @@ internal class CliSymbolRenameState : SymbolRenameState
 
     public CliCompilationErrorResolution ErrorResolution { get; set; }
 
-    public ConsoleDialog UserDialog { get; set; }
+    public IUserDialog UserDialog { get; set; }
 
     protected override async Task RenameSymbolsAsync(
         ImmutableArray<ProjectId> projects,
@@ -129,6 +129,7 @@ internal class CliSymbolRenameState : SymbolRenameState
         string newName = GetNewName?.Invoke(symbol) ?? symbol.Name;
         bool interactive = Interactive;
         int compilerErrorCount = 0;
+        var confirmed = false;
 
         while (true)
         {
@@ -148,7 +149,11 @@ internal class CliSymbolRenameState : SymbolRenameState
                 Verbosity.Minimal);
 
             if (DryRun)
+            {
+                // 'DryRun' is also set by the answer 'No to All'
+                ignoreIds?.Add(symbolId);
                 return new SymbolSkipped();
+            }
 
             try
             {
@@ -175,7 +180,10 @@ internal class CliSymbolRenameState : SymbolRenameState
                 Compilation compilation = await newProject.GetCompilationAsync(cancellationToken);
                 ImmutableArray<Diagnostic> diagnostics = compilation.GetDiagnostics(cancellationToken);
 
-                compilerErrorCount = LogHelpers.WriteCompilerErrors(
+                compilerErrorCount = diagnostics.Count(f => f.Severity == DiagnosticSeverity.Error
+                    && !Options.IgnoredCompilerDiagnosticIds.Contains(f.Id));
+
+                LogHelpers.WriteCompilerErrors(
                     diagnostics,
                     Path.GetDirectoryName(newProject.FilePath),
                     ignoredCompilerDiagnosticIds: Options.IgnoredCompilerDiagnosticIds,
@@ -214,11 +222,13 @@ internal class CliSymbolRenameState : SymbolRenameState
                         }
                         case DialogResult.Yes:
                         {
+                            confirmed = true;
                             break;
                         }
                         case DialogResult.YesToAll:
                         {
                             ErrorResolution = CliCompilationErrorResolution.None;
+                            confirmed = true;
                             break;
                         }
                         default:
@@ -242,7 +252,7 @@ internal class CliSymbolRenameState : SymbolRenameState
 
         if (Ask
             && UserDialog is not null
-            && (compilerErrorCount == 0 || ErrorResolution != CliCompilationErrorResolution.Ask))
+            && !confirmed)
         {
             switch (UserDialog.ShowDialog("Rename symbol?"))
             {
