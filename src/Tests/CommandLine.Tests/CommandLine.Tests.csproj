@@ -20,6 +20,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Package 'Microsoft.Build.Tasks.Core' 17.7.2 (referenced by CommandLine) has a known high severity vulnerability -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-h4j7-5rxr-p4wc" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\CommandLine\CommandLine.csproj" />
   </ItemGroup>
 
