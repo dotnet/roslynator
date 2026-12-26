@@ -152,7 +152,6 @@ internal class CliSymbolRenameState : SymbolRenameState
 
             if (DryRun)
             {
-                // 'DryRun' is also set by the answer 'No to All'
                 ignoreIds?.Add(symbolId);
                 return new SymbolSkipped();
             }
@@ -182,19 +181,12 @@ internal class CliSymbolRenameState : SymbolRenameState
                 Compilation compilation = await newProject.GetCompilationAsync(cancellationToken);
                 ImmutableArray<Diagnostic> diagnostics = compilation.GetDiagnostics(cancellationToken);
 
-                bool IsError(Diagnostic diagnostic)
-                {
-                    return diagnostic.Severity == DiagnosticSeverity.Error
-                        && !Options.IgnoredCompilerDiagnosticIds.Contains(diagnostic.Id);
-                }
-
-                compilerErrorCount = diagnostics.Count(f => IsError(f));
+                compilerErrorCount = CountCompilerErrors(diagnostics);
 
                 if (compilerErrorCount > 0)
                 {
-                    // Subtract errors that existed before the rename
                     Compilation oldCompilation = await document.Project.GetCompilationAsync(cancellationToken);
-                    compilerErrorCount -= oldCompilation.GetDiagnostics(cancellationToken).Count(f => IsError(f));
+                    compilerErrorCount -= CountCompilerErrors(oldCompilation.GetDiagnostics(cancellationToken));
                 }
 
                 if (compilerErrorCount > 0)
@@ -302,6 +294,12 @@ internal class CliSymbolRenameState : SymbolRenameState
         }
 
         return new SolutionRenamed(newName, newSolution);
+    }
+
+    private int CountCompilerErrors(ImmutableArray<Diagnostic> diagnostics)
+    {
+        return diagnostics.Count(f => f.Severity == DiagnosticSeverity.Error
+            && !Options.IgnoredCompilerDiagnosticIds.Contains(f.Id));
     }
 
     private static string GetSymbolNewName(
