@@ -80,6 +80,10 @@ internal partial class CSharpSpellingService : SpellingService
             SyntaxKind.IdentifierToken,
             SyntaxKind.XmlTextLiteralToken,
             SyntaxKind.StringLiteralToken,
+#if ROSLYN_4_2
+            SyntaxKind.SingleLineRawStringLiteralToken,
+            SyntaxKind.MultiLineRawStringLiteralToken,
+#endif
             SyntaxKind.InterpolatedStringTextToken))
         {
             Debug.Assert(value == token.Text.Substring(span.Start - token.SpanStart, span.Length), value);
