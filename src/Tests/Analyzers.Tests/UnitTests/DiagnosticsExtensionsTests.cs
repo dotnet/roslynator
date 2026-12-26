@@ -78,12 +78,15 @@ class C
     [InlineData(ReportDiagnostic.Suppress, ReportDiagnostic.Warn, null, false, false)]
     [InlineData(ReportDiagnostic.Suppress, null, null, false, false)]
     [InlineData(ReportDiagnostic.Suppress, null, ReportDiagnostic.Warn, false, false)]
-    // /warnaserror-:ID
-    [InlineData(ReportDiagnostic.Default, null, null, true, false)]
+    // WarningsNotAsErrors
+    [InlineData(ReportDiagnostic.Default, null, null, true, true)]
     [InlineData(ReportDiagnostic.Default, ReportDiagnostic.Suppress, null, false, false)]
     [InlineData(ReportDiagnostic.Default, ReportDiagnostic.Warn, null, true, true)]
     [InlineData(ReportDiagnostic.Default, null, ReportDiagnostic.Warn, true, true)]
     [InlineData(ReportDiagnostic.Default, null, ReportDiagnostic.Suppress, false, false)]
+    // 'Default' enables a rule that is disabled by default
+    [InlineData(null, ReportDiagnostic.Default, null, true, true)]
+    [InlineData(null, null, ReportDiagnostic.Default, true, true)]
     // command line is not specified
     [InlineData(null, null, null, true, false)]
     [InlineData(null, ReportDiagnostic.Suppress, ReportDiagnostic.Warn, false, false)]

@@ -455,69 +455,48 @@ public static class DiagnosticsExtensions
         CompilationOptions compilationOptions,
         CancellationToken cancellationToken = default)
     {
-        TryGetConfiguredSeverity(descriptor, syntaxTree, compilationOptions, cancellationToken, out ReportDiagnostic reportDiagnostic);
-
-        return reportDiagnostic switch
-        {
-            Microsoft.CodeAnalysis.ReportDiagnostic.Default => descriptor.IsEnabledByDefault,
-            Microsoft.CodeAnalysis.ReportDiagnostic.Suppress => false,
-            _ => true,
-        };
+        return GetEffectiveSeverity(descriptor, syntaxTree, compilationOptions, cancellationToken) != Microsoft.CodeAnalysis.ReportDiagnostic.Suppress;
     }
 
+    // Command line options (NoWarn, WarningsAsErrors) take precedence over .editorconfig and .editorconfig takes precedence
+    // over global config. Roslyn 3.8 checks .editorconfig first but the order used since Roslyn 3.9 is applied to all versions.
+    // https://github.com/dotnet/roslyn/pull/48125
+    // https://learn.microsoft.com/dotnet/fundamentals/code-analysis/configuration-files#precedence
     internal static ReportDiagnostic GetEffectiveSeverity(
         this DiagnosticDescriptor descriptor,
         SyntaxTree? syntaxTree,
         CompilationOptions? compilationOptions,
         CancellationToken cancellationToken = default)
     {
-        if (compilationOptions is not null
-            && TryGetConfiguredSeverity(descriptor, syntaxTree, compilationOptions, cancellationToken, out ReportDiagnostic reportDiagnostic))
+        if (compilationOptions is not null)
         {
-            return ReportDiagnosticOrDescriptorDefaultSeverity(reportDiagnostic, descriptor);
+            bool isSpecified = compilationOptions.SpecificDiagnosticOptions.TryGetValue(descriptor.Id, out ReportDiagnostic reportDiagnostic);
+
+            // 'Default' means 'WarningsNotAsErrors', which does not override config files.
+            if (isSpecified
+                && reportDiagnostic != Microsoft.CodeAnalysis.ReportDiagnostic.Default)
+            {
+                return reportDiagnostic;
+            }
+
+            SyntaxTreeOptionsProvider? provider = compilationOptions.SyntaxTreeOptionsProvider;
+
+            if (syntaxTree is not null
+                && provider?.TryGetDiagnosticValue(syntaxTree, descriptor.Id, cancellationToken, out ReportDiagnostic treeReportDiagnostic) == true)
+            {
+                return ReportDiagnosticOrDescriptorDefaultSeverity(treeReportDiagnostic, descriptor);
+            }
+
+            if (provider?.TryGetGlobalDiagnosticValue(descriptor.Id, cancellationToken, out ReportDiagnostic globalReportDiagnostic) == true)
+                return ReportDiagnosticOrDescriptorDefaultSeverity(globalReportDiagnostic, descriptor);
+
+            if (isSpecified)
+                return descriptor.DefaultSeverity.ToReportDiagnostic();
         }
 
         return (descriptor.IsEnabledByDefault)
             ? descriptor.DefaultSeverity.ToReportDiagnostic()
             : Microsoft.CodeAnalysis.ReportDiagnostic.Suppress;
-    }
-
-    // Command line options (/nowarn, /warnaserror) take precedence over .editorconfig and .editorconfig takes precedence
-    // over global config. Roslyn 3.8 checks .editorconfig first but the order used since Roslyn 3.9 is applied to all versions.
-    // https://github.com/dotnet/roslyn/pull/48125
-    // https://learn.microsoft.com/dotnet/fundamentals/code-analysis/configuration-files#precedence
-    private static bool TryGetConfiguredSeverity(
-        DiagnosticDescriptor descriptor,
-        SyntaxTree? syntaxTree,
-        CompilationOptions compilationOptions,
-        CancellationToken cancellationToken,
-        out ReportDiagnostic reportDiagnostic)
-    {
-        bool isSpecified = compilationOptions.SpecificDiagnosticOptions.TryGetValue(descriptor.Id, out reportDiagnostic);
-
-        // 'Default' means '/warnaserror-:ID', which does not override config files.
-        if (isSpecified
-            && reportDiagnostic != Microsoft.CodeAnalysis.ReportDiagnostic.Default)
-        {
-            return true;
-        }
-
-        SyntaxTreeOptionsProvider? provider = compilationOptions.SyntaxTreeOptionsProvider;
-
-        if (provider is not null)
-        {
-            if (syntaxTree is not null
-                && provider.TryGetDiagnosticValue(syntaxTree, descriptor.Id, cancellationToken, out reportDiagnostic))
-            {
-                return true;
-            }
-
-            if (provider.TryGetGlobalDiagnosticValue(descriptor.Id, cancellationToken, out reportDiagnostic))
-                return true;
-        }
-
-        reportDiagnostic = Microsoft.CodeAnalysis.ReportDiagnostic.Default;
-        return isSpecified;
     }
 
     internal static bool IsEffective(this DiagnosticDescriptor descriptor, Compilation compilation)
