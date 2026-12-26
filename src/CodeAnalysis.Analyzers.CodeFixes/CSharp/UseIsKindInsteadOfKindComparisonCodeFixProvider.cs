@@ -29,7 +29,7 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
     {
         SyntaxNode root = await context.GetSyntaxRootAsync().ConfigureAwait(false);
 
-        if (!TryFindFirstAncestorOrSelf(root, context.Span, out ExpressionSyntax expression))
+        if (!TryFindFirstAncestorOrSelf(root, context.Span, out BinaryExpressionSyntax binaryExpression))
             return;
 
         Document document = context.Document;
@@ -37,7 +37,7 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
 
         CodeAction codeAction = CodeAction.Create(
             "Call 'IsKind' instead of comparing 'Kind'",
-            ct => RefactorAsync(document, expression, ct),
+            ct => RefactorAsync(document, binaryExpression, ct),
             GetEquivalenceKey(diagnostic));
 
         context.RegisterCodeFix(codeAction, diagnostic);
@@ -45,73 +45,32 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
 
     private static async Task<Document> RefactorAsync(
         Document document,
-        ExpressionSyntax expression,
+        BinaryExpressionSyntax binaryExpression,
         CancellationToken cancellationToken)
     {
         SemanticModel semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
 
-        expression = expression.WalkUpParentheses();
+        IsKindExpressionInfo info = IsKindExpressionInfo.Create(
+            binaryExpression,
+            semanticModel,
+            syntaxNodeExtensionOnly: false,
+            cancellationToken: cancellationToken);
 
-        ExpressionSyntax newExpression;
-
-        if (expression.IsKind(SyntaxKind.LogicalOrExpression))
-        {
-            var logicalOr = (BinaryExpressionSyntax)expression;
-
-            ImmutableArray<IsKindExpressionInfo>.Builder builder = ImmutableArray.CreateBuilder<IsKindExpressionInfo>();
-
-            foreach (ExpressionSyntax operand in SyntaxInfo.BinaryExpressionInfo(logicalOr).AsChain())
-            {
-                IsKindExpressionInfo info = IsKindExpressionInfo.Create(
-                    operand,
-                    semanticModel,
-                    cancellationToken: cancellationToken);
-
-                if (!info.Success)
-                    return document;
-
-                builder.Add(info);
-            }
-
-            if (builder.Count == 0)
-                return document;
-
-            newExpression = CreateIsKindExpression(builder[0]);
-
-            for (int i = 1; i < builder.Count; i++)
-                newExpression = LogicalOrExpression(newExpression, CreateIsKindExpression(builder[i]));
-        }
-        else
-        {
-            IsKindExpressionInfo info = IsKindExpressionInfo.Create(
-                expression,
-                semanticModel,
-                cancellationToken: cancellationToken);
-
-            if (!info.Success)
-                return document;
-
-            newExpression = CreateIsKindExpression(info);
-        }
-
-        newExpression = newExpression
-            .WithTriviaFrom(expression)
-            .WithFormatterAnnotation();
-
-        return await document.ReplaceNodeAsync(expression, newExpression, cancellationToken).ConfigureAwait(false);
-    }
-
-    private static ExpressionSyntax CreateIsKindExpression(IsKindExpressionInfo info)
-    {
-        InvocationExpressionSyntax invocation = SimpleMemberInvocationExpression(
+        ExpressionSyntax newExpression = SimpleMemberInvocationExpression(
             info.Expression.WithoutTrivia(),
             IdentifierName("IsKind"),
             Argument(info.KindExpression.WithoutTrivia()));
 
-        return info.Style switch
-        {
-            IsKindExpressionStyle.NotKind or IsKindExpressionStyle.NotKindConditional => LogicalNotExpression(invocation),
-            _ => invocation,
-        };
+        if (info.Style is IsKindExpressionStyle.NotKind or IsKindExpressionStyle.NotKindConditional)
+            newExpression = LogicalNotExpression(newExpression);
+
+        ExpressionSyntax expression = binaryExpression.WalkUpParentheses();
+
+        newExpression = newExpression
+            .WithTriviaFrom(expression)
+            .Parenthesize()
+            .WithFormatterAnnotation();
+
+        return await document.ReplaceNodeAsync(expression, newExpression, cancellationToken).ConfigureAwait(false);
     }
 }
