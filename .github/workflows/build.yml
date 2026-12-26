@@ -13,6 +13,7 @@ env:
   WarningsNotAsErrors: 1573,1591,NU5128
   Deterministic: true
   RunCodeAnalysis: false
+  LatestRoslynVersion: 5.13.0
 
 jobs:
   pre_build:
@@ -33,6 +34,7 @@ jobs:
           dotnet-version: |
             8.0.x
             9.0.x
+            10.0.x
       - run: dotnet tool install -g GitVersion.Tool --version 5.11.1
       - name: Resolve version
         id: version
@@ -75,8 +77,21 @@ jobs:
             ../wordb/data/tech.names.txt \
             ../wordb/data/tech.acronyms.txt
 
+  test_latest_roslyn:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # Analyzers are compiled against Roslyn 5.0 but run in the compiler of the user's SDK, which may be newer.
+      - run: dotnet test Roslynator.sln /p:RoslynatorTestRoslynVersion=${{ env.LatestRoslynVersion }}
+
   build_core_and_testing:
-    if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v') 
+    if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v')
     needs: pre_build
     runs-on: ubuntu-24.04
     env:
@@ -126,6 +141,8 @@ jobs:
       - run: dotnet build --no-restore /p:Roslynator${{ matrix.component.propertyName }}NuGet=true /p:RoslynVersion=roslyn3.8
       - run: dotnet restore --force /p:RoslynVersion=roslyn4.7
       - run: dotnet build --no-restore /p:Roslynator${{ matrix.component.propertyName }}NuGet=true /p:RoslynVersion=roslyn4.7
+      - run: dotnet restore --force /p:RoslynVersion=roslyn5.0
+      - run: dotnet build --no-restore /p:Roslynator${{ matrix.component.propertyName }}NuGet=true /p:RoslynVersion=roslyn5.0
       - run: dotnet pack --no-build
       - uses: actions/upload-artifact@v4
         with:
@@ -147,6 +164,8 @@ jobs:
       - run: dotnet build --no-restore /p:RoslynatorRefactoringsNuGet=true /p:RoslynVersion=roslyn3.8
       - run: dotnet restore --force /p:RoslynVersion=roslyn4.7
       - run: dotnet build --no-restore /p:RoslynatorRefactoringsNuGet=true /p:RoslynVersion=roslyn4.7
+      - run: dotnet restore --force /p:RoslynVersion=roslyn5.0
+      - run: dotnet build --no-restore /p:RoslynatorRefactoringsNuGet=true /p:RoslynVersion=roslyn5.0
       - run: dotnet pack --no-build
       - uses: actions/upload-artifact@v4
         with:
@@ -168,6 +187,8 @@ jobs:
       - run: dotnet build --no-restore /p:RoslynatorCodeFixesNuGet=true /p:RoslynVersion=roslyn3.8
       - run: dotnet restore --force /p:RoslynVersion=roslyn4.7
       - run: dotnet build --no-restore /p:RoslynatorCodeFixesNuGet=true /p:RoslynVersion=roslyn4.7
+      - run: dotnet restore --force /p:RoslynVersion=roslyn5.0
+      - run: dotnet build --no-restore /p:RoslynatorCodeFixesNuGet=true /p:RoslynVersion=roslyn5.0
       - run: dotnet pack --no-build
       - uses: actions/upload-artifact@v4
         with:
@@ -210,7 +231,7 @@ jobs:
 
   build_vs_code_extension:
     if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v') 
-    needs: [ pre_build, build_analyzers ]
+    needs: [ pre_build ]
     runs-on: ubuntu-24.04
     env:
       Version: ${{ needs.pre_build.outputs.version }}
@@ -222,7 +243,6 @@ jobs:
       - run: dotnet restore
       - run: dotnet build --no-restore
       - run: |
-          mkdir package/roslyn/analyzers
           mkdir package/roslyn/refactorings
           mkdir package/roslyn/fixes
           cp bin/Release/netstandard2.0/Roslynator.Core.dll package/roslyn/common
@@ -231,10 +251,6 @@ jobs:
           cp bin/Release/netstandard2.0/Roslynator.Workspaces.Core.dll package/roslyn/common
           cp bin/Release/netstandard2.0/Roslynator.Workspaces.Common.dll package/roslyn/common
           cp bin/Release/netstandard2.0/Roslynator.CSharp.Workspaces.dll package/roslyn/common
-          cp bin/Release/netstandard2.0/Roslynator.CSharp.Analyzers.dll package/roslyn/analyzers
-          cp bin/Release/netstandard2.0/Roslynator.CSharp.Analyzers.CodeFixes.dll package/roslyn/analyzers
-          cp bin/Release/netstandard2.0/Roslynator.Formatting.Analyzers.dll package/roslyn/analyzers
-          cp bin/Release/netstandard2.0/Roslynator.Formatting.Analyzers.CodeFixes.dll package/roslyn/analyzers
           cp bin/Release/netstandard2.0/Roslynator.CSharp.Refactorings.dll package/roslyn/refactorings
           cp bin/Release/netstandard2.0/Roslynator.CSharp.CodeFixes.dll package/roslyn/fixes
         name: Copy DLLs to package
@@ -273,7 +289,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - run: dotnet restore
       - run: dotnet build --no-restore
       - run: dotnet pack --no-build
@@ -379,9 +397,19 @@ jobs:
         with:
           name: vs_extension
           path: vs_extension
+      # VsixPublisher.exe installed with VS 2026 on the runner fails with VsixPub0031
+      # (it references Microsoft.Identity.Client 4.85.2.0 but its config redirects only up to 4.84.1.0).
+      # Use the VsixPublisher.exe shipped in Microsoft.VSSDK.BuildTools instead (keep the version in sync with src/VisualStudio/VisualStudio.csproj).
       - run: |
-          $visualStudioPath = vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VSSDK -property installationPath
-          $vsixPublisher = Join-Path "$visualStudioPath" "VSSDK\VisualStudioIntegration\Tools\Bin\VsixPublisher.exe"
-          & "$vsixPublisher" publish -payload Roslynator.VisualStudio.vsix -publishManifest manifest.json -personalAccessToken ${{ secrets.VS_MARKETPLACE_TOKEN }}
+          $package = Join-Path $env:RUNNER_TEMP "microsoft.vssdk.buildtools.$env:VSSDK_VERSION.nupkg"
+          $directory = Join-Path $env:RUNNER_TEMP "vssdk-buildtools"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$env:VSSDK_VERSION/microsoft.vssdk.buildtools.$env:VSSDK_VERSION.nupkg" -OutFile $package
+          $sha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($package)))
+          if ($sha512 -cne $env:VSSDK_SHA512) { throw "Microsoft.VSSDK.BuildTools $env:VSSDK_VERSION has SHA-512 $sha512, expected $env:VSSDK_SHA512." }
+          Expand-Archive -Path $package -DestinationPath $directory -Force
+          & "$directory\tools\vssdk\bin\VsixPublisher.exe" publish -payload Roslynator.VisualStudio.vsix -publishManifest manifest.json -personalAccessToken ${{ secrets.VS_MARKETPLACE_TOKEN }}
         working-directory: vs_extension
         name: Publish VS extension to Marketplace
+        env:
+          VSSDK_VERSION: 18.9.820
+          VSSDK_SHA512: R13VOYo+/h05Aycz6O1RRRblxDL9YTI+TMKsCwAOkoj0S8t0oH1E/9mRLtciTmUQlcvReNpjtmDoqJOAJKXU/Q==

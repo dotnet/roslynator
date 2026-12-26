@@ -57,6 +57,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Formatting.Analyzers.Tests"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Testing.CSharp.Xunit", "Testing.CSharp.Xunit\Testing.CSharp.Xunit.csproj", "{78F79E77-71CE-409A-9027-17C93FE93D98}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Testing.CSharp.XunitV3", "Testing.CSharp.XunitV3\Testing.CSharp.XunitV3.csproj", "{D4A355AF-A637-462E-BC32-B868232FA7BC}"
+EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CodeAnalysis.Analyzers", "..\CodeAnalysis.Analyzers\CodeAnalysis.Analyzers.csproj", "{023E891D-06BE-445E-8A8D-AE48C9393A4B}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "CodeAnalysis.Analyzers.CodeFixes", "..\CodeAnalysis.Analyzers.CodeFixes\CodeAnalysis.Analyzers.CodeFixes.csproj", "{D28DB91F-FCEC-44A3-BFBF-7352F533529F}"
@@ -165,9 +167,13 @@ Global
 		{9DC478DB-29BA-4E65-A90B-DED7360D4DCB}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9DC478DB-29BA-4E65-A90B-DED7360D4DCB}.Release|Any CPU.Build.0 = Release|Any CPU
 		{78F79E77-71CE-409A-9027-17C93FE93D98}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D4A355AF-A637-462E-BC32-B868232FA7BC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{78F79E77-71CE-409A-9027-17C93FE93D98}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D4A355AF-A637-462E-BC32-B868232FA7BC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{78F79E77-71CE-409A-9027-17C93FE93D98}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D4A355AF-A637-462E-BC32-B868232FA7BC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{78F79E77-71CE-409A-9027-17C93FE93D98}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D4A355AF-A637-462E-BC32-B868232FA7BC}.Release|Any CPU.Build.0 = Release|Any CPU
 		{023E891D-06BE-445E-8A8D-AE48C9393A4B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{023E891D-06BE-445E-8A8D-AE48C9393A4B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{023E891D-06BE-445E-8A8D-AE48C9393A4B}.Release|Any CPU.ActiveCfg = Release|Any CPU

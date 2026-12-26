@@ -191,7 +191,6 @@ dotnet_diagnostic.RCS1188.severity = warning
 dotnet_diagnostic.RCS1189.severity = warning
 dotnet_diagnostic.RCS1207.severity = warning
 dotnet_diagnostic.RCS1228.severity = warning
-dotnet_diagnostic.RCS1237.severity = none
 dotnet_diagnostic.RCS1244.severity = warning
 dotnet_diagnostic.RCS1248.severity = warning
 dotnet_diagnostic.RCS1250.severity = warning

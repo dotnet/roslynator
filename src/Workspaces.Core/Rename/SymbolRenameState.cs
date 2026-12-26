@@ -227,13 +227,10 @@ internal class SymbolRenameState
         CancellationToken cancellationToken)
     {
         List<string>? ignoredSymbolIds = null;
-        DiffTracker? diffTracker = null;
+        var diffTracker = new DiffTracker();
 
         if (!DryRun)
-        {
             ignoredSymbolIds = new List<string>();
-            diffTracker = new DiffTracker();
-        }
 
         foreach (SymbolData symbolData in symbols)
         {
@@ -247,7 +244,7 @@ internal class SymbolRenameState
 
             SemanticModel semanticModel = (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
 
-            TextSpan span = DiffTracker.GetCurrentSpan(symbol.Locations[0].SourceSpan, document.Id, diffTracker);
+            TextSpan span = diffTracker.GetCurrentSpan(symbol.Locations[0].SourceSpan, document.Id);
 
             await RenameSymbolAsync(
                 symbolData,
@@ -287,7 +284,7 @@ internal class SymbolRenameState
                 cancellationToken.ThrowIfCancellationRequested();
 
                 SyntaxNode node = await syntaxReference.GetSyntaxAsync(cancellationToken).ConfigureAwait(false);
-                DiffTracker? diffTracker = (DryRun) ? null : new DiffTracker();
+                var diffTracker = new DiffTracker();
                 HashSet<int>? localFunctionIndexes = null;
                 HashSet<int>? localSymbolIndexes = null;
                 int i = 0;
@@ -316,7 +313,7 @@ internal class SymbolRenameState
 
                 if (localFunctionIndexes is not null)
                 {
-                    await RenameLocalFunctionsAndItsParametersAsync(
+                    await RenameLocalSymbolsInNodeAsync(
                         node,
                         document.Id,
                         localFunctionIndexes,
@@ -328,7 +325,7 @@ internal class SymbolRenameState
 
                 if (localSymbolIndexes is not null)
                 {
-                    await RenameLocalsAndLambdaParametersAsync(
+                    await RenameLocalSymbolsInNodeAsync(
                         node,
                         document.Id,
                         localSymbolIndexes,
@@ -341,11 +338,11 @@ internal class SymbolRenameState
         }
     }
 
-    private async Task RenameLocalFunctionsAndItsParametersAsync(
+    private async Task RenameLocalSymbolsInNodeAsync(
         SyntaxNode node,
         DocumentId documentId,
         HashSet<int> indexes,
-        DiffTracker? diffTracker,
+        DiffTracker diffTracker,
         IFindSymbolService findSymbolService,
         CancellationToken cancellationToken)
     {
@@ -356,95 +353,7 @@ internal class SymbolRenameState
             Document document = CurrentSolution.GetDocument(documentId)!;
             SyntaxNode root = (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false))!;
 
-            TextSpan span = DiffTracker.GetCurrentSpan(node.Span, documentId, diffTracker);
-
-            if (!root.FullSpan.Contains(span))
-            {
-                Debug.Fail("");
-                break;
-            }
-
-            SyntaxNode currentNode = root.FindNode(span);
-
-            if (node.SpanStart != currentNode.SpanStart
-                || node.RawKind != currentNode.RawKind)
-            {
-                Debug.Fail("");
-                break;
-            }
-
-            int i = 0;
-            DiffTracker? diffTracker2 = (DryRun) ? null : new DiffTracker();
-            SemanticModel? semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-
-            foreach (ISymbol symbol in findSymbolService.FindLocalSymbols(currentNode, semanticModel!, cancellationToken)
-                .OrderBy(f => f, LocalSymbolComparer.Instance))
-            {
-                if (indexes.Contains(i))
-                {
-                    if (semanticModel is null)
-                    {
-                        document = CurrentSolution.GetDocument(documentId)!;
-                        semanticModel = (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
-                    }
-
-                    var symbolData = new SymbolData(symbol, GetSymbolId(symbol), documentId);
-
-                    TextSpan span2 = DiffTracker.GetCurrentSpan(symbol.Locations[0].SourceSpan, documentId, diffTracker2);
-
-                    bool success = await RenameSymbolAsync(
-                        symbolData,
-                        span2,
-                        document,
-                        semanticModel,
-                        findSymbolService,
-                        diffTracker: diffTracker2,
-                        ignoreIds: null,
-                        cancellationToken: cancellationToken)
-                        .ConfigureAwait(false);
-
-                    if (success)
-                    {
-                        indexes.Remove(i);
-                    }
-                    else
-                    {
-                        break;
-                    }
-
-                    if (indexes.Count == 0)
-                        break;
-
-                    semanticModel = null;
-                }
-
-                i++;
-            }
-
-            if (diffTracker is not null
-                && diffTracker2 is not null)
-            {
-                diffTracker.Add(diffTracker2);
-            }
-        }
-    }
-
-    private async Task RenameLocalsAndLambdaParametersAsync(
-        SyntaxNode node,
-        DocumentId documentId,
-        HashSet<int> indexes,
-        DiffTracker? diffTracker,
-        IFindSymbolService findSymbolService,
-        CancellationToken cancellationToken)
-    {
-        while (indexes.Count > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            Document document = CurrentSolution.GetDocument(documentId)!;
-            SyntaxNode root = (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false))!;
-
-            TextSpan span = DiffTracker.GetCurrentSpan(node.Span, documentId, diffTracker);
+            TextSpan span = diffTracker.GetCurrentSpan(node.Span, documentId);
 
             if (!root.FullSpan.Contains(span))
             {
@@ -469,7 +378,7 @@ internal class SymbolRenameState
             {
                 if (indexes.Remove(i))
                 {
-                    var symbolData = new SymbolData(symbol, symbol.Name, documentId);
+                    var symbolData = new SymbolData(symbol, GetSymbolId(symbol), documentId);
 
                     bool success = await RenameSymbolAsync(
                         symbolData,
@@ -497,7 +406,7 @@ internal class SymbolRenameState
         Document document,
         SemanticModel semanticModel,
         IFindSymbolService findSymbolService,
-        DiffTracker? diffTracker,
+        DiffTracker diffTracker,
         List<string>? ignoreIds,
         CancellationToken cancellationToken)
     {
@@ -537,8 +446,7 @@ internal class SymbolRenameState
             return false;
         }
 
-        if (diffTracker is not null
-            && _diffTracker.SpanExists(span, document.Id))
+        if (_diffTracker.SpanExists(span, document.Id))
         {
             IgnoreSymbol(currentSymbol, ignoreIds);
             return false;
@@ -558,7 +466,13 @@ internal class SymbolRenameState
 
         symbol = currentSymbol;
 
-        (string newName, Solution newSolution) = await RenameSymbolAsync(symbol, symbolId, ignoreIds, findSymbolService, span, document, cancellationToken).ConfigureAwait(false);
+        SymbolRenameOutcome outcome = await RenameSymbolAsync(symbol, symbolId, ignoreIds, findSymbolService, span, document, cancellationToken).ConfigureAwait(false);
+
+        if (outcome is SymbolSkipped)
+            return true;
+
+        if (outcome is not SolutionRenamed renamed)
+            throw new InvalidOperationException($"Unknown rename outcome '{outcome.GetType().Name}'.");
 
         IEnumerable<ReferencedSymbol> referencedSymbols = await Microsoft.CodeAnalysis.FindSymbols.SymbolFinder.FindReferencesAsync(
             symbol,
@@ -568,16 +482,10 @@ internal class SymbolRenameState
 
         Solution oldSolution = CurrentSolution;
 
-        if (!Workspace.TryApplyChanges(newSolution))
+        if (!Workspace.TryApplyChanges(renamed.Solution))
             throw new InvalidOperationException($"Cannot apply changes to a solution when renaming symbol '{symbol.ToDisplayString(SymbolDisplayFormats.FullName)}'.");
 
-        if (diffTracker is null
-            && ignoreIds is null)
-        {
-            return true;
-        }
-
-        int diff = newName.Length - symbol.Name.Length;
+        int diff = renamed.NewName.Length - symbol.Name.Length;
         int oldIdentifierDiff = identifier.Text.Length - identifier.ValueText.Length;
 
         Debug.Assert(oldIdentifierDiff == 0 || oldIdentifierDiff == 1, oldIdentifierDiff.ToString());
@@ -591,7 +499,7 @@ internal class SymbolRenameState
         Location oldLocation = symbol.Locations[0];
         TextSpan oldSpan = oldLocation.SourceSpan;
         int diffCount = locations.Count(f => f.SourceTree == oldLocation.SourceTree && f.SourceSpan.Start < oldLocation.SourceSpan.Start);
-        var newSpan = new TextSpan(oldSpan.Start + (diff * diffCount), newName.Length);
+        var newSpan = new TextSpan(oldSpan.Start + (diff * diffCount), renamed.NewName.Length);
         SyntaxToken newIdentifier = root.FindToken(newSpan.Start);
         int newIdentifierDiff = newIdentifier.Text.Length - newIdentifier.ValueText.Length;
         int identifierDiff = newIdentifierDiff - oldIdentifierDiff;
@@ -601,7 +509,7 @@ internal class SymbolRenameState
         {
             var newSpan2 = new TextSpan(
                 oldSpan.Start + ((diff + ((oldIdentifierDiff > 0) ? -1 : 1)) * diffCount),
-                newName.Length + ((oldIdentifierDiff > 0) ? 0 : 1));
+                renamed.NewName.Length + ((oldIdentifierDiff > 0) ? 0 : 1));
 
             SyntaxToken newIdentifier2 = root.FindToken(newSpan2.Start);
 
@@ -621,19 +529,16 @@ internal class SymbolRenameState
 
         diff += identifierDiff;
 
-        if (diffTracker is not null)
-        {
-            diffTracker.AddLocations(locations, diff, oldSolution);
-            _diffTracker.AddLocations(locations, diff, oldSolution);
-        }
+        diffTracker.AddLocations(locations, diff, oldSolution);
+        _diffTracker.AddLocations(locations, diff, oldSolution);
 #if DEBUG
-        Debug.Assert(string.Equals(newName, newIdentifier.ValueText, StringComparison.Ordinal), $"{newName}\n{newIdentifier.ValueText}");
+        Debug.Assert(string.Equals(renamed.NewName, newIdentifier.ValueText, StringComparison.Ordinal), $"{renamed.NewName}\n{newIdentifier.ValueText}");
 
         foreach (IGrouping<DocumentId, Location> grouping in locations
-            .GroupBy(f => newSolution.GetDocument(oldSolution.GetDocumentId(f.SourceTree))!.Id))
+            .GroupBy(f => renamed.Solution.GetDocument(oldSolution.GetDocumentId(f.SourceTree))!.Id))
         {
             DocumentId documentId = grouping.Key;
-            Document newDocument = newSolution.GetDocument(documentId)!;
+            Document newDocument = renamed.Solution.GetDocument(documentId)!;
             int offset = 0;
 
             foreach (TextSpan span2 in grouping
@@ -647,9 +552,9 @@ internal class SymbolRenameState
                 // C# string literal token (inside SuppressMessageAttribute)
                 if (t.RawKind == 8511)
                 {
-                    string text = t.ValueText.Substring(s.Start - t.SpanStart, newName.Length);
+                    string text = t.ValueText.Substring(s.Start - t.SpanStart, renamed.NewName.Length);
 
-                    Debug.Assert(string.Equals(newName, text, StringComparison.Ordinal), text);
+                    Debug.Assert(string.Equals(renamed.NewName, text, StringComparison.Ordinal), text);
                 }
                 else
                 {
@@ -661,7 +566,7 @@ internal class SymbolRenameState
             }
         }
 #endif
-        if (string.Equals(newName, newIdentifier.ValueText, StringComparison.Ordinal)
+        if (string.Equals(renamed.NewName, newIdentifier.ValueText, StringComparison.Ordinal)
             && ignoreIds is not null)
         {
             SyntaxNode? newNode = findSymbolService.FindDeclaration(newIdentifier.Parent!);
@@ -733,7 +638,7 @@ internal class SymbolRenameState
         }
     }
 
-    protected virtual async Task<(string NewName, Solution NewSolution)> RenameSymbolAsync(
+    protected virtual async Task<SymbolRenameOutcome> RenameSymbolAsync(
         ISymbol symbol,
         string? symbolId,
         List<string>? ignoreIds,
@@ -742,7 +647,7 @@ internal class SymbolRenameState
         Document document,
         CancellationToken cancellationToken)
     {
-        Solution? newSolution = null;
+        Solution newSolution;
         string newName = GetNewName(symbol);
 
         if (!findSymbolService.SyntaxFacts.IsValidIdentifier(newName))
@@ -751,7 +656,7 @@ internal class SymbolRenameState
         if (DryRun)
         {
             Report(symbol, newName, SymbolRenameResult.Success);
-            return default;
+            return new SymbolSkipped();
         }
 
         try
@@ -785,7 +690,7 @@ internal class SymbolRenameState
             Report(symbol, newName, SymbolRenameResult.Error, ex);
 
             IgnoreSymbolId(symbolId, ignoreIds);
-            return default;
+            return new SymbolSkipped();
         }
 
         CompilationErrorResolution resolution = Options.CompilationErrorResolution;
@@ -804,7 +709,7 @@ internal class SymbolRenameState
                     if (resolution == CompilationErrorResolution.Skip)
                     {
                         IgnoreSymbolId(symbolId, ignoreIds);
-                        return default;
+                        return new SymbolSkipped();
                     }
                     else if (resolution == CompilationErrorResolution.Throw)
                     {
@@ -820,7 +725,7 @@ internal class SymbolRenameState
 
         Report(symbol, newName, SymbolRenameResult.Success);
 
-        return (newName, newSolution);
+        return new SolutionRenamed(newName, newSolution);
     }
 
     private void Report(

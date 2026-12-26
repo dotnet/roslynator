@@ -7,10 +7,113 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix code fix for [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to not throw when the only argument ends with a line break ([PR](https://github.com/dotnet/roslynator/pull/1882))
+
+### Added
+
+- [CLI] Add support for .NET 11 ([PR](https://github.com/dotnet/roslynator/pull/1884) by @LiorBanai)
+
+### Changed
+
+- [CLI] Bump Roslyn to 5.13.0 ([PR](https://github.com/dotnet/roslynator/pull/1892))
+- [CLI] Simplify the internals of `rename-symbol` without changing its behavior ([PR](https://github.com/dotnet/roslynator/pull/1867))
+
+### Removed
+
+- [CLI] Remove support for .NET 8 and .NET 9, which reached end of support ([PR](https://github.com/dotnet/roslynator/pull/1892))
+  - The tool requires .NET 10 or later to run. Projects that target older frameworks can still be analyzed.
+
+### Fixed
+
+- Fix code fix for [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) to not move the semicolon to a new line ([PR](https://github.com/dotnet/roslynator/pull/1742) by @MattFromRVA)
+- Fix analyzer [RCS1134](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1134) to not report `continue` with a label (C# 15), which can target an outer loop ([PR](https://github.com/dotnet/roslynator/pull/1890) by @gvdnikhil)
+- Fix refactoring [RR0211](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0211) to keep `else if` on a single line with newer Roslyn versions ([PR](https://github.com/dotnet/roslynator/pull/1893))
+
+## [5.1.0] - 2026-12-13
+
+### Added
+
+- [Testing Framework] Add package `Roslynator.Testing.CSharp.XunitV3` for test projects that use [xunit.v3](https://xunit.net/docs/getting-started/v3/whats-new) ([PR](https://github.com/dotnet/roslynator/pull/1873))
+  - It has the same API (namespace `Roslynator.Testing.CSharp.Xunit`) as `Roslynator.Testing.CSharp.Xunit`, but it depends on `xunit.v3.assert` instead of the xunit v2 `xunit.assert`, so moving a test project to xunit.v3 only requires swapping the package reference.
+
+### Fixed
+
+- Fix code fix for [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to choose a better place to wrap a line (e.g. members of an anonymous object instead of splitting `a.TwoFactorEnabled`) ([PR](https://github.com/dotnet/roslynator/pull/1863))
+- Fix analyzer [RCS0053](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0053) to treat the braces of an anonymous object creation like an object initializer (e.g. a lambda `f => new { ... }` passed as the only argument) ([PR](https://github.com/dotnet/roslynator/pull/1858))
+- Fix analyzer [RCS0053](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0053) to not report a correctly formatted block (e.g. a lambda body, object initializer or switch expression) of the only argument in a top-level statement ([PR](https://github.com/dotnet/roslynator/pull/1858))
+- Fix analyzer [RCS1013](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1013) to report predefined type names in cref member and parameter lists ([PR](https://github.com/dotnet/roslynator/pull/1864))
+- Fix analyzer [RCS1141](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1141) to not report unnamed parameters of an extension block (`extension(Stream)`) ([PR](https://github.com/dotnet/roslynator/pull/1868) by @EnesKartal)
+- Fix analyzer [RCS1146](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1146) to not throw when the left operand of a comparison is a null literal (`null != x && null == x.Flag`) ([PR](https://github.com/dotnet/roslynator/pull/1862))
+- Fix analyzers [RCS1169](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1169) and [RCS1213](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1213) to not report the element field of a struct marked with `[InlineArray]` ([PR](https://github.com/dotnet/roslynator/pull/1870) by @EnesKartal)
+- [CLI] Fix `NullReferenceException` in `rename-symbol` when `--dry-run` is used or a rename is skipped ([PR](https://github.com/dotnet/roslynator/pull/1847))
+- [CLI] Fix `rename-symbol` failing on anonymous methods without a parameter list (`delegate { }`) when renaming locals ([PR](https://github.com/dotnet/roslynator/pull/1848))
+
+## [5.0.1] - 2026-10-04
+
+### Fixed
+
+- Set Visual Studio extension `InstallationTarget` to API version `[17.14,)` so Marketplace publish succeeds (VsixPub0029; API 18.0 is experimental). Installable on Visual Studio 2022 17.14+ and Visual Studio 2026 ([VS 2026 extension compatibility](https://aka.ms/vs2026extensioncompat)).
+- [CLI] Reference the compiled output of referenced projects that cannot be loaded into the workspace (for example F# projects), so their types are no longer reported as missing (`CS0103`/`CS0246`) during analysis ([PR](https://github.com/dotnet/roslynator/pull/1833))
+- [CLI] Fix loading of analyzers that reference `System.Composition` on the .NET 10 SDK ([PR](https://github.com/dotnet/roslynator/pull/1831))
+- Fix code fix for [RCS1233](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1233) to add parentheses when the new `&&`/`||` expression is an operand of an operator with higher precedence (e.g. `a && b | c` is now fixed to `a && (b || c)`) ([PR](https://github.com/dotnet/roslynator/pull/1837))
+
+## [5.0.0] - 2026-08-21
+
+### Added
+
+- Add `roslyn5.0` NuGet package flavor (`analyzers/dotnet/roslyn5.0/cs`) ([PR](https://github.com/dotnet/roslynator/pull/1787))
+
+### Breaking
+
+- Enable nullable annotations on `Roslynator.Common` and `Roslynator.Workspaces.Common` ([#1817](https://github.com/dotnet/roslynator/issues/1817))
+  - Source-breaking for projects that compile against this surface with nullable reference types enabled.
+- [Testing Framework] Lower Roslyn dependency of testing packages to 3.8.0 so that the Roslyn version is determined by the consumer's own `Microsoft.CodeAnalysis.*` reference instead of being forced to a fixed version ([PR](https://github.com/dotnet/roslynator/pull/1810))
+  - `Roslynator.Testing.Common`, `Roslynator.Testing.CSharp`, `Roslynator.Testing.CSharp.Xunit` and `Roslynator.Testing.CSharp.MSTest` now depend on `Microsoft.CodeAnalysis.*` `>= 3.8.0` (previously `>= 4.14.0`).
+  - `Roslynator.Testing.Common` no longer depends on `Roslynator.Core`.
+  - **Action required:** a test project that previously relied on the testing framework to pull in Roslyn 4.14.0 should now add its own reference, e.g. `<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.14.0" />`. The chosen version raises the maximum C# language version the parser can accept; test sources still parse at `CSharpParseOptions.Default` unless you set parse options / `LanguageVersion` (for example `LanguageVersion.Latest`).
+  - **Action required:** a test project that used `Roslynator.Core` types via the old transitive dependency must now add an explicit `Roslynator.Core` package reference.
+
+### Changed
+
+- Bump Roslyn to 5.0.0 ([PR](https://github.com/dotnet/roslynator/pull/1787))
+  - CLI targets Roslyn 5.0.0
+  - Solution build and tests use Roslyn 5.0.0 by default (the testing *packages* floor at 3.8.0; see Breaking)
+- Replace Visual Studio 2022 extension with **Roslynator 2026** (`josefpihrt.Roslynator2026`) ([PR](https://github.com/dotnet/roslynator/pull/1787))
+  - Extension ships refactorings and compiler diagnostic code fixes; analyzers via NuGet
+  - Intended install range was later corrected to API `[17.14,)` in 5.0.1 (Marketplace rejects API 18.0)
+  - [Roslynator 2022](https://marketplace.visualstudio.com/items?itemName=josefpihrt.Roslynator2022) remains available as the last 4.x VSIX
+- Visual Studio Code extension ships refactorings and compiler diagnostic code fixes only ([PR](https://github.com/dotnet/roslynator/pull/1787))
+  - Analyzers require Roslynator NuGet packages
+  - Requires OmniSharp with Roslyn 5.x (C# extension 1.39.15+; set `dotnet.server.useOmnisharp` to `true`)
+
+### Removed
+
+- Remove leftover implementations of obsolete analyzers (XML descriptors remain). Enable the successor rules instead: RCS0014 → RCS0061, RCS0022 → RCS0021, RCS0038 → RCS0015, RCS0043 → RCS0020, RCS0047 → RCS0053, RCS1008/RCS1009/RCS1010/RCS1012/RCS1176/RCS1177 → RCS1264, RCS1035 → RCS1260, RCS1036 → RCS0063, RCS1038/RCS1040/RCS1041/RCS1066/RCS1072/RCS1091/RCS1106 → RCS1259, RCS1063/RCS1064/RCS1065 → RCS1252, RCS1100/RCS1101 → RCS1253, RCS1237 → RCS1254.
+- Remove `SyntaxInverter` (`Roslynator.CSharp.Workspaces`). Use `SyntaxLogicalInverter`.
+- Remove unused obsolete `DiagnosticCategories` constants and make the type `internal`.
+- Remove unused `ROS0001`/`ROS0002` diagnostic IDs.
+- Remove obsolete constructors/properties from the testing package (`DiagnosticTestData`, `CompilerDiagnosticFixTestData`, `RefactoringTestData`).
+- Remove legacy config keys `roslynator.max_line_length`, `roslynator.prefix_field_identifier_with_underscore`, and `roslynator_suppress_unity_script_methods`. Use `roslynator_max_line_length`, `roslynator_prefix_field_identifier_with_underscore`, and `roslynator_unity_code_analysis.enabled`.
+- [CLI] Remove obsolete command `generate-doc-root`. Use `generate-doc --root-file-path` instead.
+- Remove bundled analyzers from Visual Studio extension ([PR](https://github.com/dotnet/roslynator/pull/1787))
+  - Use [Roslynator.Analyzers](https://www.nuget.org/packages/roslynator.analyzers) NuGet package for diagnostics
+- Remove bundled analyzers from Visual Studio Code extension ([PR](https://github.com/dotnet/roslynator/pull/1787))
+  - Use Roslynator NuGet packages for diagnostics
+- Remove `AnalyzersOptionsPage` from Visual Studio extension ([PR](https://github.com/dotnet/roslynator/pull/1787))
+- Drop support for Visual Studio 2022 VSIX ([PR](https://github.com/dotnet/roslynator/pull/1787))
+  - Pin last 4.x release ([Roslynator 2022](https://marketplace.visualstudio.com/items?itemName=josefpihrt.Roslynator2022)) or use NuGet packages on Visual Studio 2022
+
+### Fixed
+
+- Fix analyzers [RCS1263](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1263) and [RCS1139](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1139) for C# 14 extension block documentation ([PR](https://github.com/dotnet/roslynator/pull/1799))
+
 ## [4.16.1] - 2026-08-16
 
 ### Fixed
 
+- Fix analyzer [RCS1187](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1187) to report a field consistently when the containing type has a static constructor that does not assign the field
 - Fix analyzer [RCS1060](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1060) to not report a file that contains only multiple partial declarations of the same type ([PR](https://github.com/dotnet/roslynator/pull/1798))
 - Fix analyzer [RCS1231](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1231) to not suggest `in` for `ref struct` parameters ([#1725](https://github.com/dotnet/roslynator/issues/1725)) ([PR](https://github.com/dotnet/roslynator/pull/1807))
 - Fix analyzer [RCS1260](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1260) false positive for `omit_when_single_line` on multi-line object/collection initializers ([#1439](https://github.com/dotnet/roslynator/issues/1439)) ([PR](https://github.com/dotnet/roslynator/pull/1808))

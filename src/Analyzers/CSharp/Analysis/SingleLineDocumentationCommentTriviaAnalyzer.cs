@@ -185,13 +185,17 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
             return;
         }
 
+        SyntaxNode parent = documentationComment.ParentTrivia.Token.Parent;
+
         if (!containsSummaryElement
-            && !containsContentElement)
+            && !containsContentElement
+#if ROSLYN_5_0
+            && parent?.IsKind(SyntaxKind.ExtensionBlockDeclaration) != true
+#endif
+            )
         {
             ReportDiagnosticIfEffective(context, DiagnosticRules.AddSummaryElementToDocumentationComment, documentationComment);
         }
-
-        SyntaxNode parent = documentationComment.ParentTrivia.Token.Parent;
 
         bool invalidReference = DiagnosticRules.InvalidReferenceInDocumentationComment.IsEffective(context);
         bool orderParams = DiagnosticRules.OrderElementsInDocumentationComment.IsEffective(context);
@@ -263,6 +267,9 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
 
     private static bool IsMissing(DocumentationCommentTriviaSyntax documentationComment, ParameterSyntax parameter)
     {
+        if (string.IsNullOrEmpty(parameter.Identifier.ValueText))
+            return false;
+
         foreach (XmlNodeSyntax xmlNode in documentationComment.Content)
         {
             XmlElementInfo elementInfo = SyntaxInfo.XmlElementInfo(xmlNode);

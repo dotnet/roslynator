@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(RoslynatorDotNetCli)' == true">
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(RoslynatorCommandLine)' == true">
@@ -77,9 +77,8 @@
       a single version across all target frameworks instead would downgrade deployed dependencies
       of these packages, such as System.Reflection.MetadataLoadContext.
     -->
-    <RoslynatorMSBuildVersion Condition="'$(TargetFramework)' == 'net8.0'">17.7.2</RoslynatorMSBuildVersion>
-    <RoslynatorMSBuildVersion Condition="'$(TargetFramework)' == 'net9.0'">17.14.28</RoslynatorMSBuildVersion>
-    <RoslynatorMSBuildVersion Condition="'$(TargetFramework)' == 'net10.0'">18.0.2</RoslynatorMSBuildVersion>
+    <RoslynatorMSBuildVersion Condition="'$(TargetFramework)' == 'net10.0'">18.7.1</RoslynatorMSBuildVersion>
+    <RoslynatorMSBuildVersion Condition="'$(TargetFramework)' == 'net11.0'">18.12.2</RoslynatorMSBuildVersion>
     <!--
       Microsoft.Build.Tasks.Core and Microsoft.Build.Utilities.Core come from
       Microsoft.CodeAnalysis.Workspaces.MSBuild, which resolves them at 17.7.2 for every target
