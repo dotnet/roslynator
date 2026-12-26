@@ -9,6 +9,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
+#pragma warning disable RCS9001 // Switches contain a case that is compiled only when ROSLYN_4_0 is defined
+
 namespace Roslynator.CSharp.Syntax;
 
 /// <summary>

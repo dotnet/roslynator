@@ -22,9 +22,11 @@ public class UseImplicitOrExplicitObjectCreationCodeFixProvider : BaseCodeFixPro
 {
     private const string UseExplicitObjectCreationTitle = "Use explicit type";
     private const string UseImplicitObjectCreationTitle = "Use implicit type";
+#if ROSLYN_4_7
     private const string UseCollectionExpressionTitle = "Use collection expression";
 
     private const string UseCollectionExpressionEquivalenceKey = "UseCollectionExpression";
+#endif
 
     public sealed override ImmutableArray<string> FixableDiagnosticIds
     {
