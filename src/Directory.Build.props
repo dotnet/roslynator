@@ -46,10 +46,6 @@
   <PropertyGroup>
     <Version Condition="'$(Version)' == ''">1.0.0</Version>
     <RoslynatorCliRoslynVersion>5.13.0</RoslynatorCliRoslynVersion>
-    <!-- Last Roslyn version whose Microsoft.CodeAnalysis.Workspaces.MSBuild package supports .NET 8
-         (.NET 9 uses its net8.0 assets). Used by the net8.0 and net9.0 builds of the CLI and by
-         Roslynator.Documentation, which is shared by all of them. -->
-    <RoslynatorCliLegacyRoslynVersion>5.6.0</RoslynatorCliLegacyRoslynVersion>
     <!-- Roslyn version the shipped Roslynator.Testing.* packages are compiled against.
          Kept at the minimum supported Roslyn so the packages declare a low (>=) dependency floor;
          consumers' own Microsoft.CodeAnalysis.* references then determine the effective version. -->
