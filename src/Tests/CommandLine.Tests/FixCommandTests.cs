@@ -131,7 +131,7 @@ public static class FixCommandTests
     {
         var options = new FixCommandLineOptions()
         {
-            AnalyzerAssemblies = [typeof(FixCommandTests).Assembly.Location],
+            AnalyzerAssemblies = new string[] { typeof(FixCommandTests).Assembly.Location },
             BatchSize = -1,
             IgnoreCompilerErrors = ignoreCompilerErrors,
             IgnoredCompilerDiagnostics = ignoredCompilerDiagnostics,
