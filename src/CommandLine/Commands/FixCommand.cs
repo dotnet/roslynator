@@ -126,7 +126,9 @@ internal class FixCommand : MSBuildWorkspaceCommand<FixCommandResult>
 
         WriteProjectFixResults(results, codeFixerOptions, formatProvider);
 
-        return new FixCommandResult(GetCommandStatus(results), results);
+        return new FixCommandResult(
+            (results.Any(f => f.Kind == ProjectFixKind.CompilerError || f.UnfixedDiagnostics.Length > 0)) ? CommandStatus.NotSuccess : CommandStatus.Success,
+            results);
 
         CodeFixer GetCodeFixer(Solution solution)
         {
@@ -151,9 +153,6 @@ internal class FixCommand : MSBuildWorkspaceCommand<FixCommandResult>
                 options: codeFixerOptions);
         }
     }
-
-    internal static CommandStatus GetCommandStatus(ImmutableArray<ProjectFixResult> results)
-        => (results.Any(f => f.Kind == ProjectFixKind.CompilerError || f.UnfixedDiagnostics.Length > 0)) ? CommandStatus.NotSuccess : CommandStatus.Success;
 
     protected override void ProcessResults(IList<FixCommandResult> results)
     {
