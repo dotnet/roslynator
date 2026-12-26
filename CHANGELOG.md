@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Use `--ignore-compiler-errors` or `--ignored-compiler-diagnostics` to continue despite compiler errors.
 - Fix performance of [RCS1046](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1046) and [RCS1047](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1047) when either of them is disabled ([PR](https://github.com/dotnet/roslynator/pull/1898))
 - [CLI] Fix exit code of `fix` command to be 1 when it stops because of compiler errors; previously it was 0 if there were no unfixed analyzer diagnostics ([PR](https://github.com/dotnet/roslynator/pull/1899))
+- Fix analyzers to not skip a diagnostic that is enabled on the command line (for example `/warnaserror+:RCS1114`) but disabled in `.editorconfig` ([PR](https://github.com/dotnet/roslynator/pull/1900))
+  - The command line takes precedence since Roslyn 3.9. The CLI commands `analyze` and `fix` now use the same precedence.
+  - A rule that is disabled by default is now enabled when its severity is explicitly set to `default`, as in Roslyn.
 
 ## [5.1.0] - 2026-12-13
 
