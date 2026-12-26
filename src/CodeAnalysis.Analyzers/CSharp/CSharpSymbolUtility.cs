@@ -9,9 +9,10 @@ namespace Roslynator.CSharp;
 
 internal static class CSharpSymbolUtility
 {
-    public static bool IsKindExtensionMethod(
+    public static bool IsKindMethod(
         ExpressionSyntax expression,
         SemanticModel semanticModel,
+        bool syntaxNodeExtensionOnly = true,
         CancellationToken cancellationToken = default)
     {
         ISymbol symbol = semanticModel.GetSymbol(expression, cancellationToken);
@@ -22,10 +23,20 @@ internal static class CSharpSymbolUtility
         if (symbol.Name != "Kind")
             return false;
 
-        if (!symbol.ContainingType.HasMetadataName(RoslynMetadataNames.Microsoft_CodeAnalysis_CSharp_CSharpExtensions))
-            return false;
-
         var methodSymbol = (IMethodSymbol)symbol;
+
+        // CSharpSyntaxNode.Kind() takes precedence over the extension method for all types derived from CSharpSyntaxNode
+        if (!syntaxNodeExtensionOnly
+            && methodSymbol.MethodKind == MethodKind.Ordinary
+            && !methodSymbol.IsStatic
+            && methodSymbol.Parameters.IsEmpty
+            && methodSymbol.ContainingType.HasMetadataName(RoslynMetadataNames.Microsoft_CodeAnalysis_CSharp_CSharpSyntaxNode))
+        {
+            return true;
+        }
+
+        if (!methodSymbol.ContainingType.HasMetadataName(RoslynMetadataNames.Microsoft_CodeAnalysis_CSharp_CSharpExtensions))
+            return false;
 
         if (methodSymbol.MethodKind != MethodKind.ReducedExtension)
             return false;
@@ -35,11 +46,18 @@ internal static class CSharpSymbolUtility
         if (!methodSymbol.ReturnType.HasMetadataName(RoslynMetadataNames.Microsoft_CodeAnalysis_CSharp_SyntaxKind))
             return false;
 
-        return methodSymbol
-            .Parameters
-            .SingleOrDefault(shouldThrow: false)?
-            .Type
-            .HasMetadataName(MetadataNames.Microsoft_CodeAnalysis_SyntaxNode) == true;
+        ITypeSymbol receiverType = methodSymbol.Parameters.SingleOrDefault(shouldThrow: false)?.Type;
+
+        if (receiverType is null)
+            return false;
+
+        if (receiverType.HasMetadataName(MetadataNames.Microsoft_CodeAnalysis_SyntaxNode))
+            return true;
+
+        return !syntaxNodeExtensionOnly
+            && (receiverType.HasMetadataName(RoslynMetadataNames.Microsoft_CodeAnalysis_SyntaxToken)
+                || receiverType.HasMetadataName(RoslynMetadataNames.Microsoft_CodeAnalysis_SyntaxTrivia)
+                || receiverType.HasMetadataName(RoslynMetadataNames.Microsoft_CodeAnalysis_SyntaxNodeOrToken));
     }
 
     public static bool IsIsKindExtensionMethod(

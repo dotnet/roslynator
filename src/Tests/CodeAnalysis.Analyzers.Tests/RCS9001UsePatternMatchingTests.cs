@@ -554,4 +554,67 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UsePatternMatching)]
+    public async Task TestNoDiagnostic_IfStatement_SyntaxNodeOrToken_IsKind()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+class C
+{
+    void M(SyntaxNodeOrToken x)
+    {
+        if (x.IsKind(SyntaxKind.IdentifierName))
+        {
+            var y = (IdentifierNameSyntax)x;
+        }
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UsePatternMatching)]
+    public async Task TestNoDiagnostic_IfStatement_SyntaxNodeOrToken_Kind()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+class C
+{
+    void M(SyntaxNodeOrToken x)
+    {
+        if (x.Kind() == SyntaxKind.IdentifierName)
+        {
+            var y = (IdentifierNameSyntax)x;
+        }
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UsePatternMatching)]
+    public async Task TestNoDiagnostic_IfStatement_CSharpSyntaxNode_Kind()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+class C
+{
+    void M(ExpressionSyntax x)
+    {
+        if (x.Kind() == SyntaxKind.IdentifierName)
+        {
+            var y = (IdentifierNameSyntax)x;
+        }
+    }
+}
+");
+    }
 }
