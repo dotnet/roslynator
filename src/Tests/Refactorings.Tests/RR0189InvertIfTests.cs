@@ -500,4 +500,303 @@ class C
 }
 ", equivalenceKey: EquivalenceKey.Create(RefactoringId));
     }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_Recursive_ContinueThenBreak()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            [||]if (a)
+            {
+                continue;
+            }
+
+            if (b)
+            {
+                break;
+            }
+
+            M(a, b, rows);
+        }
+    }
+}
+", @"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            if (!a)
+            {
+                if (!b)
+                {
+                    M(a, b, rows);
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+    }
+}
+", equivalenceKey: InvertIfRefactoring.RecursiveRefactoringIdentifier);
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_Recursive_ContinueThenReturn()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            [||]if (a)
+            {
+                continue;
+            }
+
+            if (b)
+            {
+                return;
+            }
+
+            M(a, b, rows);
+        }
+    }
+}
+", @"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            if (!a)
+            {
+                if (!b)
+                {
+                    M(a, b, rows);
+                }
+                else
+                {
+                    return;
+                }
+            }
+        }
+    }
+}
+", equivalenceKey: InvertIfRefactoring.RecursiveRefactoringIdentifier);
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_Recursive_StatementBeforeContinue()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            [||]if (a)
+            {
+                M(b, a, rows);
+                continue;
+            }
+
+            if (b)
+            {
+                continue;
+            }
+
+            M(a, b, rows);
+            continue;
+        }
+    }
+}
+", @"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            if (!a)
+            {
+                if (!b)
+                {
+                    M(a, b, rows);
+                    continue;
+                }
+                continue;
+            }
+            M(b, a, rows);
+        }
+    }
+}
+", equivalenceKey: InvertIfRefactoring.RecursiveRefactoringIdentifier);
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_Recursive_BreakThenContinue()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            [||]if (a)
+            {
+                break;
+            }
+
+            if (b)
+            {
+                continue;
+            }
+
+            M(a, b, rows);
+            break;
+        }
+    }
+}
+", @"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        foreach (int[] row in rows)
+        {
+            if (!a)
+            {
+                if (!b)
+                {
+                    M(a, b, rows);
+                    break;
+                }
+                continue;
+            }
+            break;
+        }
+    }
+}
+", equivalenceKey: InvertIfRefactoring.RecursiveRefactoringIdentifier);
+    }
+
+#if ROSLYN_TEST_5_9_OR_GREATER
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_ContinueWithLabel()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        outer:
+        foreach (int[] row in rows)
+        {
+            foreach (int value in row)
+            {
+                [||]if (a)
+                {
+                    continue outer;
+                }
+
+                M(a, b, rows);
+            }
+        }
+    }
+}
+", @"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        outer:
+        foreach (int[] row in rows)
+        {
+            foreach (int value in row)
+            {
+                if (!a)
+                {
+                    M(a, b, rows);
+                }
+                else
+                {
+                    continue outer;
+                }
+            }
+        }
+    }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_Recursive_ContinueThenContinueWithLabel()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        outer:
+        foreach (int[] row in rows)
+        {
+            foreach (int value in row)
+            {
+                [||]if (a)
+                {
+                    continue;
+                }
+
+                if (b)
+                {
+                    continue outer;
+                }
+
+                M(a, b, rows);
+            }
+        }
+    }
+}
+", @"
+class C
+{
+    void M(bool a, bool b, int[][] rows)
+    {
+        outer:
+        foreach (int[] row in rows)
+        {
+            foreach (int value in row)
+            {
+                if (!a)
+                {
+                    if (!b)
+                    {
+                        M(a, b, rows);
+                    }
+                    else
+                    {
+                        continue outer;
+                    }
+                }
+            }
+        }
+    }
+}
+", equivalenceKey: InvertIfRefactoring.RecursiveRefactoringIdentifier);
+    }
+#endif
 }
