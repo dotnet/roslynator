@@ -13,6 +13,7 @@ env:
   WarningsNotAsErrors: 1573,1591,NU5128
   Deterministic: true
   RunCodeAnalysis: false
+  LatestRoslynVersion: 5.13.0
 
 jobs:
   pre_build:
@@ -75,6 +76,19 @@ jobs:
             ../wordb/data/names.txt \
             ../wordb/data/tech.names.txt \
             ../wordb/data/tech.acronyms.txt
+
+  test_latest_roslyn:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # Analyzers are compiled against Roslyn 5.0 but run in the compiler of the user's SDK, which may be newer.
+      - run: dotnet test Roslynator.sln /p:RoslynatorTestRoslynVersion=${{ env.LatestRoslynVersion }}
 
   build_core_and_testing:
     if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v')
