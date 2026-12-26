@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix the new line code fixes ([RCS0033](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0033) and related rules) to not throw on an incomplete statement such as `var x.ToString();`, where a skipped token leaves a block that cannot be classified ([PR](https://github.com/dotnet/roslynator/pull/1878) by @Beehtrix)
 - Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not remove `continue`, `break` or `return` that is not redundant ([PR](https://github.com/dotnet/roslynator/pull/1894) by @gvdnikhil)
 - [CLI] Fix `rename-symbol` ignoring `--ask` and `--on-error` (`abort`, `ask`, `fix` and `skip`) ([PR](https://github.com/dotnet/roslynator/pull/1896))
+- [CLI] Fix `fix` to stop when a project has compiler errors and `--ignore-compiler-errors` is not set; previously it continued unless there were more than 11 errors ([PR](https://github.com/dotnet/roslynator/pull/1897))
+  - Use `--ignore-compiler-errors` or `--ignored-compiler-diagnostics` to continue despite compiler errors.
 
 ## [5.1.0] - 2026-12-13
 
