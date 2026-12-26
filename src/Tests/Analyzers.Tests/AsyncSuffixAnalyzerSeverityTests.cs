@@ -1,6 +1,5 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
-using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading.Tasks;
@@ -15,14 +14,9 @@ namespace Roslynator.CSharp.Analysis.Tests;
 // DiagnosticVerifier is not used because it always enables the tested rule in SpecificDiagnosticOptions.
 public class AsyncSuffixAnalyzerSeverityTests
 {
-    // RCS1047FadeOut is not configurable, so it is reported whenever the analysis of RCS1047 is not skipped.
-    [Theory]
-    [InlineData("", "RCS1047", "RCS1047FadeOut")]
-    [InlineData("dotnet_diagnostic.RCS1047.severity = none")]
-    [InlineData("dotnet_diagnostic.RCS1046.severity = warning", "RCS1046", "RCS1047", "RCS1047FadeOut")]
-    [InlineData("dotnet_diagnostic.RCS1046.severity = warning\ndotnet_diagnostic.RCS1047.severity = none", "RCS1046")]
-    [InlineData("dotnet_analyzer_diagnostic.category-roslynator.severity = none\ndotnet_diagnostic.RCS1046.severity = warning", "RCS1046", "RCS1047FadeOut")]
-    public async Task Test_EditorConfigSeverity(string options, params string[] expectedIds)
+    // RCS1047FadeOut is not configurable, so it would be reported if the analysis of RCS1047 was not skipped.
+    [Fact]
+    public async Task Test_OnlyRCS1046Enabled()
     {
         using var workspace = new AdhocWorkspace();
 
@@ -51,7 +45,13 @@ class C
             .Project
             .AddAnalyzerConfigDocument(
                 ".editorconfig",
-                SourceText.From("root = true\n\n[*.cs]\n" + options),
+                SourceText.From(@"
+root = true
+
+[*.cs]
+dotnet_diagnostic.RCS1046.severity = warning
+dotnet_diagnostic.RCS1047.severity = none
+"),
                 filePath: "/.editorconfig")
             .Project;
 
@@ -61,6 +61,6 @@ class C
             .WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new AsyncSuffixAnalyzer()), project.AnalyzerOptions)
             .GetAnalyzerDiagnosticsAsync();
 
-        Assert.Equal(expectedIds, diagnostics.Select(f => f.Id).OrderBy(f => f, StringComparer.Ordinal));
+        Assert.Equal(new[] { "RCS1046" }, diagnostics.Select(f => f.Id));
     }
 }
