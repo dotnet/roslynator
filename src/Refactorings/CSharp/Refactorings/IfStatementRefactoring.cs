@@ -147,7 +147,7 @@ internal static class IfStatementRefactoring
                     ct => ReduceIfNestingRefactoring.RefactorAsync(context.Document, ifStatement, analysis.JumpKind, false, ct),
                     RefactoringDescriptors.InvertIf);
 
-                if (ReduceIfNestingAnalysis.IsFixableRecursively(ifStatement, analysis.JumpKind))
+                if (ReduceIfNestingAnalysis.IsFixableRecursively(ifStatement, analysis.JumpKind, semanticModel))
                 {
                     context.RegisterRefactoring(
                         "Invert if (recursively)",
