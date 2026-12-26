@@ -494,7 +494,7 @@ class C
     [InlineData("""n ??= Old.Get(); var x = n ?? "";""")]
     [InlineData("""d ??= ""; var x = d ?? "";""")]
     [InlineData("""o ??= ""; var x = o ?? "";""")]
-    [InlineData("""var x = dyn ?? "";""")]
+    [InlineData("""var x = value ?? "";""")]
     public async Task TestNoDiagnostic_ValueNotGuaranteed(string statements)
     {
         await VerifyNoDiagnosticAsync($$"""
@@ -518,7 +518,7 @@ class C
 {
     T Id<T>(T value) => value;
 
-    void M(Old old, string p, string? n, string[] items, dynamic dyn, ref string o, string d = null!)
+    void M(Old old, string p, string? n, string[] items, dynamic value, ref string o, string d = null!)
     {
         {{statements}}
     }
@@ -1041,7 +1041,7 @@ var x = s;
     [InlineData("""var x = func.Invoke() ?? "";""")]
     [InlineData("""var x = p.ToString().Clone() as string ?? "";""")]
     [InlineData("""var x = MaybeNull() ?? "";""")]
-    [InlineData("Conv c = p; var x = c ?? new Conv();")]
+    [InlineData("Converted c = p; var x = c ?? new Converted();")]
     public async Task TestNoDiagnostic_Local(string statements)
     {
         await VerifyNoDiagnosticAsync($$"""
@@ -1051,9 +1051,9 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 
-class Conv
+class Converted
 {
-    public static implicit operator Conv(string value) => null!;
+    public static implicit operator Converted(string value) => null!;
 }
 
 class C
