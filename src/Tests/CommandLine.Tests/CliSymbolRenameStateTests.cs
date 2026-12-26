@@ -120,6 +120,67 @@ class C
             () => RenameAsync("v", _ => "same", new TestDialog(""), errorResolution: CliCompilationErrorResolution.Abort));
     }
 
+    [Theory]
+    [InlineData("Skip")]
+    [InlineData("Abort")]
+    [InlineData("Ask")]
+    public static async Task OnError_ExistingErrorIsIgnored(string errorResolution)
+    {
+        const string source = @"
+class T1 { }
+class T2 { Missing x; }
+class T3 { }
+";
+        (string text, _) = await RenameAsync(
+            "T",
+            f => f.Name + "_new",
+            new TestDialog(""),
+            errorResolution: Enum.Parse<CliCompilationErrorResolution>(errorResolution),
+            source: source);
+
+        Assert.Equal(3, CountDeclarations(text, @"T\d_new"));
+    }
+
+    [Theory]
+    [InlineData("Yes,No", 1)]
+    [InlineData("No,Yes", 1)]
+    [InlineData("Yes,Yes", 2)]
+    [InlineData("No,No", 0)]
+    [InlineData("No,YesToAll", 1)]
+    public static async Task Ask_OverloadsAreConfirmedSeparately(string answers, int expectedRenameCount)
+    {
+        const string source = @"
+class C
+{
+    void M1(int x) { M1(x); }
+    void M1(string x) { M1(x); }
+}
+";
+        var dialog = new TestDialog(answers);
+
+        (string text, _) = await RenameAsync("M", f => f.Name + "_new", dialog, ask: true, source: source);
+
+        Assert.Equal(expectedRenameCount, CountDeclarations(text, "M1_new"));
+        Assert.Equal(2 - expectedRenameCount, CountDeclarations(text, "M1"));
+        Assert.Empty(dialog.Answers);
+    }
+
+    // Asking for a new name would fail because the test does not run in an interactive console.
+    [Fact]
+    public static async Task Interactive_NoToAll_DoesNotAskForNewName()
+    {
+        (string text, int symbolCount) = await RenameAsync(
+            "v",
+            f => f.Name + "_new",
+            new TestDialog(""),
+            ask: true,
+            interactive: true,
+            noToAll: true);
+
+        Assert.Equal(Source, text);
+        Assert.Equal(3, symbolCount);
+    }
+
     private static int CountDeclarations(string text, string namePattern)
     {
         return Regex.Count(text, $@"\b(class|void|int) {namePattern}\b");
@@ -130,7 +191,10 @@ class C
         Func<ISymbol, string> getNewName,
         IUserDialog dialog,
         bool ask = false,
-        CliCompilationErrorResolution errorResolution = CliCompilationErrorResolution.None)
+        CliCompilationErrorResolution errorResolution = CliCompilationErrorResolution.None,
+        string source = Source,
+        bool interactive = false,
+        bool noToAll = false)
     {
         using var workspace = new AdhocWorkspace();
         Project project = workspace.AddProject(ProjectInfo.Create(
@@ -142,7 +206,7 @@ class C
             filePath: "Test.csproj",
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
             metadataReferences: new[] { MetadataReference.CreateFromFile(typeof(object).Assembly.Location) }));
-        Document document = workspace.AddDocument(project.Id, "Test.cs", SourceText.From(Source));
+        Document document = workspace.AddDocument(project.Id, "Test.cs", SourceText.From(source));
 
         int symbolCount = 0;
 
@@ -155,7 +219,7 @@ class C
                 return getNewName(symbol);
             },
             ask: ask,
-            interactive: false,
+            interactive: interactive,
             codeContext: -1,
             errorResolution: errorResolution,
             options: new SymbolRenamerOptions()
@@ -167,6 +231,9 @@ class C
         {
             UserDialog = dialog
         };
+
+        if (noToAll)
+            state.DryRun = true;
 
         await state.RenameSymbolsAsync(document.Project);
 

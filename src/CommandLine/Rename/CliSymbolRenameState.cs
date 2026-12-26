@@ -28,6 +28,8 @@ internal class CliSymbolRenameState : SymbolRenameState
             | SymbolDisplayMiscellaneousOptions.UseSpecialTypes
             | SymbolDisplayMiscellaneousOptions.UseErrorTypeSymbolName);
 
+    private readonly bool _renameOverloads;
+
     public CliSymbolRenameState(
         Solution solution,
         Func<ISymbol, bool> predicate,
@@ -43,6 +45,9 @@ internal class CliSymbolRenameState : SymbolRenameState
         CodeContext = codeContext;
         ErrorResolution = errorResolution;
         DryRun = Options.DryRun;
+
+        // Each overload is confirmed separately so renaming one must not rename the others.
+        _renameOverloads = !ask && errorResolution != CliCompilationErrorResolution.Ask;
     }
 
     public bool Ask { get; set; }
@@ -127,7 +132,8 @@ internal class CliSymbolRenameState : SymbolRenameState
 
         Solution newSolution = null;
         string newName = GetNewName?.Invoke(symbol) ?? symbol.Name;
-        bool interactive = Interactive;
+        // Do not ask for a new name after the answer 'No to All'.
+        bool interactive = Interactive && (!DryRun || Options.DryRun);
         int compilerErrorCount = 0;
         var confirmed = false;
 
@@ -160,7 +166,7 @@ internal class CliSymbolRenameState : SymbolRenameState
                 newSolution = await Microsoft.CodeAnalysis.Rename.Renamer.RenameSymbolAsync(
                     CurrentSolution,
                     symbol,
-                    new Microsoft.CodeAnalysis.Rename.SymbolRenameOptions(RenameOverloads: true),
+                    new Microsoft.CodeAnalysis.Rename.SymbolRenameOptions(RenameOverloads: _renameOverloads),
                     newName,
                     cancellationToken);
             }
@@ -178,15 +184,19 @@ internal class CliSymbolRenameState : SymbolRenameState
             {
                 Project newProject = newSolution.GetDocument(document.Id).Project;
                 Compilation compilation = await newProject.GetCompilationAsync(cancellationToken);
-                ImmutableArray<Diagnostic> diagnostics = compilation.GetDiagnostics(cancellationToken);
+                ImmutableArray<Diagnostic> errors = GetCompilerErrors(compilation, cancellationToken);
 
-                compilerErrorCount = diagnostics.Count(f => f.Severity == DiagnosticSeverity.Error
-                    && !Options.IgnoredCompilerDiagnosticIds.Contains(f.Id));
+                if (errors.Any())
+                {
+                    Compilation oldCompilation = await document.Project.GetCompilationAsync(cancellationToken);
+                    errors = ExceptExistingErrors(errors, GetCompilerErrors(oldCompilation, cancellationToken));
+                }
+
+                compilerErrorCount = errors.Length;
 
                 LogHelpers.WriteCompilerErrors(
-                    diagnostics,
+                    errors,
                     Path.GetDirectoryName(newProject.FilePath),
-                    ignoredCompilerDiagnosticIds: Options.IgnoredCompilerDiagnosticIds,
                     indentation: "    ");
             }
 
@@ -195,6 +205,13 @@ internal class CliSymbolRenameState : SymbolRenameState
             {
                 if (ErrorResolution == CliCompilationErrorResolution.Fix)
                 {
+                    if (Console.IsInputRedirected)
+                    {
+                        WriteLine($"    Skip '{symbol.Name}': new name cannot be edited when standard input is redirected", ConsoleColors.Yellow, Verbosity.Minimal);
+                        ignoreIds?.Add(symbolId);
+                        return new SymbolSkipped();
+                    }
+
                     interactive = true;
                     continue;
                 }
@@ -285,6 +302,52 @@ internal class CliSymbolRenameState : SymbolRenameState
         }
 
         return new SolutionRenamed(newName, newSolution);
+    }
+
+    private ImmutableArray<Diagnostic> GetCompilerErrors(Compilation compilation, CancellationToken cancellationToken)
+    {
+        return compilation.GetDiagnostics(cancellationToken)
+            .Where(f => f.Severity == DiagnosticSeverity.Error
+                && !Options.IgnoredCompilerDiagnosticIds.Contains(f.Id))
+            .ToImmutableArray();
+    }
+
+    /// <summary>
+    /// Returns errors that did not exist before the rename. Rename changes columns and messages but not lines.
+    /// </summary>
+    private static ImmutableArray<Diagnostic> ExceptExistingErrors(
+        ImmutableArray<Diagnostic> errors,
+        ImmutableArray<Diagnostic> existingErrors)
+    {
+        Dictionary<(string, string, int), int> existingCounts = existingErrors
+            .GroupBy(f => GetKey(f))
+            .ToDictionary(f => f.Key, f => f.Count());
+
+        ImmutableArray<Diagnostic>.Builder newErrors = ImmutableArray.CreateBuilder<Diagnostic>();
+
+        foreach (Diagnostic error in errors)
+        {
+            (string, string, int) key = GetKey(error);
+
+            if (existingCounts.TryGetValue(key, out int count)
+                && count > 0)
+            {
+                existingCounts[key] = count - 1;
+            }
+            else
+            {
+                newErrors.Add(error);
+            }
+        }
+
+        return newErrors.ToImmutable();
+
+        static (string, string, int) GetKey(Diagnostic diagnostic)
+        {
+            FileLinePositionSpan span = diagnostic.Location.GetLineSpan();
+
+            return (diagnostic.Id, span.Path, span.StartLinePosition.Line);
+        }
     }
 
     private static string GetSymbolNewName(
