@@ -17,15 +17,15 @@ namespace Roslynator.CommandLine.Tests;
 public static class RenameSymbolCommandTests
 {
     [Theory]
-    [InlineData("n\nn\nn\nn\n", "class A { } class B { }", "class A { } class B { }")]
-    [InlineData("na\n", "class A { } class B { }", "class A { } class B { }")]
-    [InlineData("ya\n", "class A_new { } class B_new { }", "class A_new { } class B_new { }")]
-    [InlineData("y\ny\nna\n", "class A_new { } class B_new { }", "class A { } class B { }")]
+    [InlineData("n,n,n,n", "class A { } class B { }", "class A { } class B { }")]
+    [InlineData("na", "class A { } class B { }", "class A { } class B { }")]
+    [InlineData("ya", "class A_new { } class B_new { }", "class A_new { } class B_new { }")]
+    [InlineData("y,y,na", "class A_new { } class B_new { }", "class A { } class B { }")]
     [InlineData("", "class A { } class B { }", "class A { } class B { }")]
-    public static async Task Ask_AnswerToAllAppliesToAllProjects(string input, string expected1, string expected2)
+    public static async Task Ask_AnswerToAllAppliesToAllProjects(string answers, string expected1, string expected2)
     {
         RenameSymbolCommand command = CreateCommand();
-        using var reader = new StringReader(input);
+        using var reader = new StringReader(answers.Replace(',', '\n'));
 
         await WithInputAsync(reader, async () =>
         {
