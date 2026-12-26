@@ -379,67 +379,40 @@ internal static class LogHelpers
         string? baseDirectoryPath = null,
         HashSet<string>? ignoredCompilerDiagnosticIds = null,
         IFormatProvider? formatProvider = null,
-        string? indentation = null,
-        int limit = 1000)
+        string? indentation = null)
     {
         IEnumerable<Diagnostic> filteredDiagnostics = diagnostics.Where(f => f.Severity == DiagnosticSeverity.Error);
 
         if (ignoredCompilerDiagnosticIds is not null)
             filteredDiagnostics = filteredDiagnostics.Where(f => !ignoredCompilerDiagnosticIds.Contains(f.Id));
 
-        using (IEnumerator<Diagnostic> en = filteredDiagnostics.GetEnumerator())
+        const int maxCount = 10;
+
+        int count = 0;
+
+        foreach (Diagnostic diagnostic in filteredDiagnostics)
         {
-            if (en.MoveNext())
+            count++;
+
+            if (count <= maxCount)
             {
-                const int maxCount = 10;
-
-                int count = 0;
-
-                do
-                {
-                    count++;
-
-                    if (count <= maxCount)
-                    {
-                        WriteDiagnostic(
-                            en.Current,
-                            baseDirectoryPath: baseDirectoryPath,
-                            formatProvider: formatProvider,
-                            indentation: indentation,
-                            verbosity: Verbosity.Normal);
-                    }
-                    else
-                    {
-                        break;
-                    }
-                }
-                while (en.MoveNext());
-
-                count = 0;
-
-                var plus = false;
-
-                while (en.MoveNext())
-                {
-                    count++;
-
-                    if (count == limit)
-                    {
-                        plus = true;
-                        break;
-                    }
-                }
-
-                if (count > maxCount)
-                {
-                    Write(indentation);
-                    WriteLine($"and {count}{((plus) ? "+" : "")} more errors", verbosity: Verbosity.Normal);
-                }
-
-                return count;
+                WriteDiagnostic(
+                    diagnostic,
+                    baseDirectoryPath: baseDirectoryPath,
+                    formatProvider: formatProvider,
+                    indentation: indentation,
+                    verbosity: Verbosity.Normal);
             }
         }
 
-        return 0;
+        int remainingCount = count - maxCount;
+
+        if (remainingCount > 0)
+        {
+            Write(indentation, Verbosity.Normal);
+            WriteLine($"and {remainingCount} more {((remainingCount == 1) ? "error" : "errors")}", Verbosity.Normal);
+        }
+
+        return count;
     }
 }

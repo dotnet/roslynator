@@ -36,21 +36,7 @@ public sealed class AsyncSuffixAnalyzer : BaseDiagnosticAnalyzer
     {
         base.Initialize(context);
 
-        context.RegisterCompilationStartAction(startContext =>
-        {
-            startContext.RegisterSyntaxNodeAction(
-                c =>
-                {
-                    if (DiagnosticHelpers.IsAnyEffective(
-                        c,
-                        DiagnosticRules.AsynchronousMethodNameShouldEndWithAsync,
-                        DiagnosticRules.NonAsynchronousMethodNameShouldNotEndWithAsync))
-                    {
-                        AnalyzeMethodDeclaration(c);
-                    }
-                },
-                SyntaxKind.MethodDeclaration);
-        });
+        context.RegisterSyntaxNodeAction(f => AnalyzeMethodDeclaration(f), SyntaxKind.MethodDeclaration);
     }
 
     private static void AnalyzeMethodDeclaration(SyntaxNodeAnalysisContext context)
@@ -62,6 +48,9 @@ public sealed class AsyncSuffixAnalyzer : BaseDiagnosticAnalyzer
 
         if (methodDeclaration.Identifier.ValueText.EndsWith("Async", StringComparison.Ordinal))
         {
+            if (!DiagnosticRules.NonAsynchronousMethodNameShouldNotEndWithAsync.IsEffective(context))
+                return;
+
             IMethodSymbol methodSymbol = context.SemanticModel.GetDeclaredSymbol(methodDeclaration, context.CancellationToken);
 
             if (methodSymbol.IsAsync)
@@ -90,6 +79,9 @@ public sealed class AsyncSuffixAnalyzer : BaseDiagnosticAnalyzer
         }
         else
         {
+            if (!DiagnosticRules.AsynchronousMethodNameShouldEndWithAsync.IsEffective(context))
+                return;
+
             IMethodSymbol methodSymbol = context.SemanticModel.GetDeclaredSymbol(methodDeclaration, context.CancellationToken);
 
             if (methodSymbol.Name.EndsWith("Async", StringComparison.Ordinal))
