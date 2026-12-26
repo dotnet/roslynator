@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Composition;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -9,6 +10,7 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using Roslynator.CSharp;
 using Roslynator.CSharp.Syntax;
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
@@ -56,15 +58,27 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
             syntaxNodeExtensionOnly: false,
             cancellationToken: cancellationToken);
 
-        ExpressionSyntax newExpression = SimpleMemberInvocationExpression(
-            info.Expression.WithoutTrivia(),
-            IdentifierName("IsKind"),
-            Argument(info.KindExpression.WithoutTrivia()));
+        ExpressionSyntax expression = binaryExpression.WalkUpParentheses();
+
+        ExpressionSyntax receiver = GetReceiver(binaryExpression, info, out SyntaxToken dotToken);
+
+        ExpressionSyntax kindExpression = info.KindExpression
+            .WithoutTrivia()
+            .WithLeadingTrivia(GetComments(expression, TextSpan.FromBounds(receiver.SpanStart, dotToken.FullSpan.End), info.KindExpression.Span));
+
+        ExpressionSyntax newExpression = InvocationExpression(
+            MemberAccessExpression(
+                SyntaxKind.SimpleMemberAccessExpression,
+                receiver.WithoutLeadingTrivia(),
+                Token(dotToken.LeadingTrivia, SyntaxKind.DotToken, dotToken.TrailingTrivia),
+                IdentifierName("IsKind")),
+            ArgumentList(
+                Token(default, SyntaxKind.OpenParenToken, default),
+                SingletonSeparatedList(Argument(kindExpression)),
+                Token(default, SyntaxKind.CloseParenToken, default)));
 
         if (info.Style is IsKindExpressionStyle.NotKind or IsKindExpressionStyle.NotKindConditional)
             newExpression = LogicalNotExpression(newExpression);
-
-        ExpressionSyntax expression = binaryExpression.WalkUpParentheses();
 
         newExpression = newExpression
             .WithTriviaFrom(expression)
@@ -72,5 +86,79 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
             .WithFormatterAnnotation();
 
         return await document.ReplaceNodeAsync(expression, newExpression, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Receiver is taken from the syntax (and not from IsKindExpressionInfo) to preserve line break before '.Kind()'
+    private static ExpressionSyntax GetReceiver(
+        BinaryExpressionSyntax binaryExpression,
+        IsKindExpressionInfo info,
+        out SyntaxToken dotToken)
+    {
+        ExpressionSyntax left = binaryExpression.Left.WalkDownParentheses();
+
+        ExpressionSyntax kindInvocation = (left == info.KindExpression)
+            ? binaryExpression.Right.WalkDownParentheses()
+            : left;
+
+        if (kindInvocation is ConditionalAccessExpressionSyntax conditionalAccess)
+        {
+            var memberBinding = (MemberBindingExpressionSyntax)((InvocationExpressionSyntax)conditionalAccess.WhenNotNull).Expression;
+
+            dotToken = memberBinding.OperatorToken;
+
+            return conditionalAccess.Expression.AppendToTrailingTrivia(conditionalAccess.OperatorToken.GetAllTrivia());
+        }
+
+        var memberAccess = (MemberAccessExpressionSyntax)((InvocationExpressionSyntax)kindInvocation).Expression;
+
+        dotToken = memberAccess.OperatorToken;
+
+        return memberAccess.Expression;
+    }
+
+    // Returns comments that would be otherwise lost because they are not part of the receiver or the kind expression
+    private static SyntaxTriviaList GetComments(ExpressionSyntax expression, TextSpan receiverSpan, TextSpan kindSpan)
+    {
+        SyntaxTriviaList comments = TriviaList();
+        var previousKind = SyntaxKind.None;
+
+        foreach (SyntaxTrivia trivia in expression.DescendantTrivia())
+        {
+            if (!expression.Span.Contains(trivia.Span)
+                || receiverSpan.Contains(trivia.Span)
+                || kindSpan.Contains(trivia.Span))
+            {
+                continue;
+            }
+
+            SyntaxKind kind = trivia.Kind();
+
+            switch (kind)
+            {
+                case SyntaxKind.SingleLineCommentTrivia:
+                {
+                    if (!comments.LastOrDefault().IsKind(SyntaxKind.WhitespaceTrivia))
+                        comments = comments.Add(Space);
+
+                    comments = comments.Add(trivia);
+                    break;
+                }
+                case SyntaxKind.MultiLineCommentTrivia:
+                {
+                    comments = comments.Add(trivia).Add(Space);
+                    break;
+                }
+                case SyntaxKind.EndOfLineTrivia when previousKind == SyntaxKind.SingleLineCommentTrivia:
+                case SyntaxKind.WhitespaceTrivia when comments.LastOrDefault().IsEndOfLineTrivia():
+                {
+                    comments = comments.Add(trivia);
+                    break;
+                }
+            }
+
+            previousKind = kind;
+        }
+
+        return comments;
     }
 }

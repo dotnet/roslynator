@@ -613,4 +613,375 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_SingleLineComment()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|node.Kind() // reason
+            == SyntaxKind.IfStatement|];
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.IsKind( // reason
+            SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_SingleLineComments()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|node.Kind() // one
+            == // two
+            SyntaxKind.IfStatement|];
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.IsKind( // one
+                            // two
+            SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_SingleLineComment_KindOnRight()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|SyntaxKind.IfStatement // reason
+            == node.Kind()|];
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.IsKind( // reason
+            SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_MultiLineComment()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|node.Kind() /*a*/ == /*b*/ SyntaxKind.IfStatement|];
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.IsKind(/*a*/ /*b*/ SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_MultiLineComment_KindOnRight()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|SyntaxKind.IfStatement /*a*/ == /*b*/ node.Kind()|];
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.IsKind(/*a*/ /*b*/ SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_CommentInParentheses()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return (/*a*/ [|node.Kind() != SyntaxKind.IfStatement|] /*b*/);
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return !node.IsKind(/*a*/ /*b*/ SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_CommentInReceiver()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|node
+            .Parent // parent
+            .Kind() == SyntaxKind.IfStatement|];
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node
+            .Parent // parent
+            .IsKind(SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_MultilineReceiver()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|node
+            .Ancestors()
+            .First()
+            .Kind() == SyntaxKind.IfStatement|];
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node
+            .Ancestors()
+            .First()
+            .IsKind(SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_MultilineReceiver_ConditionalAccess()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|node.Parent?
+            .Kind() == SyntaxKind.IfStatement|];
+    }
+}
+", @"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.Parent
+            .IsKind(SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task TestNoDiagnostic_Directive()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.Kind() ==
+#if FOO
+            SyntaxKind.IfStatement
+#else
+            SyntaxKind.WhileStatement
+#endif
+            ;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task TestNoDiagnostic_DirectiveInParentheses()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return (node.Kind() == SyntaxKind.IfStatement
+#if FOO
+            || true
+#endif
+            );
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task TestNoDiagnostic_ConditionalAccess_ComparedToNull()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node?.Kind() == null;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task TestNoDiagnostic_NonConstantKind()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node, SyntaxKind kind)
+    {
+        return node.Kind() == kind;
+    }
+}
+");
+    }
 }

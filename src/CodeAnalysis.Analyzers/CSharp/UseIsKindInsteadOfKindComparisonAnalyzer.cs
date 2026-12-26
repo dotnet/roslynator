@@ -63,6 +63,9 @@ public sealed class UseIsKindInsteadOfKindComparisonAnalyzer : BaseDiagnosticAna
         if (constantValue.Value is not ushort)
             return;
 
+        if (binaryExpression.WalkUpParentheses().SpanContainsDirectives())
+            return;
+
         if (!CanCallIsKind(info.Expression, context.SemanticModel, context.CancellationToken))
             return;
 
