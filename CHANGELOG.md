@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add analyzer "Use 'TimeProvider' instead of 'DateTime.Now'" [RCS1270](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1270) ([PR](https://github.com/dotnet/roslynator/pull/1871))
+
 ### Fixed
 
 - Fix code fix for [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to not throw when the only argument ends with a line break ([PR](https://github.com/dotnet/roslynator/pull/1882))
