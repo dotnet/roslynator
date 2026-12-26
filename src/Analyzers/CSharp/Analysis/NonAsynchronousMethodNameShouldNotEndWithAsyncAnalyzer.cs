@@ -48,7 +48,7 @@ public sealed class AsyncSuffixAnalyzer : BaseDiagnosticAnalyzer
 
         if (methodDeclaration.Identifier.ValueText.EndsWith("Async", StringComparison.Ordinal))
         {
-            if (!DiagnosticRules.NonAsynchronousMethodNameShouldNotEndWithAsync.CanBeReported(context))
+            if (!DiagnosticRules.NonAsynchronousMethodNameShouldNotEndWithAsync.IsEffective(context))
                 return;
 
             IMethodSymbol methodSymbol = context.SemanticModel.GetDeclaredSymbol(methodDeclaration, context.CancellationToken);
@@ -79,7 +79,7 @@ public sealed class AsyncSuffixAnalyzer : BaseDiagnosticAnalyzer
         }
         else
         {
-            if (!DiagnosticRules.AsynchronousMethodNameShouldEndWithAsync.CanBeReported(context))
+            if (!DiagnosticRules.AsynchronousMethodNameShouldEndWithAsync.IsEffective(context))
                 return;
 
             IMethodSymbol methodSymbol = context.SemanticModel.GetDeclaredSymbol(methodDeclaration, context.CancellationToken);
