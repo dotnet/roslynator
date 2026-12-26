@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- [CLI] Bump Roslyn to 5.13.0 on .NET 10 and .NET 11, and to 5.6.0 on .NET 8 and .NET 9
+- [CLI] Bump Roslyn to 5.13.0 on .NET 10 and .NET 11, and to 5.6.0 on .NET 8 and .NET 9 ([PR](https://github.com/dotnet/roslynator/pull/1892))
   - 5.6.0 is the last version of `Microsoft.CodeAnalysis.Workspaces.MSBuild` that supports .NET 8.
 
 ## [5.1.0] - 2026-12-13
