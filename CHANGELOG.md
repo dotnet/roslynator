@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [CLI] Fix `fix` to stop when a project has compiler errors and `--ignore-compiler-errors` is not set; previously it continued unless there were more than 11 errors ([PR](https://github.com/dotnet/roslynator/pull/1897))
   - Use `--ignore-compiler-errors` or `--ignored-compiler-diagnostics` to continue despite compiler errors.
 - Fix performance of [RCS1046](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1046) and [RCS1047](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1047) when either of them is disabled ([PR](https://github.com/dotnet/roslynator/pull/1898))
+- Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to stop recursive inversion before it introduces conflicting local variable names ([PR](https://github.com/dotnet/roslynator/pull/1895))
 
 ## [5.1.0] - 2026-12-13
 

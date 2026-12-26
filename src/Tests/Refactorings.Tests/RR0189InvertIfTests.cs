@@ -799,4 +799,124 @@ class C
 ", equivalenceKey: InvertIfRefactoring.RecursiveRefactoringIdentifier);
     }
 #endif
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task TestNoRefactoring_Recursive_ConflictingLocalVariables()
+    {
+        await VerifyNoRefactoringAsync(@"
+class C
+{
+    void M(bool p, bool q, bool r)
+    {
+        [||]if (r)
+        {
+            if (p)
+            {
+                var x = 1;
+                M2(x);
+            }
+
+            if (q)
+            {
+                var x = 2;
+                M2(x);
+            }
+        }
+    }
+
+    void M2(int value) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId, "Recursive"));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_Recursive_StopBeforeConflictingLocalVariables()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b, bool p, bool q)
+    {
+        [||]if (a)
+        {
+            if (b)
+            {
+                if (p)
+                {
+                    int x = 1;
+                    M2(x);
+                }
+
+                if (q)
+                {
+                    int x = 2;
+                    M2(x);
+                }
+            }
+        }
+    }
+
+    void M2(int value) { }
+}
+", @"
+class C
+{
+    void M(bool a, bool b, bool p, bool q)
+    {
+        if (!a)
+        {
+            return;
+        }
+
+        if (!b)
+        {
+            return;
+        }
+
+        if (p)
+        {
+            int x = 1;
+            M2(x);
+        }
+
+        if (q)
+        {
+            int x = 2;
+            M2(x);
+        }
+    }
+
+    void M2(int value) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId, "Recursive"));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task TestNoRefactoring_NestedIf_ConflictingLocalVariables()
+    {
+        await VerifyNoRefactoringAsync(@"
+class C
+{
+    void M(bool p, bool q, bool r)
+    {
+        if (r)
+        {
+            if (p)
+            {
+                var x = 1;
+                M2(x);
+            }
+
+            [||]if (q)
+            {
+                var x = 2;
+                M2(x);
+            }
+        }
+    }
+
+    void M2(int value) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
 }
