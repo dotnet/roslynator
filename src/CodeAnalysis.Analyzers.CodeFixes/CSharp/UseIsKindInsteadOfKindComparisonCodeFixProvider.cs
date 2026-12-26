@@ -60,11 +60,11 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
 
         ExpressionSyntax expression = binaryExpression.WalkUpParentheses();
 
-        ExpressionSyntax receiver = GetReceiver(binaryExpression, info, out SyntaxToken dotToken);
+        ExpressionSyntax receiver = GetReceiver(binaryExpression, info, out SyntaxToken dotToken, out TextSpan receiverSpan);
 
         ExpressionSyntax kindExpression = info.KindExpression
             .WithoutTrivia()
-            .WithLeadingTrivia(GetComments(expression, TextSpan.FromBounds(receiver.SpanStart, dotToken.FullSpan.End), info.KindExpression.Span));
+            .WithLeadingTrivia(GetComments(expression, receiverSpan, info.KindExpression.Span));
 
         ExpressionSyntax newExpression = InvocationExpression(
             MemberAccessExpression(
@@ -92,7 +92,8 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
     private static ExpressionSyntax GetReceiver(
         BinaryExpressionSyntax binaryExpression,
         IsKindExpressionInfo info,
-        out SyntaxToken dotToken)
+        out SyntaxToken dotToken,
+        out TextSpan receiverSpan)
     {
         ExpressionSyntax left = binaryExpression.Left.WalkDownParentheses();
 
@@ -105,6 +106,7 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
             var memberBinding = (MemberBindingExpressionSyntax)((InvocationExpressionSyntax)conditionalAccess.WhenNotNull).Expression;
 
             dotToken = memberBinding.OperatorToken;
+            receiverSpan = TextSpan.FromBounds(conditionalAccess.SpanStart, dotToken.FullSpan.End);
 
             return conditionalAccess.Expression.AppendToTrailingTrivia(conditionalAccess.OperatorToken.GetAllTrivia());
         }
@@ -112,6 +114,7 @@ public sealed class UseIsKindInsteadOfKindComparisonCodeFixProvider : BaseCodeFi
         var memberAccess = (MemberAccessExpressionSyntax)((InvocationExpressionSyntax)kindInvocation).Expression;
 
         dotToken = memberAccess.OperatorToken;
+        receiverSpan = TextSpan.FromBounds(memberAccess.SpanStart, dotToken.FullSpan.End);
 
         return memberAccess.Expression;
     }

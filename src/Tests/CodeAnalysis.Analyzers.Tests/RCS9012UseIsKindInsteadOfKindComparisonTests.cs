@@ -984,4 +984,90 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_ConditionalAccess_MultiLineComment_KindOnRight()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|SyntaxKind.IfStatement /*a*/ == /*b*/ node?.Kind()|];
+    }
+}
+", @"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.IsKind(/*a*/ /*b*/ SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_ConditionalAccess_SingleLineComment_KindOnRight()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return [|SyntaxKind.IfStatement // reason
+            == node?.Kind()|];
+    }
+}
+", @"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return node.IsKind( // reason
+            SyntaxKind.IfStatement);
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, CodeAnalysisDiagnosticIdentifiers.UseIsKindInsteadOfKindComparison)]
+    public async Task Test_ConditionalAccess_CommentInParentheses()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return (/*a*/ [|node?.Kind() != SyntaxKind.IfStatement|] /*b*/);
+    }
+}
+", @"
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+class C
+{
+    bool M(SyntaxNode node)
+    {
+        return !node.IsKind(/*a*/ /*b*/ SyntaxKind.IfStatement);
+    }
+}
+");
+    }
 }
