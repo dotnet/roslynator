@@ -57,6 +57,17 @@ public sealed class SimplifyCoalesceExpressionAnalyzer : BaseDiagnosticAnalyzer
             Location.Create(coalesceExpression.SyntaxTree, span));
     }
 
+    internal static bool IsFixable(
+        BinaryExpressionSyntax coalesceExpression,
+        SemanticModel semanticModel,
+        CancellationToken cancellationToken)
+    {
+        BinaryExpressionInfo info = SyntaxInfo.BinaryExpressionInfo(coalesceExpression);
+
+        return info.Success
+            && GetRedundantPart(info.Left, info.Right, semanticModel, cancellationToken) != BinaryExpressionPart.None;
+    }
+
     private static TextSpan GetRedundantSpan(
         BinaryExpressionSyntax coalesceExpression,
         ExpressionSyntax left,
