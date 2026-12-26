@@ -458,8 +458,9 @@ public static class DiagnosticsExtensions
         return GetEffectiveSeverity(descriptor, syntaxTree, compilationOptions, cancellationToken) != Microsoft.CodeAnalysis.ReportDiagnostic.Suppress;
     }
 
-    // Command line options (NoWarn, WarningsAsErrors) take precedence over .editorconfig and .editorconfig takes precedence
-    // over global config. Roslyn 3.8 checks .editorconfig first but the order used since Roslyn 3.9 is applied to all versions.
+    // Command line options (NoWarn, WarningsAsErrors in a project file) take precedence over .editorconfig
+    // and .editorconfig takes precedence over global config.
+    // Roslyn 3.8 checks .editorconfig first but the order used since Roslyn 3.9 is applied to all versions.
     // https://github.com/dotnet/roslyn/pull/48125
     // https://learn.microsoft.com/dotnet/fundamentals/code-analysis/configuration-files#precedence
     internal static ReportDiagnostic GetEffectiveSeverity(
@@ -470,13 +471,13 @@ public static class DiagnosticsExtensions
     {
         if (compilationOptions is not null)
         {
-            bool isSpecified = compilationOptions.SpecificDiagnosticOptions.TryGetValue(descriptor.Id, out ReportDiagnostic reportDiagnostic);
+            bool isSpecifiedOnCommandLine = compilationOptions.SpecificDiagnosticOptions.TryGetValue(descriptor.Id, out ReportDiagnostic commandLineReportDiagnostic);
 
-            // 'Default' means 'WarningsNotAsErrors', which does not override config files.
-            if (isSpecified
-                && reportDiagnostic != Microsoft.CodeAnalysis.ReportDiagnostic.Default)
+            // 'Default' means 'WarningsNotAsErrors'. It does not override config files, so they are checked first.
+            if (isSpecifiedOnCommandLine
+                && commandLineReportDiagnostic != Microsoft.CodeAnalysis.ReportDiagnostic.Default)
             {
-                return reportDiagnostic;
+                return commandLineReportDiagnostic;
             }
 
             SyntaxTreeOptionsProvider? provider = compilationOptions.SyntaxTreeOptionsProvider;
@@ -490,7 +491,9 @@ public static class DiagnosticsExtensions
             if (provider?.TryGetGlobalDiagnosticValue(descriptor.Id, cancellationToken, out ReportDiagnostic globalReportDiagnostic) == true)
                 return ReportDiagnosticOrDescriptorDefaultSeverity(globalReportDiagnostic, descriptor);
 
-            if (isSpecified)
+            // The rule is listed only in 'WarningsNotAsErrors'. Roslyn reports it with its default severity,
+            // even if the rule is disabled by default.
+            if (isSpecifiedOnCommandLine)
                 return descriptor.DefaultSeverity.ToReportDiagnostic();
         }
 
