@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - [CLI] Bump Roslyn to 5.13.0 ([PR](https://github.com/dotnet/roslynator/pull/1892))
+- [CLI] Simplify the internals of `rename-symbol` without changing its behavior ([PR](https://github.com/dotnet/roslynator/pull/1867))
 
 ### Removed
 
