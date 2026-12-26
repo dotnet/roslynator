@@ -587,11 +587,24 @@ public sealed class OptimizeLinqMethodCallCodeFixProvider : BaseCodeFixProvider
         in SimpleMemberInvocationExpressionInfo invocationInfo,
         CancellationToken cancellationToken)
     {
-        InvocationExpressionSyntax invocationExpression2 = SimpleMemberInvocationExpressionInfo(invocationInfo.Expression).InvocationExpression;
+        InvocationExpressionSyntax toListInvocation = invocationInfo.InvocationExpression;
 
-        InvocationExpressionSyntax newInvocationExpression = ChangeInvokedMethodName(invocationExpression2, "ConvertAll");
+        InvocationExpressionSyntax selectInvocation = SimpleMemberInvocationExpressionInfo(invocationInfo.Expression).InvocationExpression;
 
-        return document.ReplaceNodeAsync(invocationInfo.InvocationExpression, newInvocationExpression, cancellationToken);
+        InvocationExpressionSyntax newInvocationExpression = ChangeInvokedMethodName(selectInvocation, "ConvertAll");
+
+        List<SyntaxTrivia> removedTrivia = toListInvocation
+            .DescendantTrivia(TextSpan.FromBounds(selectInvocation.Span.End, toListInvocation.Span.End))
+            .ToList();
+
+        // Single-line comment must stay terminated by a new line, otherwise it would comment out the code that follows
+        if (!removedTrivia.Any(f => f.IsKind(SyntaxKind.SingleLineCommentTrivia)))
+            removedTrivia.RemoveAll(f => f.IsWhitespaceOrEndOfLineTrivia());
+
+        newInvocationExpression = newInvocationExpression.WithTrailingTrivia(
+            removedTrivia.Concat(toListInvocation.GetTrailingTrivia()));
+
+        return document.ReplaceNodeAsync(toListInvocation, newInvocationExpression, cancellationToken);
     }
 
     private static Task<Document> CallSumInsteadOfSelectManyAndCountAsync(
