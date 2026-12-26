@@ -54,7 +54,7 @@ cd src && dotnet test Tests/CodeFixes.Tests --no-build --filter "FullyQualifiedN
 cd src && dotnet format Roslynator.sln --no-restore --verify-no-changes --severity info
 ```
 
-Changelog examples: [references/changelog-examples.md](references/changelog-examples.md).
+Changelog: new file in `changelog_unreleased/` — see [README](../../../changelog_unreleased/README.md) and examples in [references/changelog-examples.md](references/changelog-examples.md).
 
 ## Pull request
 
@@ -66,7 +66,7 @@ Fixes #NNNN
 
 Use `Fixes #NNNN` or `Closes #NNNN`. A markdown link such as `[#1812](https://github.com/dotnet/roslynator/issues/1812)` does **not** create a GitHub issue reference and will not auto-close the issue.
 
-In `CHANGELOG.md`, end the entry with `([PR](https://github.com/dotnet/roslynator/pull/NNNN))` (see [references/changelog-examples.md](references/changelog-examples.md)). Do not use an issue link there.
+Do not put a PR or issue link in the changelog entry. The PR link is added during the release.
 
 Place `Fixes #NNNN` after the Summary bullets and before the Test plan, for example:
 
@@ -91,5 +91,6 @@ Fixes #1812
 | `[|...|]` in compiler fix tests | Compiler diagnostic location is implicit |
 | Full test suite | Filter by rule id is enough |
 | Skip test | CONTRIBUTING.md requires tests for bug fixes |
-| Changelog ends with issue link (`[#NNNN](.../issues/...)`) | End with `([PR](https://github.com/dotnet/roslynator/pull/NNNN))` |
+| Edit `CHANGELOG.md` | Add a new file to `changelog_unreleased/` |
+| PR or issue link in the changelog entry | Leave it out; the PR link is added during the release |
 | Markdown-only issue link in PR body | Use `Fixes #NNNN` so GitHub links and auto-closes the issue |

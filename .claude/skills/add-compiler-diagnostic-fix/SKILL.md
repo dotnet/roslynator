@@ -47,17 +47,19 @@ When proposing `RCF` `Id`, state the chosen value in your plan/summary (e.g. “
 | Codegen | `cd tools && pwsh ./generate_code.ps1` |
 | Provider | `src/CodeFixes/CSharp/CodeFixes/` |
 | Tests | `src/Tests/CodeFixes.Tests/CS####IdentifierTests.cs` |
-| Changelog | `CHANGELOG.md` |
+| Changelog | New file in `changelog_unreleased/` — see [README](../../../changelog_unreleased/README.md) |
 
 ## Implementation
 
 1. Confirm metadata parameters (hard gate above).
 2. Full XML, provider, and test patterns: [references/implementation.md](references/implementation.md).
 
-Changelog:
+Changelog file:
 
 ```markdown
-- Add code fix "TITLE" for CS#### ([#PR](https://github.com/dotnet/roslynator/pull/PR))
+### Added
+
+- Add code fix "TITLE" for CS####
 ```
 
 Verify:

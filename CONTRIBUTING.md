@@ -24,7 +24,8 @@ More context: [Contributing with agent skills](https://josefpihrt.github.io/docs
 * **DO** submit issues for bug fixes or features.
 * **DO** add unit tests for bug fixes or features.
 * **DO** ensure submissions pass build and are merge conflict free.
-* **DO** update changelog.
+* **DO** add a changelog entry as a new file in [changelog_unreleased](changelog_unreleased/README.md) if the change affects users.
+* **DO NOT** edit `CHANGELOG.md` directly. It is updated during the release.
 * **DO NOT** submit new analyzer/refactoring/fix without discussing it first.
 * **DO NOT** submit large formatting/documentation changes without discussing it first.
 
