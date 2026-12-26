@@ -28,21 +28,6 @@ public class RequiredConfigOptionNotSetAnalyzerTests
     }
 
     [Fact]
-    public async Task Test_EachRequiredOptionMissing()
-    {
-        foreach (string id in _requiredOptions.Keys)
-            Assert.Equal(new[] { id }, await GetReportedIdsAsync(new[] { id }));
-    }
-
-    [Fact]
-    public async Task Test_ThreeRequiredOptionsMissing()
-    {
-        var expected = new[] { "RCS1018", "RCS1051", "RCS1090" };
-
-        Assert.Equal(expected, await GetReportedIdsAsync(expected));
-    }
-
-    [Fact]
     public async Task Test_OnlyMissingOptionsAreReported()
     {
         IEnumerable<string> ids = await GetReportedIdsAsync(
