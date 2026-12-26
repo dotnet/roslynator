@@ -12,6 +12,10 @@
     <TargetFramework>net48</TargetFramework>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0' OR '$(TargetFramework)' == 'net9.0'">
+    <RoslynatorCliRoslynVersion>$(RoslynatorCliLegacyRoslynVersion)</RoslynatorCliRoslynVersion>
+  </PropertyGroup>
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>Roslynator.CommandLine.DocumentationGenerator</AssemblyName>

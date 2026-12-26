@@ -38,7 +38,7 @@ Roslynator.Documentation.DocumentationGenerator</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(RoslynatorCliRoslynVersion)" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(RoslynatorCliLegacyRoslynVersion)" />
     <PackageReference Include="DotMarkdown" Version="0.3.0" />
   </ItemGroup>
 
