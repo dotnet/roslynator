@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzer [RCS1134](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1134) to not report `continue` with a label (C# 15), which can target an outer loop ([PR](https://github.com/dotnet/roslynator/pull/1890) by @gvdnikhil)
 - Fix refactoring [RR0211](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0211) to keep `else if` on a single line with newer Roslyn versions ([PR](https://github.com/dotnet/roslynator/pull/1893))
 - Fix analyzer [RCS1263](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1263) to not report valid type parameters on C# 15 union declarations ([PR](https://github.com/dotnet/roslynator/pull/1888) by @cbersch)
+- Fix the new line code fixes ([RCS0033](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0033) and related rules) to not throw on an incomplete statement such as `var x.ToString();`, where a skipped token leaves a block that cannot be classified ([PR](https://github.com/dotnet/roslynator/pull/1878) by @Beehtrix)
 
 ## [5.1.0] - 2026-12-13
 

@@ -289,9 +289,15 @@ internal readonly struct TriviaBlock
                         }
                     }
                 }
+                case SyntaxKind.SkippedTokensTrivia:
+                {
+                    // Incomplete code such as "var x.ToString();" leaves a skipped token in the gap.
+                    // The block cannot be classified, so return an unsupported block.
+                    return default;
+                }
                 default:
                 {
-                    Debug.Fail(trivia.Kind().ToString());
+                    // Other trivia, such as conflict markers in unfinished code, cannot be classified.
                     return default;
                 }
             }
