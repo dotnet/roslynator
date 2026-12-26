@@ -45,7 +45,7 @@
 
   <PropertyGroup>
     <Version Condition="'$(Version)' == ''">1.0.0</Version>
-    <RoslynatorCliRoslynVersion>5.0.0</RoslynatorCliRoslynVersion>
+    <RoslynatorCliRoslynVersion>5.13.0</RoslynatorCliRoslynVersion>
     <!-- Roslyn version the shipped Roslynator.Testing.* packages are compiled against.
          Kept at the minimum supported Roslyn so the packages declare a low (>=) dependency floor;
          consumers' own Microsoft.CodeAnalysis.* references then determine the effective version. -->

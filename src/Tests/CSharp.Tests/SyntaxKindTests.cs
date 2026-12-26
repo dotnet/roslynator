@@ -607,6 +607,17 @@ public static class SyntaxKindTests
                 // new in 5.0.0
                 case SyntaxKind.ExtensionBlockDeclaration:
                 case SyntaxKind.ExtensionMemberCref:
+#if ROSLYN_TEST_5_12_OR_GREATER
+                // new since 5.0.0
+                case SyntaxKind.ClosedKeyword:
+                case SyntaxKind.UnionDeclaration:
+                case SyntaxKind.UnionKeyword:
+                case SyntaxKind.WithElement:
+#pragma warning disable RSEXPERIMENTAL006 // experimental API
+                case SyntaxKind.SafeKeyword:
+                case SyntaxKind.UnsafeExpression:
+#pragma warning restore RSEXPERIMENTAL006
+#endif
                 {
                     break;
                 }
