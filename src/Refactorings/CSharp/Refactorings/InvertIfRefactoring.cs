@@ -119,13 +119,13 @@ internal static class InvertIfRefactoring
 
         int lastStatementIndex = statements.IndexOf(lastStatement);
 
-        bool isLastStatementRedundant = IsLastStatementRedundant();
-
         bool shouldUseElseClause = !CSharpFacts.IsJumpStatement(lastStatement.Kind());
 
         SemanticModel semanticModel = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
 
         SyntaxList<StatementSyntax> newStatements = statements;
+
+        int firstIfStatementIndex = ifStatementIndex;
 
         if (!recursive)
         {
@@ -149,9 +149,7 @@ internal static class InvertIfRefactoring
 
             int index = statements.IndexOf(lastIfStatement);
 
-            int firstIndex = ifStatementIndex;
-
-            while (index >= firstIndex)
+            while (index >= firstIfStatementIndex)
             {
                 ifStatementIndex = index;
                 ifStatement = (IfStatementSyntax)statements[ifStatementIndex];
@@ -188,7 +186,7 @@ internal static class InvertIfRefactoring
                 newNextStatements = SingletonList(statement);
             }
 
-            if (isLastStatementRedundant)
+            if (CanRemoveJumpStatement())
                 newNextStatements = newNextStatements.RemoveAt(newNextStatements.Count - 1);
 
             ElseClauseSyntax elseClause = null;
@@ -215,9 +213,33 @@ internal static class InvertIfRefactoring
             newStatements = newStatements.ReplaceRange(ifStatementIndex, lastStatementIndex - ifStatementIndex + 1, newNodes);
         }
 
-        bool IsLastStatementRedundant()
+        bool CanRemoveJumpStatement()
         {
-            StatementSyntax jumpStatement = analysis.JumpStatement;
+            if (!IsJumpStatementRedundant(ifStatement))
+                return false;
+
+            if (shouldUseElseClause)
+                return true;
+
+            // Statements of the preceding 'if' will be placed after the inverted 'if' (not in the 'else' clause)
+            // so they would be executed if the jump statement was removed.
+            for (int i = firstIfStatementIndex; i < ifStatementIndex; i++)
+            {
+                var precedingIf = (IfStatementSyntax)statements[i];
+
+                if (precedingIf.Statement is BlockSyntax { Statements.Count: > 1 }
+                    || !IsJumpStatementRedundant(precedingIf))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        bool IsJumpStatementRedundant(IfStatementSyntax ifStatement)
+        {
+            StatementSyntax jumpStatement = InvertIfAnalysis.Create(ifStatement, ifStatement.Statement).JumpStatement;
 
             switch (jumpStatement.Kind())
             {
@@ -233,8 +255,13 @@ internal static class InvertIfRefactoring
                 }
                 case SyntaxKind.ContinueStatement:
                 {
-                    if (RemoveRedundantStatementAnalysis.IsFixable(lastStatement, SyntaxKind.ContinueStatement))
+                    // 'continue' with a label (C# 15) can target an outer loop. The label is not available in the version
+                    // of Roslyn this project is compiled against, so check that the keyword is followed by the semicolon.
+                    if (((ContinueStatementSyntax)jumpStatement).ContinueKeyword.GetNextToken().IsKind(SyntaxKind.SemicolonToken)
+                        && RemoveRedundantStatementAnalysis.IsFixable(lastStatement, SyntaxKind.ContinueStatement))
+                    {
                         return true;
+                    }
 
                     break;
                 }
