@@ -65,7 +65,7 @@ internal sealed class ConfigFile
     {
         ImmutableArray<string> lines = _lineRegex.Matches(text).Cast<Match>().Select(f => f.Value).ToImmutableArray();
         ImmutableArray<ConfigEntry>.Builder entries = ImmutableArray.CreateBuilder<ConfigEntry>();
-        string section = "";
+        var section = "";
 
         for (int i = 0; i < lines.Length; i++)
         {
@@ -122,7 +122,10 @@ internal sealed class ConfigFile
                 int index = GetInsertionLine(edit);
 
                 if (!insertions.TryGetValue(index, out SortedSet<string> ids))
-                    insertions[index] = ids = new SortedSet<string>(StringComparer.Ordinal);
+                {
+                    ids = new SortedSet<string>(StringComparer.Ordinal);
+                    insertions[index] = ids;
+                }
 
                 ids.Add(edit.EnabledRuleId);
             }
@@ -161,15 +164,16 @@ internal sealed class ConfigFile
     {
         string section = Entries.First(f => f.LineIndex == edit.LineIndex).Section;
 
-        return Entries
+        ConfigEntry previousEntry = Entries
             .Where(f => f.Section == section
                 && f.RuleId is not null
                 && RoslynatorRules.IsRoslynatorId(f.RuleId)
                 && string.CompareOrdinal(f.RuleId, edit.EnabledRuleId) < 0)
             .OrderBy(f => f.RuleId, StringComparer.Ordinal)
             .ThenBy(f => f.LineIndex)
-            .LastOrDefault()?
-            .LineIndex ?? edit.LineIndex;
+            .LastOrDefault();
+
+        return previousEntry?.LineIndex ?? edit.LineIndex;
     }
 
     private string GetNewLine()
@@ -216,15 +220,3 @@ internal sealed class ConfigFile
         File.WriteAllText(path, Parse(path, text).ApplyEdits(edits), encoding);
     }
 }
-
-/// <param name="LineIndex">Zero-based index of a line.</param>
-/// <param name="Section">Text of a section header, or empty string if the entry is not in a section.</param>
-/// <param name="Key">Lowercase key.</param>
-/// <param name="Value">Value without a comment.</param>
-/// <param name="RuleId">Id of a rule if the entry sets severity of a rule.</param>
-internal sealed record ConfigEntry(int LineIndex, string Section, string Key, string Value, string RuleId);
-
-/// <param name="FilePath">Path to a file that should be changed.</param>
-/// <param name="LineIndex">Line that should be removed, or line with an option if the edit enables a rule.</param>
-/// <param name="EnabledRuleId">Id of a rule that should be enabled, or <c>null</c> if the line should be removed.</param>
-internal sealed record ConfigFileEdit(string FilePath, int LineIndex, string EnabledRuleId = null);

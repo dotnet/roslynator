@@ -12,7 +12,7 @@ public static class ConfigFileTests
     [Fact]
     public static void Parse_ReadsEntries()
     {
-        ConfigFile file = ConfigFile.Parse(
+        var file = ConfigFile.Parse(
             "/.editorconfig",
             "root = true\n# a = b\n[*.cs]\n  Dotnet_Diagnostic.rcs1001.Severity : none # comment\nroslynator_use_var=always\n");
 

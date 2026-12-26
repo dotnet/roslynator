@@ -35,6 +35,9 @@ internal sealed class RulesAuditor
     // Source files where an option is set and no rule that uses the option is enabled or configured.
     private readonly Dictionary<string, Dictionary<ConfigSection, HashSet<string>>> _ineffectiveOptions = [];
 
+    /// <summary>
+    /// Initializes a new instance of <see cref="RulesAuditor"/>.
+    /// </summary>
     /// <param name="rootDirectoryPath">Path to a directory of audited project or solution.</param>
     /// <param name="isPartial">Indicates that only a part of a solution is audited.</param>
     /// <param name="fileSystemFilter">Filter of source files.</param>
@@ -51,9 +54,15 @@ internal sealed class RulesAuditor
     /// <summary>
     /// Rules that are newer than the command-line tool, so it is not known whether they require an option.
     /// </summary>
-    public IEnumerable<string> UnknownRules => _rules.Keys
-        .Where(f => !RoslynatorRules.Metadata.ContainsKey(f))
-        .OrderBy(f => f, StringComparer.Ordinal);
+    public IEnumerable<string> UnknownRules
+    {
+        get
+        {
+            return _rules.Keys
+                .Where(f => !RoslynatorRules.Metadata.ContainsKey(f))
+                .OrderBy(f => f, StringComparer.Ordinal);
+        }
+    }
 
     public async Task AddProjectAsync(Project project, IEnumerable<DiagnosticDescriptor> descriptors, CancellationToken cancellationToken = default)
     {
@@ -76,7 +85,7 @@ internal sealed class RulesAuditor
 
             if (!_files.TryGetValue(document.FilePath, out ConfigFile file))
             {
-                SourceText text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                SourceText text = await document.GetTextAsync(cancellationToken);
 
                 file = ConfigFile.Parse(document.FilePath, text.ToString());
                 _files.Add(document.FilePath, file);
@@ -105,7 +114,7 @@ internal sealed class RulesAuditor
                 continue;
             }
 
-            SyntaxTree tree = await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
+            SyntaxTree tree = await document.GetSyntaxTreeAsync(cancellationToken);
 
             AddSyntaxTree(tree, context, cancellationToken);
         }
@@ -177,7 +186,10 @@ internal sealed class RulesAuditor
     private static TValue GetOrAdd<TKey, TValue>(Dictionary<TKey, TValue> dictionary, TKey key) where TValue : new()
     {
         if (!dictionary.TryGetValue(key, out TValue value))
-            dictionary[key] = value = new TValue();
+        {
+            value = new TValue();
+            dictionary[key] = value;
+        }
 
         return value;
     }
@@ -215,7 +227,7 @@ internal sealed class RulesAuditor
 
     public ImmutableArray<RuleIssue> GetIssues()
     {
-        List<RuleIssue> issues = [];
+        var issues = new List<RuleIssue>();
 
         foreach (ConfigFile file in _files.Values)
         {
@@ -274,11 +286,7 @@ internal sealed class RulesAuditor
         }
 
         return issues
-            .Select(f => (f.Edits.All(edit => CanEdit(edit))) ? f : f with
-            {
-                Edits = [],
-                Message = f.Message + ". The file is outside of the repository so it has to be changed manually",
-            })
+            .Select(f => RemoveForbiddenEdits(f))
             .OrderBy(f => f.Kind)
             .ThenBy(f => f.FilePath, StringComparer.Ordinal)
             .ThenBy(f => f.LineIndex)
@@ -286,9 +294,16 @@ internal sealed class RulesAuditor
             .ToImmutableArray();
     }
 
-    private bool CanEdit(ConfigFileEdit edit)
+    private RuleIssue RemoveForbiddenEdits(RuleIssue issue)
     {
-        return IsSameOrSubdirectory(_repositoryDirectoryPath, Path.GetDirectoryName(edit.FilePath));
+        if (issue.Edits.All(f => IsSameOrSubdirectory(_repositoryDirectoryPath, Path.GetDirectoryName(f.FilePath))))
+            return issue;
+
+        return issue with
+        {
+            Edits = ImmutableArray<ConfigFileEdit>.Empty,
+            Message = issue.Message + ". The file is outside of the repository so it has to be changed manually",
+        };
     }
 
     private IEnumerable<RuleIssue> GetRemovedRules(ConfigFile file)
@@ -299,7 +314,7 @@ internal sealed class RulesAuditor
 
         foreach (ConfigEntry entry in file.Entries.Where(f => IsRemovedRule(f)))
         {
-            string message = "Rule does not exist in analyzers used by audited projects";
+            var message = "Rule does not exist in analyzers used by audited projects";
             string obsoleteMessage = RoslynatorRules.Metadata[entry.RuleId].ObsoleteMessage;
 
             if (!string.IsNullOrEmpty(obsoleteMessage))
@@ -341,7 +356,7 @@ internal sealed class RulesAuditor
                     file.Path,
                     entry.LineIndex)
                 {
-                    Edits = [new ConfigFileEdit(file.Path, entry.LineIndex)],
+                    Edits = ImmutableArray.Create(new ConfigFileEdit(file.Path, entry.LineIndex)),
                 };
             }
         }
@@ -550,7 +565,8 @@ internal sealed class RulesAuditor
             Descriptor = descriptor;
             Metadata = metadata;
 
-            RequiredOptions = metadata?.Options.Where(f => f.IsRequired).Select(f => f.Key).ToImmutableArray() ?? [];
+            RequiredOptions = metadata?.Options.Where(f => f.IsRequired).Select(f => f.Key).ToImmutableArray()
+                ?? ImmutableArray<string>.Empty;
         }
 
         public DiagnosticDescriptor Descriptor { get; }

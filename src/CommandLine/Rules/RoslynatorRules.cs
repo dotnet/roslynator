@@ -17,9 +17,9 @@ internal static class RoslynatorRules
 {
     private static readonly Regex _idRegex = new(@"\ARCS\d{4}\z", RegexOptions.CultureInvariant);
 
-    private static readonly Lazy<ImmutableDictionary<string, RuleMetadata>> _metadata = new(LoadMetadata);
+    private static readonly Lazy<ImmutableDictionary<string, RuleMetadata>> _metadata = new(() => LoadMetadata());
 
-    private static readonly Lazy<ImmutableDictionary<string, OptionMetadata>> _options = new(LoadOptions);
+    private static readonly Lazy<ImmutableDictionary<string, OptionMetadata>> _options = new(() => LoadOptions());
 
     public static ImmutableDictionary<string, RuleMetadata> Metadata => _metadata.Value;
 
@@ -57,7 +57,7 @@ internal static class RoslynatorRules
                     .Elements("Option")
                     .Select(f => new RuleOption("roslynator_" + f.Attribute("Key").Value, (bool?)f.Attribute("IsRequired") ?? false))
                     .ToImmutableArray()
-                    ?? []))
+                    ?? ImmutableArray<RuleOption>.Empty))
             .ToImmutableDictionary(f => f.Id);
     }
 

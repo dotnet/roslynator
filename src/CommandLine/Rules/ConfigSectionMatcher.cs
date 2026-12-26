@@ -9,8 +9,6 @@ using Microsoft.CodeAnalysis;
 
 namespace Roslynator.CommandLine.Rules;
 
-internal readonly record struct ConfigSection(ConfigFile File, string Name);
-
 /// <summary>
 /// Finds sections of config files that are applied to a source file.
 /// </summary>

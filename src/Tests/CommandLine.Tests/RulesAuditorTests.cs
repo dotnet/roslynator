@@ -170,7 +170,7 @@ public static class RulesAuditorTests
     [Fact]
     public static async Task ConflictingRulesInDifferentDirectories_AreIgnored()
     {
-        Assert.DoesNotContain(RuleIssueKind.ConflictingRules, (await AuditAsync(
+        ImmutableArray<RuleIssue> issues = await AuditAsync(
             [
                 ("a/.editorconfig", "[*.cs]\ndotnet_diagnostic.RCS0044.severity = warning"),
                 ("b/.editorconfig", "[*.cs]\ndotnet_diagnostic.RCS0045.severity = warning"),
@@ -178,7 +178,9 @@ public static class RulesAuditorTests
             ["a/A.cs", "b/B.cs"],
             noWarn: null,
             ("RCS0044", false),
-            ("RCS0045", false))).Select(f => f.Kind));
+            ("RCS0045", false));
+
+        Assert.DoesNotContain(issues, f => f.Kind == RuleIssueKind.ConflictingRules);
     }
 
     [Fact]
@@ -238,7 +240,7 @@ public static class RulesAuditorTests
     public static async Task InvalidOptionValue()
     {
         RuleIssue issue = Assert.Single(await AuditAsync(
-            "dotnet_diagnostic.RCS1078.severity = warning\nroslynator_empty_string_style = literall",
+            "dotnet_diagnostic.RCS1078.severity = warning\nroslynator_empty_string_style = invalid",
             ("RCS1078", false)));
 
         Assert.Equal(RuleIssueKind.InvalidOptionValue, issue.Kind);
@@ -360,7 +362,7 @@ public static class RulesAuditorTests
         if (noWarn is not null)
             compilationOptions = compilationOptions.WithSpecificDiagnosticOptions([new(noWarn, ReportDiagnostic.Suppress)]);
 
-        var projectId = ProjectId.CreateNewId();
+        ProjectId projectId = ProjectId.CreateNewId();
 
         Solution solution = workspace.CurrentSolution.AddProject(ProjectInfo.Create(
             projectId,

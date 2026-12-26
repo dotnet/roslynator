@@ -21,16 +21,3 @@ internal sealed record RuleIssue(
     /// </summary>
     public bool IsUndecided => Kind is RuleIssueKind.PartiallyConfiguredRule or RuleIssueKind.UndecidedRule;
 }
-
-internal enum RuleIssueKind
-{
-    RemovedRule,
-    DuplicateKey,
-    EntryOutsideSection,
-    InvalidOptionValue,
-    IneffectiveOption,
-    MissingRequiredOption,
-    ConflictingRules,
-    PartiallyConfiguredRule,
-    UndecidedRule,
-}
