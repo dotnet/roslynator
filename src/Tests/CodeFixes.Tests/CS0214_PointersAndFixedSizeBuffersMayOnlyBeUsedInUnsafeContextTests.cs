@@ -33,7 +33,7 @@ class C
         Span<byte> bytes = stackalloc byte[10];
     }
 }
-", equivalenceKey: EquivalenceKey.Create(DiagnosticId, CodeFixIdentifiers.UseExplicitTypeInsteadOfVar, "System_Span_T"));
+", equivalenceKey: EquivalenceKey.Create(DiagnosticId, CodeFixIdentifiers.UseExplicitTypeInsteadOfVar, "System_Span_T"), options: WellKnownCSharpTestOptions.Default_CSharp11);
     }
 
     [Fact, Trait(Traits.CodeFix, CompilerDiagnosticIdentifiers.CS0201_OnlyAssignmentCallIncrementDecrementAndNewObjectExpressionsCanBeUsedAsStatement)]
@@ -59,6 +59,6 @@ class C
         ReadOnlySpan<byte> bytes = stackalloc byte[10];
     }
 }
-", equivalenceKey: EquivalenceKey.Create(DiagnosticId, CodeFixIdentifiers.UseExplicitTypeInsteadOfVar, "System_ReadOnlySpan_T"));
+", equivalenceKey: EquivalenceKey.Create(DiagnosticId, CodeFixIdentifiers.UseExplicitTypeInsteadOfVar, "System_ReadOnlySpan_T"), options: WellKnownCSharpTestOptions.Default_CSharp11);
     }
 }
