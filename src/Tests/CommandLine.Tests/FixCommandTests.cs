@@ -138,15 +138,13 @@ public static class FixCommandTests
             MaxIterations = -1,
         };
 
-        Assert.True(options.TryGetProjectFilter(out ProjectFilter projectFilter));
-
         var command = new FixCommand(
             options,
             severityLevel: CodeFixerOptions.Default.SeverityLevel,
             diagnosticFixMap: [],
             diagnosticFixerMap: [],
             fixAllScope: FixAllScope.Project,
-            projectFilter: projectFilter,
+            projectFilter: new ProjectFilter(null, null, null, null, null),
             fileSystemFilter: null);
 
         TextReader originalIn = Console.In;
