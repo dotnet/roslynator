@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fix analyzer [RCS1134](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1134) to not report `continue` with a label (C# 15), which can target an outer loop ([PR](https://github.com/dotnet/roslynator/pull/1890) by @gvdnikhil)
 - Fix refactoring [RR0211](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0211) to keep `else if` on a single line with newer Roslyn versions ([PR](https://github.com/dotnet/roslynator/pull/1893))
+- Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not remove `continue`, `break` or `return` that is not redundant ([PR](https://github.com/dotnet/roslynator/pull/1894) by @gvdnikhil)
 
 ## [5.1.0] - 2026-12-13
 
