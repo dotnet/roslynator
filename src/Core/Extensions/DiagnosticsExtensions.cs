@@ -471,6 +471,79 @@ public static class DiagnosticsExtensions
         };
     }
 
+    /// <summary>
+    /// Returns <see langword="false"/> only if the compiler would discard the diagnostic in the analyzed syntax tree,
+    /// so an analyzer can skip its work without losing any diagnostic.
+    /// </summary>
+    /// <remarks>
+    /// Unlike <c>IsEffective</c>, this method also takes into account bulk configuration
+    /// (<c>dotnet_analyzer_diagnostic.category-*.severity</c> and <c>dotnet_analyzer_diagnostic.severity</c>).
+    /// It is not intended for descriptors tagged with <see cref="WellKnownDiagnosticTags.NotConfigurable"/>.
+    /// </remarks>
+    internal static bool CanBeReported(this DiagnosticDescriptor descriptor, SyntaxNodeAnalysisContext context)
+    {
+        SyntaxTree syntaxTree = context.Node.SyntaxTree;
+        CompilationOptions compilationOptions = context.Compilation.Options;
+        SyntaxTreeOptionsProvider? provider = compilationOptions.SyntaxTreeOptionsProvider;
+
+        ReportDiagnostic treeValue = default;
+        bool hasTreeValue = provider?.TryGetDiagnosticValue(syntaxTree, descriptor.Id, context.CancellationToken, out treeValue) == true;
+
+        // Explicit value 'Default' (e.g. '/warnaserror-:ID') also enables a rule that is disabled by default.
+        if (compilationOptions.SpecificDiagnosticOptions.TryGetValue(descriptor.Id, out ReportDiagnostic specificValue))
+        {
+            // Command line overrides EditorConfig since Roslyn 4.0, it was the other way around before.
+            // It is therefore safe to skip the analysis only if neither of them enables the diagnostic.
+            if (specificValue == Microsoft.CodeAnalysis.ReportDiagnostic.Default)
+                return !hasTreeValue || treeValue != Microsoft.CodeAnalysis.ReportDiagnostic.Suppress;
+
+            return specificValue != Microsoft.CodeAnalysis.ReportDiagnostic.Suppress
+                || (hasTreeValue && treeValue != Microsoft.CodeAnalysis.ReportDiagnostic.Suppress);
+        }
+
+        if (hasTreeValue)
+            return treeValue != Microsoft.CodeAnalysis.ReportDiagnostic.Suppress;
+
+        if (provider?.TryGetGlobalDiagnosticValue(descriptor.Id, context.CancellationToken, out ReportDiagnostic globalValue) == true)
+            return globalValue != Microsoft.CodeAnalysis.ReportDiagnostic.Suppress;
+
+        // Bulk configuration does not apply to rules that are disabled by default.
+        if (!descriptor.IsEnabledByDefault)
+            return false;
+
+        AnalyzerConfigOptions configOptions = context.Options.AnalyzerConfigOptionsProvider.GetOptions(syntaxTree);
+
+        if (configOptions.TryGetValue(GetCategorySeverityKey(descriptor.Category), out string? severity)
+            && IsValidSeverity(severity))
+        {
+            return !IsNone(severity);
+        }
+
+        return !configOptions.TryGetValue("dotnet_analyzer_diagnostic.severity", out severity)
+            || !IsNone(severity);
+
+        static string GetCategorySeverityKey(string category)
+        {
+            return (category == "Roslynator")
+                ? "dotnet_analyzer_diagnostic.category-Roslynator.severity"
+                : $"dotnet_analyzer_diagnostic.category-{category}.severity";
+        }
+
+        static bool IsNone(string value) => string.Equals(value, "none", StringComparison.OrdinalIgnoreCase);
+
+        // The compiler ignores a category severity that is not valid and continues with the severity for all analyzers.
+        static bool IsValidSeverity(string value)
+        {
+            return IsNone(value)
+                || string.Equals(value, "default", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "silent", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "refactoring", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "suggestion", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "warning", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "error", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     internal static ReportDiagnostic GetEffectiveSeverity(
         this DiagnosticDescriptor descriptor,
         SyntaxTree? syntaxTree,
