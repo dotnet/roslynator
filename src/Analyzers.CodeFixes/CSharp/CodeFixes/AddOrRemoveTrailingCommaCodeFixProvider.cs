@@ -33,6 +33,9 @@ public sealed class AddOrRemoveTrailingCommaCodeFixProvider : BaseCodeFixProvide
             out SyntaxNode node,
             predicate: f =>
             {
+                if (f.Span.End <= context.Span.End)
+                    return false;
+
                 switch (f.Kind())
                 {
                     case SyntaxKind.ArrayInitializerExpression:
