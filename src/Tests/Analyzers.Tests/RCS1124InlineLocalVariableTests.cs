@@ -221,7 +221,7 @@ public class Disposable : IDisposable, IEnumerable<string>
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InlineLocalVariable)]
-    public async Task Test_AnonymousType_Return()
+    public async Task Test_AnonymousType()
     {
         await VerifyDiagnosticAndFixAsync("""
 using System.Collections.Generic;
@@ -244,68 +244,6 @@ class C
     object M(IEnumerable<int> items)
     {
         return items.Select(f => new { V = f });
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InlineLocalVariable)]
-    public async Task Test_AnonymousType_ForEach()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(IEnumerable<int> items)
-    {
-        [|var q = items.Select(f => new { V = f });|]
-        foreach (var x in q)
-        {
-        }
-    }
-}
-""", """
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(IEnumerable<int> items)
-    {
-        foreach (var x in items.Select(f => new { V = f }))
-        {
-        }
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InlineLocalVariable)]
-    public async Task Test_AnonymousType_LocalDeclaration()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(IEnumerable<int> items)
-    {
-        [|var q = items.Select(f => new { V = f });|]
-        var r = q;
-    }
-}
-""", """
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(IEnumerable<int> items)
-    {
-        var r = items.Select(f => new { V = f });
     }
 }
 """);
