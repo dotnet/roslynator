@@ -88,4 +88,46 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.ReturnCompletedTaskInsteadOfNull)]
+    public async Task Test_NullableTask_ConditionalAccess()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+#nullable enable
+
+using System.Threading.Tasks;
+
+class C
+{
+    Task? GetAsync(C? c)
+    {
+        return [|c?.GetAsync()|];
+    }
+
+    Task GetAsync() => Task.CompletedTask;
+}
+", @"
+#nullable enable
+
+using System.Threading.Tasks;
+
+class C
+{
+    Task? GetAsync(C? c)
+    {
+        C? x = c;
+        if (x != null)
+        {
+            return x.GetAsync();
+        }
+        else
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    Task GetAsync() => Task.CompletedTask;
+}
+");
+    }
 }
