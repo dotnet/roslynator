@@ -30,7 +30,16 @@ internal static class ReduceIfNestingAnalysis
         if (!IsFixable(ifStatement))
             return Fail(ifStatement);
 
-        return AnalyzeCore(ifStatement, semanticModel, SyntaxKind.None, options, cancellationToken);
+        ReduceIfNestingAnalysisResult analysis = AnalyzeCore(ifStatement, semanticModel, SyntaxKind.None, options, cancellationToken);
+
+        // For a nested if statement, AnalyzeCore checks only the enclosing if statements for overlapping variables.
+        if (analysis.Success
+            && IfStatementLocalVariableAnalysis.DoDeclaredVariablesOverlapWithOuterScope(ifStatement, semanticModel))
+        {
+            return Fail(ifStatement);
+        }
+
+        return analysis;
     }
 
     private static ReduceIfNestingAnalysisResult AnalyzeCore(
@@ -422,7 +431,7 @@ internal static class ReduceIfNestingAnalysis
         }
     }
 
-    internal static bool IsFixableRecursively(IfStatementSyntax ifStatement, SyntaxKind jumpKind)
+    internal static bool IsFixableRecursively(IfStatementSyntax ifStatement, SyntaxKind jumpKind, SemanticModel semanticModel)
     {
         if (ifStatement.Statement is not BlockSyntax block)
             return false;
@@ -435,11 +444,17 @@ internal static class ReduceIfNestingAnalysis
         StatementSyntax statement = statements.Last();
 
         if (statement is IfStatementSyntax ifStatement2)
-            return IsFixable(ifStatement2);
+            return IsFixable(ifStatement2, semanticModel);
 
         return jumpKind == GetJumpKind(statement)
             && (statements.LastButOneOrDefault() is IfStatementSyntax ifStatement3)
-            && IsFixable(ifStatement3);
+            && IsFixable(ifStatement3, semanticModel);
+    }
+
+    internal static bool IsFixable(IfStatementSyntax ifStatement, SemanticModel semanticModel)
+    {
+        return IsFixable(ifStatement)
+            && !IfStatementLocalVariableAnalysis.DoDeclaredVariablesOverlapWithOuterScope(ifStatement, semanticModel);
     }
 
     internal static bool IsFixable(IfStatementSyntax ifStatement)

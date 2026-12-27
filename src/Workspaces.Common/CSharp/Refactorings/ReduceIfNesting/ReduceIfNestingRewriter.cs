@@ -100,7 +100,7 @@ internal static partial class ReduceIfNestingRefactoring
             IfStatementSyntax? ifStatement = FindFixableIfStatement(_statementsInfo.Statements, _jumpKind);
 
             if (ifStatement is not null
-                && ReduceIfNestingAnalysis.IsFixable(ifStatement))
+                && ReduceIfNestingAnalysis.IsFixable(ifStatement, _semanticModel))
             {
                 return Rewrite(_statementsInfo, ifStatement);
             }
