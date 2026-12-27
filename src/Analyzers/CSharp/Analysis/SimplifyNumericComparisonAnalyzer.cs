@@ -84,6 +84,15 @@ public sealed class SimplifyNumericComparisonAnalyzer : BaseDiagnosticAnalyzer
         if (semanticModel.GetSymbol(subtraction, cancellationToken) is not IMethodSymbol { MethodKind: MethodKind.BuiltinOperator })
             return false;
 
+        var subtractExpression = (BinaryExpressionSyntax)subtraction;
+
+        // comparison of operands may not use the same conversion as the subtraction
+        if (semanticModel.GetConversion(subtractExpression.Left, cancellationToken).IsUserDefined
+            || semanticModel.GetConversion(subtractExpression.Right, cancellationToken).IsUserDefined)
+        {
+            return false;
+        }
+
         ITypeSymbol typeSymbol = semanticModel.GetTypeSymbol(subtraction, cancellationToken);
 
         if (typeSymbol?.IsNullableType() == true)

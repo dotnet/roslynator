@@ -228,12 +228,12 @@ class C
     [InlineData("byte", "a - b > 0", "a > b")]
     [InlineData("char", "a - b > 0", "a > b")]
     [InlineData("long", "a - b > 0", "a > b")]
-    [InlineData("nint", "a - b > 0", "a > b")]
+    [InlineData("System.IntPtr", "a - b > 0", "a > b")]
     [InlineData("decimal", "a - b > 0", "a > b")]
     [InlineData("System.DayOfWeek", "a - b > 0", "a > b")]
     [InlineData("uint", "a - b == 0", "a == b")]
     [InlineData("ulong", "a - b == 0", "a == b")]
-    [InlineData("nuint", "a - b == 0", "a == b")]
+    [InlineData("System.UIntPtr", "a - b == 0", "a == b")]
     public async Task Test_OperandType(string type, string source, string expected)
     {
         await VerifyDiagnosticAndFixAsync($@"
@@ -260,7 +260,7 @@ class C
     [InlineData("uint", "a - b >= 0")]
     [InlineData("uint", "0 > a - b")]
     [InlineData("ulong", "a - b > 0")]
-    [InlineData("nuint", "a - b > 0")]
+    [InlineData("System.UIntPtr", "a - b > 0")]
     [InlineData("float", "a - b == 0")]
     [InlineData("double", "a - b == 0")]
     [InlineData("double", "a - b > 0")]
@@ -290,6 +290,22 @@ class C
     bool M(C a, C b)
     {
         return a - b > 0;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.SimplifyNumericComparison)]
+    public async Task TestNoDiagnostic_UserDefinedConversion()
+    {
+        await VerifyNoDiagnosticAsync(@"
+class C
+{
+    public static implicit operator int(C c) => 0;
+
+    bool M(C a, C b, int x)
+    {
+        return a - b == 0 || a - x == 0 || x - a > 0;
     }
 }
 ");
