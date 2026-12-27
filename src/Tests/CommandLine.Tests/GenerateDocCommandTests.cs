@@ -35,16 +35,13 @@ public sealed class GenerateDocCommandTests : IDisposable
     [InlineData(nameof(DocumentationHost.GitHub), "README.md")]
     [InlineData(nameof(DocumentationHost.Docusaurus), "index.md")]
     [InlineData(nameof(DocumentationHost.Sphinx), "index.md")]
-    public async Task RootFile_OutputDirectoryExists(string host, string rootFileName)
+    public async Task RootFile_EmptyOutputDirectory(string host, string rootFileName)
     {
         string output = CreateDirectory("doc");
-        string oldFilePath = Path.Combine(output, "old.md");
-        File.WriteAllText(oldFilePath, "");
 
         CommandStatus status = await GenerateDocAsync(output, Enum.Parse<DocumentationHost>(host));
 
         Assert.Equal(CommandStatus.Success, status);
-        Assert.False(File.Exists(oldFilePath));
         Assert.True(File.Exists(Path.Combine(output, rootFileName)));
         Assert.True(File.Exists(Path.Combine(output, "N", "C1", rootFileName)));
     }
@@ -52,7 +49,7 @@ public sealed class GenerateDocCommandTests : IDisposable
     [Theory]
     [InlineData("doc/root/index.md")]
     [InlineData("root.md")]
-    public async Task RootFilePath_OutputDirectoryExists(string rootFilePath)
+    public async Task RootFilePath_EmptyOutputDirectory(string rootFilePath)
     {
         string output = CreateDirectory("doc");
         rootFilePath = Path.Combine(_rootPath, rootFilePath);
@@ -64,52 +61,31 @@ public sealed class GenerateDocCommandTests : IDisposable
         Assert.True(File.Exists(Path.Combine(output, "N", "C1", "README.md")));
     }
 
-    [Theory]
-    [InlineData("src/A")]
-    [InlineData("src/A/")]
-    [InlineData("src")]
-    [InlineData("doc/../src")]
-    public async Task OutputDirectoryContainsProject_Fail(string output)
+    [Fact]
+    public async Task OutputDirectoryIsNotEmpty_Fail()
     {
-        CommandStatus status = await GenerateDocAsync(Path.Combine(_rootPath, output));
+        string output = CreateDirectory("doc");
+        string filePath = Path.Combine(output, "a.txt");
+        File.WriteAllText(filePath, "");
+
+        CommandStatus status = await GenerateDocAsync(output);
 
         Assert.Equal(CommandStatus.Fail, status);
-        Assert.True(File.Exists(_projectPath));
-        Assert.Single(Directory.GetFileSystemEntries(Path.GetDirectoryName(_projectPath)));
+        Assert.Equal(filePath, Assert.Single(Directory.GetFileSystemEntries(output)));
     }
 
     [Fact]
-    public async Task OutputDirectoryContainsProject_NoDelete_Success()
+    public async Task OutputDirectoryIsNotEmpty_NoDelete_Success()
     {
-        string output = Path.GetDirectoryName(_projectPath);
+        string output = CreateDirectory("doc");
+        string filePath = Path.Combine(output, "a.txt");
+        File.WriteAllText(filePath, "");
 
         CommandStatus status = await GenerateDocAsync(output, noDelete: true);
 
         Assert.Equal(CommandStatus.Success, status);
-        Assert.True(File.Exists(_projectPath));
+        Assert.True(File.Exists(filePath));
         Assert.True(File.Exists(Path.Combine(output, "README.md")));
-    }
-
-    [Theory]
-    [InlineData("a", "a", true)]
-    [InlineData("a", "a/", true)]
-    [InlineData("a/", "a", true)]
-    [InlineData("a", ".", true)]
-    [InlineData("a/b/c.csproj", "a", true)]
-    [InlineData("a", "a/b/..", true)]
-    [InlineData("a", "/", true)]
-    [InlineData("a", "a/b", false)]
-    [InlineData("ab", "a", false)]
-    [InlineData("a", "ab", false)]
-    public void IsSameOrContainedIn(string path, string directoryPath, bool expected)
-    {
-        Assert.Equal(expected, GenerateDocCommand.IsSameOrContainedIn(path, directoryPath));
-    }
-
-    [Fact]
-    public void IsSameOrContainedIn_DifferentCase()
-    {
-        Assert.Equal(!OperatingSystem.IsLinux(), GenerateDocCommand.IsSameOrContainedIn("A/b.csproj", "a"));
     }
 
     [Theory]

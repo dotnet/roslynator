@@ -1,6 +1,11 @@
+### Breaking
+
+- [CLI] Command `generate-doc` no longer deletes the output directory
+  - The command fails if the output directory is not empty.
+  - Delete the content of the directory before running the command or use option `--no-delete` to keep existing files.
+
 ### Fixed
 
 - [CLI] Fix command `generate-doc` to not delete the generated root file
-- [CLI] Fix command `generate-doc` to not delete the output directory if it is the current directory (or its parent directory) or if it contains the solution or any of its projects
 - [CLI] Fix command `generate-doc` to not generate documentation of types excluded with `--include` or `--exclude`
 - [CLI] Fix command `generate-doc` to not list excluded types on a namespace page and members from excluded files on a type page
