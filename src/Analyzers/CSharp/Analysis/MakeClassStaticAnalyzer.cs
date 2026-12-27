@@ -156,8 +156,6 @@ public sealed class MakeClassStaticAnalyzer : BaseDiagnosticAnalyzer
         return !areAllImplicitlyDeclared;
     }
 
-    // Such a class may be used as a type argument (e.g. to identify an assembly), which is not allowed for a static class.
-    // Usages are not searched for because it would require going through the whole compilation.
     private static bool IsContainerOfNonStaticTypes(ImmutableArray<ISymbol> members)
     {
         var containsNonStaticType = false;
