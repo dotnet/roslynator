@@ -97,6 +97,19 @@ public sealed class LineIsTooLongAnalyzer : BaseDiagnosticAnalyzer
             if (token2.IsKind(SyntaxKind.CommaToken, SyntaxKind.SemicolonToken))
                 token2 = token2.GetPreviousToken();
 
+            // line ends with the end of a multi-line interpolation so it contains code and not the text of the string
+            if (token2.IsKind(SyntaxKind.InterpolatedStringTextToken)
+                && token2.SpanStart == end)
+            {
+                SyntaxToken previousToken = token2.GetPreviousToken();
+
+                if (previousToken.Parent.IsKind(SyntaxKind.Interpolation)
+                    && previousToken.Parent.SpanStart < start)
+                {
+                    token2 = previousToken;
+                }
+            }
+
             if (!token2.IsKind(SyntaxKind.None)
                 && token2.Span.End >= start)
             {
@@ -112,12 +125,17 @@ public sealed class LineIsTooLongAnalyzer : BaseDiagnosticAnalyzer
                     SyntaxKind.StringLiteralToken,
 #if ROSLYN_4_2
                     SyntaxKind.InterpolatedRawStringEndToken,
+                    SyntaxKind.SingleLineRawStringLiteralToken,
                     SyntaxKind.MultiLineRawStringLiteralToken,
 #endif
                     SyntaxKind.InterpolatedStringTextToken,
                     SyntaxKind.InterpolatedStringEndToken))
                 {
                     SyntaxNode parent = token2.Parent;
+
+                    // text after an interpolation is a separate node that can start on the same line
+                    if (token2.IsKind(SyntaxKind.InterpolatedStringTextToken))
+                        parent = parent.FirstAncestor(SyntaxKind.InterpolatedStringExpression);
 
                     if (parent.SpanStart <= start)
                         continue;
@@ -147,11 +165,6 @@ public sealed class LineIsTooLongAnalyzer : BaseDiagnosticAnalyzer
                                 continue;
                             }
                         }
-                    }
-
-                    if (parent.Span.End > end)
-                    {
-                        i = lines.IndexOf(parent.Span.End) - 1;
                     }
                 }
             }
