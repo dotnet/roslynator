@@ -19,8 +19,10 @@ internal class ImplicitOrExplicitObjectCreationAnalysis : ImplicitOrExplicitCrea
 
     public override void AnalyzeCollectionExpression(ref SyntaxNodeAnalysisContext context)
     {
-        if (context.SemanticModel.GetTypeInfo(context.Node, context.CancellationToken).ConvertedType?.TypeKind != TypeKind.Array)
+#if ROSLYN_4_7
+        if (CanConvertCollectionExpression(ref context))
             AnalyzeImplicit(ref context);
+#endif
     }
 
     protected override void ReportExplicitToImplicit(ref SyntaxNodeAnalysisContext context)
@@ -54,6 +56,25 @@ internal class ImplicitOrExplicitObjectCreationAnalysis : ImplicitOrExplicitCrea
     }
 
 #if ROSLYN_4_7
+    private static bool CanConvertCollectionExpression(ref SyntaxNodeAnalysisContext context)
+    {
+        foreach (CollectionElementSyntax element in ((CollectionExpressionSyntax)context.Node).Elements)
+        {
+            // '{ [x] }' is not a valid syntax and '{ x = y }' is an object initializer.
+            if (element is not ExpressionElementSyntax expressionElement
+                || expressionElement.Expression.IsKind(SyntaxKind.CollectionExpression, SyntaxKind.SimpleAssignmentExpression))
+            {
+                return false;
+            }
+        }
+
+        // Accessible parameterless constructor and method 'Add' are already required by the collection expression,
+        // unless the type is an interface, a span or it has a collection builder.
+        return context.SemanticModel.GetTypeInfo(context.Node, context.CancellationToken).ConvertedType is INamedTypeSymbol { IsAbstract: false } typeSymbol
+            && typeSymbol.Implements(SpecialType.System_Collections_IEnumerable, allInterfaces: true)
+            && !typeSymbol.HasAttribute(MetadataNames.System_Runtime_CompilerServices_CollectionBuilderAttribute);
+    }
+
     protected override bool UseCollectionExpressionFromImplicit(ref SyntaxNodeAnalysisContext context)
     {
         var implicitObjectCreation = (ImplicitObjectCreationExpressionSyntax)context.Node;
