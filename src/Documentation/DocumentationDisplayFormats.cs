@@ -94,8 +94,7 @@ internal static class DocumentationDisplayFormats
     //= SymbolDisplayTypeQualificationStyle.NameAndContainingTypes;
     //= SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces;
 
-    internal const SymbolDisplayGenericsOptions DefaultGenericsOptions = SymbolDisplayGenericsOptions.None
-        | SymbolDisplayGenericsOptions.IncludeTypeParameters;
+    internal const SymbolDisplayGenericsOptions DefaultGenericsOptions = SymbolDisplayGenericsOptions.IncludeTypeParameters;
     //| SymbolDisplayGenericsOptions.IncludeTypeConstraints
     //| SymbolDisplayGenericsOptions.IncludeVariance
 

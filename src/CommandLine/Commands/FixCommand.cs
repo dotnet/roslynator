@@ -127,7 +127,7 @@ internal class FixCommand : MSBuildWorkspaceCommand<FixCommandResult>
         WriteProjectFixResults(results, codeFixerOptions, formatProvider);
 
         return new FixCommandResult(
-            (results.Any(f => f.UnfixedDiagnostics.Length > 0)) ? CommandStatus.NotSuccess : CommandStatus.Success,
+            (results.Any(f => f.Kind == ProjectFixKind.CompilerError || f.UnfixedDiagnostics.Length > 0)) ? CommandStatus.NotSuccess : CommandStatus.Success,
             results);
 
         CodeFixer GetCodeFixer(Solution solution)

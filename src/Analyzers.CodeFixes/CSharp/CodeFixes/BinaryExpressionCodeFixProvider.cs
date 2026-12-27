@@ -415,7 +415,7 @@ public sealed class BinaryExpressionCodeFixProvider : BaseCodeFixProvider
                 SyntaxKind.GreaterThanOrEqualExpression => SyntaxKind.LessThanOrEqualExpression,
                 SyntaxKind.LessThanExpression => SyntaxKind.GreaterThanExpression,
                 SyntaxKind.LessThanOrEqualExpression => SyntaxKind.GreaterThanOrEqualExpression,
-                _ => kind
+                _ => kind,
             };
         }
         else

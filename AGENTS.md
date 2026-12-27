@@ -15,3 +15,4 @@
 
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md).
 - New `RCS` / `RR` / `RCF` work requires an approved GitHub issue (see CONTRIBUTING.md).
+- Add changelog entries as new files in `changelog_unreleased/`, see [changelog_unreleased/README.md](changelog_unreleased/README.md). Do not edit `CHANGELOG.md` directly; only the `release-roslynator` skill does.

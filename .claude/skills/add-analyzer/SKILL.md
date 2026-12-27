@@ -52,7 +52,7 @@ When proposing `Id`, state the chosen value in your plan/summary (e.g. “using 
 | Analyzer | RCS1 → `Analyzers/CSharp/Analysis/`; RCS0 → `Formatting.Analyzers/CSharp/`; RCS9 → `CodeAnalysis.Analyzers/CSharp/` |
 | Code fix | matching `*.CodeFixes/CSharp/CodeFixes/` |
 | Tests | `src/Tests/<Package>.Tests/RCS####IdentifierTests.cs` |
-| Changelog | `CHANGELOG.md` under `## [Unreleased]` |
+| Changelog | New file in `changelog_unreleased/` — see [README](../../../changelog_unreleased/README.md) |
 
 ## Implementation
 
@@ -62,10 +62,12 @@ When proposing `Id`, state the chosen value in your plan/summary (e.g. “using 
 4. Codegen from `tools/` (required cwd — see Common Mistakes).
 5. Implement analyzer, code fix (if confirmed), tests — [references/implementation.md](references/implementation.md).
 
-Changelog line:
+Changelog file:
 
 ```markdown
-- Add analyzer "TITLE" ([RCS1234](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1234)) ([#PR](https://github.com/dotnet/roslynator/pull/PR))
+### Added
+
+- Add analyzer "TITLE" (RCS1234)
 ```
 
 Verify:

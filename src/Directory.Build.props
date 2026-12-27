@@ -54,7 +54,7 @@
          Must be >= the solution Roslyn floor (analyzers reference Microsoft.CodeAnalysis.* at that version).
          Override on the command line, e.g. /p:RoslynatorTestRoslynVersion=5.0.0 -->
     <RoslynatorTestRoslynVersion>5.0.0</RoslynatorTestRoslynVersion>
-    <RoslynatorAnalyzersPackageReferenceVersion>4.12.11</RoslynatorAnalyzersPackageReferenceVersion>
+    <RoslynatorAnalyzersPackageReferenceVersion>5.1.1</RoslynatorAnalyzersPackageReferenceVersion>
     <RoslynatorCliPackageVersion>$(RoslynatorCliVersion)</RoslynatorCliPackageVersion>
     <RoslynatorPackageVersion>$(Version)</RoslynatorPackageVersion>
     <RoslynatorVersion>$(RoslynatorPackageVersion)</RoslynatorVersion>

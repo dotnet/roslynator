@@ -1,6 +1,6 @@
 ---
 name: add-refactoring
-description: Use when adding a new RR#### refactoring in roslynator, editing Refactorings.xml, registering in RefactoringContext, or when refactorings-testing.md shows XunitRefactoringVerifier — in-repo uses AbstractCSharpRefactoringVerifier and CHANGELOG.md.
+description: Use when adding a new RR#### refactoring in roslynator, editing Refactorings.xml, registering in RefactoringContext, or when refactorings-testing.md shows XunitRefactoringVerifier — in-repo uses AbstractCSharpRefactoringVerifier and changelog_unreleased.
 ---
 
 # Add Refactoring
@@ -47,17 +47,19 @@ When proposing `Id`, state the chosen value in your plan/summary (e.g. “using 
 | Register | `RefactoringContext.cs` or helper under `Refactorings/CSharp/Refactorings/` |
 | Implement | same folder |
 | Tests | `src/Tests/Refactorings.Tests/RR####IdentifierTests.cs` |
-| Changelog | `CHANGELOG.md` under `## [Unreleased]` |
+| Changelog | New file in `changelog_unreleased/` — see [README](../../../changelog_unreleased/README.md) |
 
 ## Implementation
 
 1. Confirm metadata parameters (hard gate above).
 2. Details and examples: [references/implementation.md](references/implementation.md).
 
-Changelog:
+Changelog file:
 
 ```markdown
-- Add refactoring "TITLE" ([RR####](https://josefpihrt.github.io/docs/roslynator/refactorings/RR####)) ([#PR](https://github.com/dotnet/roslynator/pull/PR))
+### Added
+
+- Add refactoring "TITLE" (RR####)
 ```
 
 Verify:

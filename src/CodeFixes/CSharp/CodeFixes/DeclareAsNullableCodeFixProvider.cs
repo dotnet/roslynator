@@ -109,9 +109,9 @@ public sealed class DeclareAsNullableCodeFixProvider : CompilerDiagnosticCodeFix
                             Parent: VariableDeclarationSyntax
                             {
                                 Variables.Count: 1,
-                                Type: { IsVar: false } declarationType
-                            } variableDeclaration
-                        }
+                                Type: { IsVar: false } declarationType,
+                            } variableDeclaration,
+                        },
                     }
                     && !declarationType.IsKind(SyntaxKind.NullableType))
                 {

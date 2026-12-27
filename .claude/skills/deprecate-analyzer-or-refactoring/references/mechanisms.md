@@ -39,10 +39,10 @@ Remove implementation, registration, and `*Tests.cs`.
 
 Only remove the entire `<Analyzer>` block when using `Status=Disabled` to burn an id. Refactorings and compiler fixes have no `Status=Disabled`; obsolete entries stay in XML with `IsObsolete="true"`.
 
-Changelog:
+Changelog (new file in `changelog_unreleased/`):
 
 ```markdown
 ### Changed
 
-- Mark analyzer [RCS0014](...) as obsolete; use [RCS0061](...) instead ([PR](...))
+- Mark analyzer RCS0014 as obsolete; use RCS0061 instead
 ```

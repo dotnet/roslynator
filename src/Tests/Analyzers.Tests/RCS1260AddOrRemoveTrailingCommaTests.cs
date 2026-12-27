@@ -571,6 +571,108 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddOrRemoveTrailingComma)]
+    public async Task Test_ObjectInitializer_NestedObjectInitializer_OmitWhenSingleLine()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    public C P { get; set; }
+    public int Value { get; set; }
+
+    void M(C p)
+    {
+        var x = new C()
+        {
+            P = new C() { Value = 1 }[||]
+        };
+    }
+}
+""", """
+class C
+{
+    public C P { get; set; }
+    public int Value { get; set; }
+
+    void M(C p)
+    {
+        var x = new C()
+        {
+            P = new C() { Value = 1 },
+        };
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.TrailingCommaStyle, ConfigOptionValues.TrailingCommaStyle_OmitWhenSingleLine));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddOrRemoveTrailingComma)]
+    public async Task Test_ObjectInitializer_NestedEmptyObjectInitializer_OmitWhenSingleLine()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    public C P { get; set; }
+    public int Value { get; set; }
+
+    void M(C p)
+    {
+        var x = new C()
+        {
+            P = new C() { }[||]
+        };
+    }
+}
+""", """
+class C
+{
+    public C P { get; set; }
+    public int Value { get; set; }
+
+    void M(C p)
+    {
+        var x = new C()
+        {
+            P = new C() { },
+        };
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.TrailingCommaStyle, ConfigOptionValues.TrailingCommaStyle_OmitWhenSingleLine));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddOrRemoveTrailingComma)]
+    public async Task Test_CollectionExpression_NestedCollectionExpression_OmitWhenSingleLine()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    public C P { get; set; }
+    public int Value { get; set; }
+
+    void M(C p)
+    {
+        int[][] x =
+        [
+            [1][||]
+        ];
+    }
+}
+""", """
+class C
+{
+    public C P { get; set; }
+    public int Value { get; set; }
+
+    void M(C p)
+    {
+        int[][] x =
+        [
+            [1],
+        ];
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.TrailingCommaStyle, ConfigOptionValues.TrailingCommaStyle_OmitWhenSingleLine));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddOrRemoveTrailingComma)]
     public async Task TestNoDiagnostic_ObjectInitializer_OmitWhenSingleLine_SingleProperty()
     {
         await VerifyNoDiagnosticAsync("""

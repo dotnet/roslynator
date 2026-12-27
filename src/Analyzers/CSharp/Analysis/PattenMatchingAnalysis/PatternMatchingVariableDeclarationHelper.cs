@@ -21,7 +21,7 @@ internal static class PatternMatchingVariableDeclarationHelper
             ParenthesizedPatternSyntax parenthesizedPattern => AnyDeclaredVariablesMatch(parenthesizedPattern.Pattern, variableNames),
             DeclarationPatternSyntax { Designation: var variableDesignation } => AnyDeclaredVariablesMatch(variableDesignation, variableNames),
             VarPatternSyntax { Designation: var variableDesignation } => AnyDeclaredVariablesMatch(variableDesignation, variableNames),
-            _ => false
+            _ => false,
         };
     }
 
@@ -32,7 +32,7 @@ internal static class PatternMatchingVariableDeclarationHelper
             SingleVariableDesignationSyntax singleVariableDesignation => variableNames.Contains(singleVariableDesignation.Identifier.ValueText),
             ParenthesizedVariableDesignationSyntax parenthesizedVariableDesignation => parenthesizedVariableDesignation.Variables.Any(variable => AnyDeclaredVariablesMatch(variable, variableNames)),
             DiscardDesignationSyntax _ => false,
-            _ => false
+            _ => false,
         };
     }
 }
