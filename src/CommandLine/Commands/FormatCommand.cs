@@ -1,5 +1,6 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -55,13 +56,15 @@ internal class FormatCommand : MSBuildWorkspaceCommand<FormatCommandResult>
 
         Stopwatch stopwatch = Stopwatch.StartNew();
 
-        var changedDocuments = new ConcurrentBag<ImmutableArray<DocumentId>>();
+        ImmutableArray<Project> projects = FilterProjects(solution).ToImmutableArray();
+
+        var changedDocuments = new ConcurrentDictionary<DocumentId, Document>();
 
 #if NETFRAMEWORK
         await Task.CompletedTask;
 
         Parallel.ForEach(
-            FilterProjects(solution),
+            projects,
             project =>
             {
                 WriteLine($"  Analyze '{project.Name}'", Verbosity.Minimal);
@@ -72,17 +75,14 @@ internal class FormatCommand : MSBuildWorkspaceCommand<FormatCommandResult>
 
                 ImmutableArray<DocumentId> formattedDocuments = CodeFormatter.GetFormattedDocumentsAsync(project, newProject, syntaxFacts).Result;
 
-                if (formattedDocuments.Any())
-                {
-                    changedDocuments.Add(formattedDocuments);
-                    LogHelpers.WriteFormattedDocuments(formattedDocuments, project, solutionDirectory);
-                }
+                foreach (DocumentId documentId in formattedDocuments)
+                    changedDocuments[documentId] = newProject.GetDocument(documentId);
 
                 WriteLine($"  Analyzed '{project.Name}'", Verbosity.Normal);
             });
 #else
         await Parallel.ForEachAsync(
-            FilterProjects(solution),
+            projects,
             cancellationToken,
             async (project, cancellationToken) =>
             {
@@ -94,27 +94,42 @@ internal class FormatCommand : MSBuildWorkspaceCommand<FormatCommandResult>
 
                 ImmutableArray<DocumentId> formattedDocuments = await CodeFormatter.GetFormattedDocumentsAsync(project, newProject, syntaxFacts);
 
-                if (formattedDocuments.Any())
-                {
-                    changedDocuments.Add(formattedDocuments);
-                    LogHelpers.WriteFormattedDocuments(formattedDocuments, project, solutionDirectory);
-                }
+                foreach (DocumentId documentId in formattedDocuments)
+                    changedDocuments[documentId] = newProject.GetDocument(documentId);
 
                 WriteLine($"  Analyzed '{project.Name}'", Verbosity.Normal);
             });
 #endif
 
-        if (!changedDocuments.IsEmpty)
+        Solution newSolution = solution;
+
+        ImmutableArray<DocumentId>.Builder formattedDocumentIds = ImmutableArray.CreateBuilder<DocumentId>();
+
+        // File can be included in more than one project (multi-targeted project, linked file).
+        foreach (IGrouping<string, Document> documents in projects
+            .SelectMany(f => f.Documents)
+            .GroupBy(f => f.FilePath ?? f.Id.ToString(), (FileSystemHelpers.IsCaseSensitive) ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase))
         {
-            Solution newSolution = solution;
+            if (!documents.Any(f => changedDocuments.ContainsKey(f.Id)))
+                continue;
 
-            foreach (DocumentId documentId in changedDocuments.SelectMany(f => f))
-            {
-                SourceText sourceText = await solution.GetDocument(documentId).GetTextAsync(cancellationToken);
+            Document document = documents.First();
 
-                newSolution = newSolution.WithDocumentText(documentId, sourceText);
-            }
+            SourceText newText = (documents.Skip(1).Any())
+                ? await FormatSharedFileAsync(documents, options, cancellationToken)
+                : await changedDocuments[document.Id].GetTextAsync(cancellationToken);
 
+            if (newText.ContentEquals(await document.GetTextAsync(cancellationToken)))
+                continue;
+
+            newSolution = newSolution.WithDocumentText(document.Id, newText);
+
+            formattedDocumentIds.Add(document.Id);
+            LogHelpers.WriteFormattedDocuments(ImmutableArray.Create(document.Id), document.Project, solutionDirectory);
+        }
+
+        if (formattedDocumentIds.Count > 0)
+        {
             WriteLine($"Applying changes to solution '{solution.FilePath}'...", Verbosity.Normal);
 
             if (!solution.Workspace.TryApplyChanges(newSolution))
@@ -124,15 +139,34 @@ internal class FormatCommand : MSBuildWorkspaceCommand<FormatCommandResult>
             }
         }
 
-        int count = changedDocuments.Sum(f => f.Length);
-
-        WriteLine(Verbosity.Minimal);
-        WriteLine($"{count} {((count == 1) ? "document" : "documents")} formatted", ConsoleColors.Green, Verbosity.Minimal);
+        WriteSummary(formattedDocumentIds.Count);
 
         WriteLine(Verbosity.Minimal);
         LogHelpers.WriteElapsedTime($"Analyzed solution '{solution.FilePath}'", stopwatch.Elapsed, Verbosity.Minimal);
 
-        return changedDocuments.SelectMany(f => f).ToImmutableArray();
+        return formattedDocumentIds.ToImmutable();
+    }
+
+    /// <summary>
+    /// Formats a file that is included in more than one project. Each project can have different preprocessor symbols
+    /// and formatter does not change disabled text so the output for one project is used as the input for the next one.
+    /// </summary>
+    private static async Task<SourceText> FormatSharedFileAsync(IEnumerable<Document> documents, CodeFormatterOptions options, CancellationToken cancellationToken)
+    {
+        SourceText text = null;
+
+        foreach (Document document in documents)
+        {
+            Document newDocument = (text is null) ? document : document.WithText(text);
+
+            ISyntaxFactsService syntaxFacts = MefWorkspaceServices.Default.GetService<ISyntaxFactsService>(document.Project.Language);
+
+            newDocument = await CodeFormatter.FormatDocumentAsync(newDocument, syntaxFacts, options, cancellationToken);
+
+            text = await newDocument.GetTextAsync(cancellationToken);
+        }
+
+        return text;
     }
 
     private static async Task<ImmutableArray<DocumentId>> FormatProjectAsync(Project project, CodeFormatterOptions options, CancellationToken cancellationToken)
