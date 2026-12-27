@@ -231,4 +231,33 @@ class C
 }
 ", options: Options.WithDebugPreprocessorSymbol());
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.ConvertIfToReturnStatement)]
+    public async Task Test_FloatingPointComparison()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+    bool M(double x)
+    {
+        [|if (x > 1)
+        {
+            return false;
+        }
+        else
+        {
+            return true;
+        }|]
+    }
+}
+", @"
+class C
+{
+    bool M(double x)
+    {
+        return !(x > 1);
+    }
+}
+");
+    }
 }

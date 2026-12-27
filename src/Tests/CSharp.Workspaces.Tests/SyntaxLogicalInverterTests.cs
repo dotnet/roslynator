@@ -68,4 +68,41 @@ public class SyntaxLogicallyInvertTests
         ExpressionSyntax result = _inverter.LogicallyInvert(expression, semanticModel, CancellationToken.None);
         Assert.Equal(expected, result.NormalizeWhitespace().ToFullString());
     }
+
+    [Theory]
+    [InlineData("double", "x > y", "!(x > y)")]
+    [InlineData("double", "x >= y", "!(x >= y)")]
+    [InlineData("double", "x < y", "!(x < y)")]
+    [InlineData("double", "x <= y", "!(x <= y)")]
+    [InlineData("double", "x > 1", "!(x > 1)")]
+    [InlineData("double", "1 > x", "!(1 > x)")]
+    [InlineData("double", "x == y", "x != y")]
+    [InlineData("double", "x != y", "x == y")]
+    [InlineData("double", "x > 1 && y > 1", "!(x > 1) || !(y > 1)")]
+    [InlineData("float", "x > y", "!(x > y)")]
+    [InlineData("System.Half", "x > y", "!(x > y)")]
+    [InlineData("double?", "x > y", "!(x > y)")]
+    [InlineData("double?", "x > 1", "!(x > 1)")]
+    [InlineData("int", "x > 1.5", "!(x > 1.5)")]
+    [InlineData("int", "x > y", "x <= y")]
+    [InlineData("int?", "x > 1", "x == null || x <= 1")]
+    [InlineData("decimal", "x > y", "x <= y")]
+    [InlineData("System.DateTime", "x > y", "x <= y")]
+    public async Task LogicallyInvert_Comparison(string type, string source, string expected)
+    {
+        string sourceCode = $"class C {{ void M({type} x, {type} y){{ if({source})return;}} }}";
+        var workspace = new AdhocWorkspace();
+        Project newProject = workspace.AddProject("TestProject", LanguageNames.CSharp)
+            .AddMetadataReference(MetadataReference.CreateFromFile(typeof(object).Assembly.Location));
+        Document newDocument = newProject.AddDocument("TestDocument.cs", SourceText.From(sourceCode));
+        SyntaxTree syntaxTree = await newDocument.GetSyntaxTreeAsync();
+        SemanticModel semanticModel = await newDocument.GetSemanticModelAsync();
+
+        Assert.Empty(semanticModel.GetDiagnostics());
+
+        ExpressionSyntax expression = syntaxTree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>().Single().Condition;
+
+        ExpressionSyntax result = _inverter.LogicallyInvert(expression, semanticModel, CancellationToken.None);
+        Assert.Equal(expected, result.NormalizeWhitespace().ToFullString());
+    }
 }
