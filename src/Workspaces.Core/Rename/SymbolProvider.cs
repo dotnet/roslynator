@@ -10,7 +10,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace Roslynator.Rename;
 
@@ -20,9 +19,7 @@ internal class SymbolProvider
 {
     public bool IncludeGeneratedCode { get; init; }
 
-    public Matcher? FileSystemMatcher { get; init; }
-
-    public string? RootDirectoryPath { get; init; }
+    public FileSystemFilter? FileSystemFilter { get; init; }
 
     public async Task<IEnumerable<ISymbol>> GetSymbolsAsync(
         Project project,
@@ -51,8 +48,7 @@ internal class SymbolProvider
         var analyzer = new Analyzer()
         {
             IncludeGeneratedCode = IncludeGeneratedCode,
-            FileSystemMatcher = FileSystemMatcher,
-            RootDirectoryPath = RootDirectoryPath,
+            FileSystemFilter = FileSystemFilter,
         };
 
         analyzer.SymbolKinds.AddRange(symbolKinds);
@@ -91,9 +87,7 @@ internal class SymbolProvider
 
         public bool IncludeGeneratedCode { get; init; }
 
-        public Matcher? FileSystemMatcher { get; init; }
-
-        public string? RootDirectoryPath { get; init; }
+        public FileSystemFilter? FileSystemFilter { get; init; }
 
         public override void Initialize(AnalysisContext context)
         {
@@ -151,7 +145,7 @@ internal class SymbolProvider
 
         private void AddSymbol(ISymbol symbol)
         {
-            if (FileSystemMatcher?.IsMatch(symbol, RootDirectoryPath) != false)
+            if (FileSystemFilter?.IsMatch(symbol) != false)
                 Symbols.Add(symbol);
         }
     }

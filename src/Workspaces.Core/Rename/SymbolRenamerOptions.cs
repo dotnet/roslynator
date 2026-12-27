@@ -1,7 +1,6 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System.Collections.Generic;
-using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace Roslynator.Rename;
 
@@ -64,6 +63,6 @@ public class SymbolRenamerOptions
     /// </summary>
     public bool RenameFile { get; set; }
 
-    //TODO: SymbolRenameOptions.FileSystemMatcher
-    internal Matcher? FileSystemMatcher { get; set; }
+    //TODO: SymbolRenameOptions.FileSystemFilter
+    internal FileSystemFilter? FileSystemFilter { get; set; }
 }
