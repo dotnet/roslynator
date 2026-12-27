@@ -91,7 +91,7 @@ internal static class DiagnosticGitLabJsonSerializer
 
         string report = JsonConvert.SerializeObject(reportItems, _jsonSerializerSettings);
 
-        File.WriteAllText(filePath, report, Encoding.UTF8);
+        File.WriteAllText(filePath, report, Encodings.UTF8NoBom);
     }
 
     private static string FormatPath(string path, string baseDirectoryPath)
