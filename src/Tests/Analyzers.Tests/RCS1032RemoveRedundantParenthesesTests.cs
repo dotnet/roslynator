@@ -1,7 +1,14 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeActions;
+using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Roslynator.CSharp.CodeFixes;
 using Roslynator.Testing.CSharp;
 using Xunit;
@@ -615,5 +622,92 @@ public class Bar
     public static bool operator <(Bar left, Bar right) => throw new NotImplementedException();
 }
 ");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantParentheses)]
+    [InlineData("return !(a.Equals((!b)));", "return !a.Equals(!b);")]
+    [InlineData("return (a.Equals((b.Equals((a)))));", "return a.Equals(b.Equals(a));")]
+    [InlineData("return(a.Equals((b)));", "return a.Equals(b);")]
+    [InlineData("return (a) == (b);", "return a == b;")]
+    [InlineData("return ((a));", "return (a);")]
+    [InlineData("return (((a)));", "return (a);")]
+    [InlineData("return await ((c ?? d));", "return await (c ?? d);")]
+    public async Task Test_FixAll(string source, string expected)
+    {
+        const string format = @"
+using System.Threading.Tasks;
+
+class C
+{{
+    async Task<bool> M(bool a, bool b, Task<bool> c, Task<bool> d)
+    {{
+        {0}
+    }}
+}}
+";
+        using var workspace = new AdhocWorkspace();
+
+        Document document = workspace.AddProject("TestProject", LanguageNames.CSharp)
+            .AddMetadataReference(MetadataReference.CreateFromFile(typeof(object).Assembly.Location))
+            .AddDocument("Test.cs", string.Format(format, source));
+
+        Compilation compilation = await document.Project.GetCompilationAsync();
+
+        ImmutableArray<Diagnostic> diagnostics = await compilation
+            .WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new RemoveRedundantParenthesesAnalyzer()))
+            .GetAnalyzerDiagnosticsAsync();
+
+        diagnostics = diagnostics.Where(f => f.Id == Descriptor.Id).ToImmutableArray();
+
+        Xunit.Assert.NotEmpty(diagnostics);
+
+        var codeFixProvider = new ParenthesizedExpressionCodeFixProvider();
+
+        string equivalenceKey = null;
+
+        await codeFixProvider.RegisterCodeFixesAsync(
+            new CodeFixContext(document, diagnostics[0], (action, _) => equivalenceKey = action.EquivalenceKey, CancellationToken.None));
+
+        var context = new FixAllContext(
+            document,
+            codeFixProvider,
+            FixAllScope.Document,
+            equivalenceKey,
+            new[] { Descriptor.Id },
+            new TestDiagnosticProvider(diagnostics),
+            CancellationToken.None);
+
+        CodeAction codeAction = await codeFixProvider.GetFixAllProvider().GetFixAsync(context);
+
+        ImmutableArray<CodeActionOperation> operations = await codeAction.GetOperationsAsync(CancellationToken.None);
+
+        Document newDocument = operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id);
+
+        Xunit.Assert.Equal(string.Format(format, expected), (await newDocument.GetTextAsync()).ToString());
+    }
+
+    private class TestDiagnosticProvider : FixAllContext.DiagnosticProvider
+    {
+        private readonly ImmutableArray<Diagnostic> _diagnostics;
+
+        public TestDiagnosticProvider(ImmutableArray<Diagnostic> diagnostics)
+        {
+            _diagnostics = diagnostics;
+        }
+
+        public override Task<IEnumerable<Diagnostic>> GetAllDiagnosticsAsync(Project project, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IEnumerable<Diagnostic>>(_diagnostics);
+        }
+
+        public override Task<IEnumerable<Diagnostic>> GetDocumentDiagnosticsAsync(Document document, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IEnumerable<Diagnostic>>(_diagnostics);
+        }
+
+        public override Task<IEnumerable<Diagnostic>> GetProjectDiagnosticsAsync(Project project, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(Enumerable.Empty<Diagnostic>());
+        }
     }
 }
