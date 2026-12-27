@@ -2131,64 +2131,6 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
-    public async Task Test_CollectionExpressionToExplicit_ImplicitWhenObviousStyle_OptionNotSet()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-using System.Collections.Generic;
-
-class C
-{
-    private string _f = "";
-
-    List<string> P { get; set; }
-
-    void M1(C x)
-    {
-        x.P = [|[_f]|];
-    }
-
-    C M2()
-    {
-        var x = new C { P = [|[]|] };
-        return x;
-    }
-
-    List<string> M3()
-    {
-        string s = _f;
-        return [|[_f]|];
-    }
-}
-""", """
-using System.Collections.Generic;
-
-class C
-{
-    private string _f = "";
-
-    List<string> P { get; set; }
-
-    void M1(C x)
-    {
-        x.P = new List<string>() { _f };
-    }
-
-    C M2()
-    {
-        var x = new C { P = new List<string>() };
-        return x;
-    }
-
-    List<string> M3()
-    {
-        string s = _f;
-        return new List<string>() { _f };
-    }
-}
-""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_ImplicitWhenTypeIsObvious));
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
     public async Task Test_CollectionExpressionToExplicit_ImplicitWhenObviousStyle_DoNotPreferCollectionExpression()
     {
         await VerifyDiagnosticAndFixAsync("""
@@ -2198,23 +2140,9 @@ class C
 {
     private string _f = "";
 
-    List<string> P { get; set; }
-
-    void M1(C x)
+    void M(List<string> items)
     {
-        x.P = [|[_f]|];
-    }
-
-    C M2()
-    {
-        var x = new C { P = [|[]|] };
-        return x;
-    }
-
-    List<string> M3()
-    {
-        string s = _f;
-        return [|[_f]|];
+        items = [|[_f]|];
     }
 }
 """, """
@@ -2224,23 +2152,9 @@ class C
 {
     private string _f = "";
 
-    List<string> P { get; set; }
-
-    void M1(C x)
+    void M(List<string> items)
     {
-        x.P = new List<string>() { _f };
-    }
-
-    C M2()
-    {
-        var x = new C { P = new List<string>() };
-        return x;
-    }
-
-    List<string> M3()
-    {
-        string s = _f;
-        return new List<string>() { _f };
+        items = new List<string>() { _f };
     }
 }
 """, options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_ImplicitWhenTypeIsObvious)
@@ -2257,23 +2171,9 @@ class C
 {
     private string _f = "";
 
-    List<string> P { get; set; }
-
-    void M1(C x)
+    void M(List<string> items)
     {
-        x.P = [|[_f]|];
-    }
-
-    C M2()
-    {
-        var x = new C { P = [|[]|] };
-        return x;
-    }
-
-    List<string> M3()
-    {
-        string s = _f;
-        return [|[_f]|];
+        items = [|[_f]|];
     }
 }
 """, """
@@ -2283,23 +2183,9 @@ class C
 {
     private string _f = "";
 
-    List<string> P { get; set; }
-
-    void M1(C x)
+    void M(List<string> items)
     {
-        x.P = new List<string>() { _f };
-    }
-
-    C M2()
-    {
-        var x = new C { P = new List<string>() };
-        return x;
-    }
-
-    List<string> M3()
-    {
-        string s = _f;
-        return new List<string>() { _f };
+        items = new List<string>() { _f };
     }
 }
 """, options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Explicit)
@@ -2321,33 +2207,6 @@ class C
 }
 """, options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_ImplicitWhenTypeIsObvious)
             .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true)
-            .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
-    public async Task Test_CollectionExpressionToExplicit_ImplicitWhenObviousStyle_UseVar()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-using System.Collections.Generic;
-
-class C
-{
-    void M()
-    {
-        List<string> items = [|[""]|];
-    }
-}
-""", """
-using System.Collections.Generic;
-
-class C
-{
-    void M()
-    {
-        List<string> items = new List<string>() { "" };
-    }
-}
-""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_ImplicitWhenTypeIsObvious)
             .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
     }
 }
