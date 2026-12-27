@@ -49,8 +49,8 @@ The goal is to rename all lambda parameters that have name `cancellationToken` a
 
 ```shell
 roslynator rename-symbol my.sln
-  --match "symbol.Name == ""cancellationToken"" && symbol is IParameterSymbol parameterSymbol && parameterSymbol.Type.Name == ""CancellationToken"" && symbol.ContainingSymbol is IMethodSymbol methodSymbol && methodSymbol.MethodKind == MethodKind.AnonymousFunction"
-  --new-name " ""ct"" "
+  --match 'symbol.Name == "cancellationToken" && symbol is IParameterSymbol parameterSymbol && parameterSymbol.Type.Name == "CancellationToken" && symbol.ContainingSymbol is IMethodSymbol methodSymbol && methodSymbol.MethodKind == MethodKind.AnonymousFunction'
+  --new-name ' "ct" '
   --scope local
 ```
 
@@ -58,6 +58,7 @@ roslynator rename-symbol my.sln
 
 * We assume that there is file `my.sln` in the current directory.
 * The option `--scope local` is not required but it can make the process faster.
+* In the Windows Command Prompt, enclose the expressions in double quotes and double the quotes inside them, for example `--new-name " ""ct"" "`.
 
 ### Example: Rename constant so its name contains its value
 
