@@ -134,6 +134,60 @@ public sealed class GenerateDocCommandTests : IDisposable
         Assert.DoesNotContain("Two", File.ReadAllText(Path.Combine(output, "N", "README.md")));
     }
 
+    [Theory]
+    [InlineData("P.cs", "M1", "M2")]
+    [InlineData("P.g2.cs", "M2", "M1")]
+    public async Task FileSystemFilter_PartialType(string include, string includedMember, string excludedMember)
+    {
+        string output = Path.Combine(_rootPath, "doc");
+
+        FileSystemFilter filter = FileSystemFilter.CreateOrDefault([$"**/{include}"], []);
+        filter.RootDirectoryPath = _rootPath;
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            fileSystemFilter: filter,
+            files:
+            [
+                ("P.cs", "namespace N; public partial class P { public void M1() { } }"),
+                ("P.g2.cs", "namespace N; public partial class P { public void M2() { } }"),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string typePath = Path.Combine(output, "N", "P");
+        string content = File.ReadAllText(Path.Combine(typePath, "README.md"));
+
+        Assert.Contains(includedMember, content);
+        Assert.DoesNotContain(excludedMember, content);
+        Assert.True(File.Exists(Path.Combine(typePath, "-ctor", "README.md")));
+        Assert.True(File.Exists(Path.Combine(typePath, includedMember, "README.md")));
+        Assert.False(Directory.Exists(Path.Combine(typePath, excludedMember)));
+    }
+
+    [Fact]
+    public async Task FileSystemFilter_PartialType_AllFilesExcluded()
+    {
+        string output = Path.Combine(_rootPath, "doc");
+
+        FileSystemFilter filter = FileSystemFilter.CreateOrDefault([], ["**/P*.cs"]);
+        filter.RootDirectoryPath = _rootPath;
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            fileSystemFilter: filter,
+            files:
+            [
+                ("C.cs", "namespace N; public class C { }"),
+                ("P.cs", "namespace N; public partial class P { }"),
+                ("P.g2.cs", "namespace N; public partial class P { }"),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+        Assert.True(Directory.Exists(Path.Combine(output, "N", "C")));
+        Assert.False(Directory.Exists(Path.Combine(output, "N", "P")));
+    }
+
     private string CreateDirectory(string name)
     {
         return Directory.CreateDirectory(Path.Combine(_rootPath, name)).FullName;
@@ -144,7 +198,8 @@ public sealed class GenerateDocCommandTests : IDisposable
         DocumentationHost host = DocumentationHost.GitHub,
         string rootFilePath = null,
         bool noDelete = false,
-        FileSystemFilter fileSystemFilter = null)
+        FileSystemFilter fileSystemFilter = null,
+        (string name, string source)[] files = null)
     {
         using var workspace = new AdhocWorkspace();
 
@@ -158,15 +213,19 @@ public sealed class GenerateDocCommandTests : IDisposable
             compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
             metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]));
 
-        foreach (string name in new[] { "C1", "Two" })
+        files ??= new (string name, string source)[]
         {
-            string fileName = $"{name}.cs";
+            ("C1.cs", "namespace N; public class C1 { public void M() { } }"),
+            ("Two.cs", "namespace N; public class Two { public void M() { } }"),
+        };
 
+        foreach ((string name, string source) in files)
+        {
             project = workspace.AddDocument(DocumentInfo.Create(
                 DocumentId.CreateNewId(project.Id),
-                fileName,
-                loader: TextLoader.From(TextAndVersion.Create(SourceText.From($"namespace N; public class {name} {{ public void M() {{ }} }}"), VersionStamp.Create())),
-                filePath: Path.Combine(Path.GetDirectoryName(_projectPath), fileName))).Project;
+                name,
+                loader: TextLoader.From(TextAndVersion.Create(SourceText.From(source), VersionStamp.Create())),
+                filePath: Path.Combine(Path.GetDirectoryName(_projectPath), name))).Project;
         }
 
         var options = new GenerateDocCommandLineOptions()

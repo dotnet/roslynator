@@ -137,7 +137,10 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
 
         ImmutableArray<Compilation> compilations = await GetCompilationsAsync(projectOrSolution, cancellationToken);
 
-        var documentationModel = new DocumentationModel(compilations, DocumentationFilterOptions.Instance, Options.AdditionalXmlDocumentation);
+        var documentationModel = new DocumentationModel(compilations, DocumentationFilterOptions.Instance, Options.AdditionalXmlDocumentation)
+        {
+            FileSystemFilter = FileSystemFilter,
+        };
 
         List<INamespaceSymbol> commonNamespaces = null;
 

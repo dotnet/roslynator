@@ -130,7 +130,7 @@ public class DocumentationOptions
 
     internal bool ShouldBeIgnoredByLocation(ISymbol symbol)
     {
-        return FileSystemFilter?.IsMatch(symbol) == false;
+        return FileSystemFilter?.ExcludesAllLocations(symbol) == true;
     }
 
     internal static class DefaultValues
