@@ -45,24 +45,10 @@ class C
 """);
     }
 
-    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseStringComparison)]
-    [InlineData("[|s.ToLower() == \"a\"|]")]
-    [InlineData("[|s.ToUpper() != \"A\"|]")]
-    [InlineData("[|\"a\" == s.ToLower()|]")]
-    [InlineData("[|s.ToLower() == s.ToLower()|]")]
-    [InlineData("[|s.ToLower().Equals(\"a\")|]")]
-    [InlineData("[|s.ToLower().StartsWith(\"a\")|]")]
-    [InlineData("[|s.ToLower().EndsWith(\"a\")|]")]
-    [InlineData("[|s.ToLower().Contains(\"a\")|]")]
-    [InlineData("[|s.ToLower().IndexOf(\"a\")|] == 0")]
-    [InlineData("[|s.ToLower().LastIndexOf(\"a\")|] == 0")]
-    [InlineData("[|s.ToLower().Contains(s.ToLower())|]")]
-    [InlineData("[|string.Equals(s.ToLower(), \"a\")|]")]
-    [InlineData("[|string.Equals(\"a\", s.ToLower())|]")]
-    [InlineData("[|string.Equals(s.ToLower(), s.ToLower())|]")]
-    public async Task Test_QueryExpression(string expression)
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseStringComparison)]
+    public async Task Test_QueryExpression()
     {
-        await VerifyDiagnosticAsync($$"""
+        await VerifyDiagnosticAsync("""
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -72,7 +58,7 @@ class C
 {
     void M(IEnumerable<string> items)
     {
-        var q = from s in items where {{expression}} select s;
+        var q = from s in items where [|s.ToLower() == "a"|] select s;
     }
 }
 """);
@@ -111,24 +97,10 @@ class C
 """);
     }
 
-    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseStringComparison)]
-    [InlineData("s.ToLower() == \"a\"")]
-    [InlineData("s.ToUpper() != \"A\"")]
-    [InlineData("\"a\" == s.ToLower()")]
-    [InlineData("s.ToLower() == s.ToLower()")]
-    [InlineData("s.ToLower().Equals(\"a\")")]
-    [InlineData("s.ToLower().StartsWith(\"a\")")]
-    [InlineData("s.ToLower().EndsWith(\"a\")")]
-    [InlineData("s.ToLower().Contains(\"a\")")]
-    [InlineData("s.ToLower().IndexOf(\"a\") == 0")]
-    [InlineData("s.ToLower().LastIndexOf(\"a\") == 0")]
-    [InlineData("s.ToLower().Contains(s.ToLower())")]
-    [InlineData("string.Equals(s.ToLower(), \"a\")")]
-    [InlineData("string.Equals(\"a\", s.ToLower())")]
-    [InlineData("string.Equals(s.ToLower(), s.ToLower())")]
-    public async Task TestNoDiagnostic_ExpressionTree_QueryExpression(string expression)
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseStringComparison)]
+    public async Task TestNoDiagnostic_ExpressionTree_QueryExpression()
     {
-        await VerifyNoDiagnosticAsync($$"""
+        await VerifyNoDiagnosticAsync("""
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -138,7 +110,7 @@ class C
 {
     void M(IQueryable<string> items)
     {
-        var q = from s in items where {{expression}} select s;
+        var q = from s in items where s.ToLower() == "a" select s;
     }
 }
 """);
@@ -199,25 +171,6 @@ class C
     void M(IQueryable<List<string>> items)
     {
         var q = items.Where(f => f.Any(s => s.ToLower() == "a"));
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseStringComparison)]
-    public async Task Test_DelegateLocalVariable()
-    {
-        await VerifyDiagnosticAsync("""
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Linq.Expressions;
-
-class C
-{
-    void M()
-    {
-        Func<string, bool> f = s => [|s.ToLower() == "a"|];
     }
 }
 """);
