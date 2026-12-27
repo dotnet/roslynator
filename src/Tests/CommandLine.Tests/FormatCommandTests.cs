@@ -11,8 +11,21 @@ namespace Roslynator.CommandLine.Tests;
 
 public static class FormatCommandTests
 {
-    private const string Unformatted = "class C\n{\nvoid M( ) { }\n}\n";
-    private const string Formatted = "class C\n{\n    void M() { }\n}\n";
+    private const string Unformatted =
+        """
+        class C
+        {
+        void M( ) { }
+        }
+        """;
+
+    private const string Formatted =
+        """
+        class C
+        {
+            void M() { }
+        }
+        """;
 
     [Fact]
     public static async Task Solution_ChangesAreApplied()
@@ -23,8 +36,8 @@ public static class FormatCommandTests
 
         await VerifyFormatAsync(workspace, expectedCount: 2);
 
-        Assert.Equal(Formatted, await GetTextAsync(first));
-        Assert.Equal(Formatted, await GetTextAsync(second));
+        Assert.Equal(Formatted.ReplaceLineEndings(), await GetTextAsync(first));
+        Assert.Equal(Formatted.ReplaceLineEndings(), await GetTextAsync(second));
 
         await VerifyFormatAsync(workspace, expectedCount: 0);
     }
@@ -32,8 +45,30 @@ public static class FormatCommandTests
     [Fact]
     public static async Task Solution_FileInMultipleProjects_CountedOnce()
     {
-        const string source = "class C\n{\n#if X\nvoid X( ) { }\n#else\nvoid Y( ) { }\n#endif\nvoid M( ) { }\n}\n";
-        const string expected = "class C\n{\n#if X\n    void X() { }\n#else\n    void Y() { }\n#endif\n    void M() { }\n}\n";
+        const string source =
+            """
+            class C
+            {
+            #if X
+            void X( ) { }
+            #else
+            void Y( ) { }
+            #endif
+            void M( ) { }
+            }
+            """;
+        const string expected =
+            """
+            class C
+            {
+            #if X
+                void X() { }
+            #else
+                void Y() { }
+            #endif
+                void M() { }
+            }
+            """;
 
         using var workspace = new AdhocWorkspace();
         Document document = AddProject(workspace, "A(x)", "A.cs", source, "X");
@@ -41,7 +76,7 @@ public static class FormatCommandTests
 
         await VerifyFormatAsync(workspace, expectedCount: 1);
 
-        Assert.Equal(expected, await GetTextAsync(document));
+        Assert.Equal(expected.ReplaceLineEndings(), await GetTextAsync(document));
     }
 
     private static Document AddProject(AdhocWorkspace workspace, string name, string fileName, string source, params string[] preprocessorSymbols)
@@ -58,13 +93,13 @@ public static class FormatCommandTests
         return workspace.AddDocument(DocumentInfo.Create(
             DocumentId.CreateNewId(project.Id),
             fileName,
-            loader: TextLoader.From(TextAndVersion.Create(SourceText.From(source), VersionStamp.Create())),
+            loader: TextLoader.From(TextAndVersion.Create(SourceText.From(source.ReplaceLineEndings()), VersionStamp.Create())),
             filePath: Path.Combine(Path.GetTempPath(), fileName)));
     }
 
     private static async Task<string> GetTextAsync(Document document)
     {
-        return (await document.Project.Solution.Workspace.CurrentSolution.GetDocument(document.Id).GetTextAsync()).ToString();
+        return (await document.Project.Solution.Workspace.CurrentSolution.GetDocument(document.Id).GetTextAsync()).ToString().ReplaceLineEndings();
     }
 
     private static async Task VerifyFormatAsync(AdhocWorkspace workspace, int expectedCount)
