@@ -368,4 +368,90 @@ class C
 }
 """);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.JoinStringExpressions)]
+    public async Task Test_Literal_Regular_FollowedByRawString()
+    {
+        await VerifyDiagnosticAndFixAsync(""""
+class C
+{
+    void M(string s)
+    {
+        s = [|"a" + "b"|] + """c""";
+    }
+}
+"""", """"
+class C
+{
+    void M(string s)
+    {
+        s = "ab" + """c""";
+    }
+}
+"""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.JoinStringExpressions)]
+    public async Task Test_Literal_Regular_PrecededByRawString()
+    {
+        await VerifyDiagnosticAndFixAsync(""""
+class C
+{
+    void M(string s)
+    {
+        s = """a""" + [|"b" + "c"|];
+    }
+}
+"""", """"
+class C
+{
+    void M(string s)
+    {
+        s = """a""" + "bc";
+    }
+}
+"""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.JoinStringExpressions)]
+    public async Task TestNoDiagnostic_RawAndRegular()
+    {
+        await VerifyNoDiagnosticAsync(""""
+class C
+{
+    void M(string s)
+    {
+        s = """a""" + "b";
+    }
+}
+"""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.JoinStringExpressions)]
+    public async Task TestNoDiagnostic_RegularAndRaw()
+    {
+        await VerifyNoDiagnosticAsync(""""
+class C
+{
+    void M(string s)
+    {
+        s = "a" + """b""";
+    }
+}
+"""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.JoinStringExpressions)]
+    public async Task TestNoDiagnostic_InterpolatedRawAndRegular()
+    {
+        await VerifyNoDiagnosticAsync(""""
+class C
+{
+    void M(string s)
+    {
+        s = $$"""{{s}}a""" + $"b";
+    }
+}
+"""");
+    }
 }

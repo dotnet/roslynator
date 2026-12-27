@@ -1,5 +1,6 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Threading;
@@ -62,7 +63,7 @@ public sealed class JoinStringExpressionsAnalyzer : BaseDiagnosticAnalyzer
 
             switch (expression.Kind())
             {
-                case SyntaxKind.StringLiteralExpression:
+                case SyntaxKind.StringLiteralExpression when !IsRawStringLiteral((LiteralExpressionSyntax)expression):
                 {
                     StringLiteralExpressionInfo stringLiteral = SyntaxInfo.StringLiteralExpressionInfo(expression);
 
@@ -109,7 +110,7 @@ public sealed class JoinStringExpressionsAnalyzer : BaseDiagnosticAnalyzer
 
                     break;
                 }
-                case SyntaxKind.InterpolatedStringExpression:
+                case SyntaxKind.InterpolatedStringExpression when !IsRawStringLiteral((InterpolatedStringExpressionSyntax)expression):
                 {
                     var interpolatedString = ((InterpolatedStringExpressionSyntax)expression);
 
@@ -198,6 +199,17 @@ public sealed class JoinStringExpressionsAnalyzer : BaseDiagnosticAnalyzer
                 DiagnosticRules.JoinStringExpressions,
                 Location.Create(tree, span));
         }
+    }
+
+    // Token text is used instead of token kind because kinds of raw string tokens are not available in Roslyn 3.8.
+    private static bool IsRawStringLiteral(LiteralExpressionSyntax literalExpression)
+    {
+        return literalExpression.Token.Text.StartsWith("\"\"\"", StringComparison.Ordinal);
+    }
+
+    private static bool IsRawStringLiteral(InterpolatedStringExpressionSyntax interpolatedString)
+    {
+        return interpolatedString.StringStartToken.Text.Contains("\"\"\"");
     }
 
     private static bool CheckHexadecimalEscapeSequence(in StringLiteralExpressionInfo stringLiteral)
