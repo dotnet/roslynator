@@ -54,6 +54,62 @@ public static class SpellcheckCommandTests
         Assert.Equal([source.IndexOf("first"), source.IndexOf("second")], result.SpellingResults.Select(f => f.Index));
     }
 
+    // Escape sequences are separated from words because the released CLI reads them as a part of the word.
+    [Theory]
+    [InlineData("\\t")]
+    [InlineData("\\n")]
+    [InlineData("\\\"")]
+    [InlineData("\\\\")]
+    [InlineData("\\\\\\n")]
+    [InlineData(" \\u00e1 ")]
+    [InlineData(" \\x41 ")]
+    [InlineData(" \\U0001F600 ")]
+    public static async Task EscapeSequence_IsNotPartOfWord(string escape)
+    {
+        foreach (string prefix in new[] { "", "$" })
+        {
+            string source = CreateSource($"{prefix}\"first{escape}second{escape}\"");
+
+            (SpellcheckCommandResult result, string newSource) = await SpellcheckAsync(source);
+
+            Assert.Equal(source.Replace("second", "replacement"), newSource);
+            Assert.Equal(["first", "second"], result.SpellingResults.Select(f => f.Value));
+            Assert.Equal([source.IndexOf("first"), source.IndexOf("second")], result.SpellingResults.Select(f => f.Index));
+        }
+    }
+
+    [Theory]
+    [InlineData("\\u00e1")]
+    [InlineData("\\x41")]
+    [InlineData("\\U0001F600")]
+    public static async Task CharacterCode_AdjacentWordIsSkipped(string escape)
+    {
+        foreach (string prefix in new[] { "", "$" })
+        {
+            string source = CreateSource($"{prefix}\"first {escape}second second{escape} second{escape}second\"");
+
+            (SpellcheckCommandResult result, string newSource) = await SpellcheckAsync(source);
+
+            Assert.Equal(source, newSource);
+            Assert.Equal(["first"], result.SpellingResults.Select(f => f.Value));
+        }
+    }
+
+    [Theory]
+    [InlineData("@\"", "\"")]
+    [InlineData("$@\"", "\"")]
+    [InlineData("\"\"\"", "\"\"\"")]
+    [InlineData("$\"\"\"", "\"\"\"")]
+    public static async Task LiteralWithoutEscapeSequences_BackslashIsNotEscape(string start, string end)
+    {
+        string source = CreateSource($"{start}first \\second{end}");
+
+        (SpellcheckCommandResult result, string newSource) = await SpellcheckAsync(source);
+
+        Assert.Equal(source.Replace("second", "replacement"), newSource);
+        Assert.Equal(["first", "second"], result.SpellingResults.Select(f => f.Value));
+    }
+
     private static string CreateSource(string literal)
     {
         return $"class C\n{{\n    string M()\n    {{\n        return {literal};\n    }}\n}}\n";
