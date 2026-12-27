@@ -97,7 +97,7 @@ public sealed class LineIsTooLongAnalyzer : BaseDiagnosticAnalyzer
             if (token2.IsKind(SyntaxKind.CommaToken, SyntaxKind.SemicolonToken))
                 token2 = token2.GetPreviousToken();
 
-            // line ends with the end of a multi-line interpolation so it contains code and not the text of the string
+            // last line of a multi-line interpolation is code, not text
             if (token2.IsKind(SyntaxKind.InterpolatedStringTextToken)
                 && token2.SpanStart == end)
             {
@@ -133,7 +133,6 @@ public sealed class LineIsTooLongAnalyzer : BaseDiagnosticAnalyzer
                 {
                     SyntaxNode parent = token2.Parent;
 
-                    // text after an interpolation is a separate node that can start on the same line
                     if (token2.IsKind(SyntaxKind.InterpolatedStringTextToken))
                         parent = parent.FirstAncestor(SyntaxKind.InterpolatedStringExpression);
 
