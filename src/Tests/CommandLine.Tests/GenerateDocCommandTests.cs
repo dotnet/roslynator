@@ -119,7 +119,7 @@ public sealed class GenerateDocCommandTests : IDisposable
     {
         string output = Path.Combine(_rootPath, "doc");
 
-        var filter = FileSystemFilter.CreateOrDefault(
+        FileSystemFilter filter = FileSystemFilter.CreateOrDefault(
             (include is not null) ? [include] : [],
             (exclude is not null) ? [exclude] : []);
 
