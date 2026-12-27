@@ -118,17 +118,6 @@ internal static class OptimizeLinqMethodCallAnalysis
             Properties.SimplifyLinqMethodChain);
     }
 
-    // list.Select(selector).ToList() >>> list.ConvertAll(selector)
-    public static void AnalyzeSelectAndToList(
-        SyntaxNodeAnalysisContext context,
-        in SimpleMemberInvocationExpressionInfo invocationInfo)
-    {
-        SimplifyLinqMethodChain(
-            context,
-            invocationInfo,
-            "Select");
-    }
-
     private static void SimplifyLinqMethodChain(
         SyntaxNodeAnalysisContext context,
         in SimpleMemberInvocationExpressionInfo invocationInfo,
@@ -177,15 +166,6 @@ internal static class OptimizeLinqMethodCallAnalysis
             {
                 if (!SymbolUtility.IsLinqSelect(methodSymbol2, allowImmutableArrayExtension: true))
                     return;
-
-                if (invocationInfo.NameText == "ToList"
-                    && semanticModel
-                        .GetTypeSymbol(invocationInfo2.Expression, cancellationToken)?
-                        .OriginalDefinition
-                        .HasMetadataName(MetadataNames.System_Collections_Generic_List_T) != true)
-                {
-                    return;
-                }
 
                 break;
             }
