@@ -36,7 +36,6 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
     {
         var methodDeclaration = (MethodDeclarationSyntax)context.Node;
 
-        // signature is given by the base method or by the interface member
         if (methodDeclaration.Modifiers.Contains(SyntaxKind.OverrideKeyword)
             || methodDeclaration.ExplicitInterfaceSpecifier is not null)
         {
@@ -101,7 +100,7 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
                         SyntaxKind.DefaultExpression) == true
                         || IsNullableReferenceType(context, parameter))
                     {
-                        if (ImplementsInterfaceMember(context))
+                        if (IsInterfaceImplementation(context))
                             return;
 
                         if (statement is IfStatementSyntax ifStatement)
@@ -117,14 +116,13 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
             }
         }
 
-        static bool ImplementsInterfaceMember(SyntaxNodeAnalysisContext context)
+        static bool IsInterfaceImplementation(SyntaxNodeAnalysisContext context)
         {
             if (context.Node is not MethodDeclarationSyntax methodDeclaration)
                 return false;
 
             IMethodSymbol methodSymbol = context.SemanticModel.GetDeclaredSymbol(methodDeclaration, context.CancellationToken);
 
-            // interface member is implemented by the definition part of a partial method
             methodSymbol = methodSymbol?.PartialDefinitionPart ?? methodSymbol;
 
             return methodSymbol?.ImplementsInterfaceMember(allInterfaces: true) == true;

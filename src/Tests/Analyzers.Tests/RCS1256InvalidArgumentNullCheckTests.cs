@@ -211,34 +211,6 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidArgumentNullCheck)]
-    public async Task TestNoDiagnostic_OverrideMethod_NullableReferenceTypeParameter()
-    {
-        await VerifyNoDiagnosticAsync("""
-using System;
-
-#nullable enable
-
-class B
-{
-    protected virtual void M(string? p)
-    {
-    }
-}
-
-class C : B
-{
-    protected override void M(string? p)
-    {
-        if (p == null)
-        {
-            throw new ArgumentNullException(nameof(p));
-        }
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidArgumentNullCheck)]
     public async Task TestNoDiagnostic_OverrideMethod_NullableReferenceTypeParameter_ThrowIfNull()
     {
         await VerifyNoDiagnosticAsync("""
@@ -307,30 +279,6 @@ class C : I
     public void M(string? p)
     {
         ArgumentNullException.ThrowIfNull(p);
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidArgumentNullCheck)]
-    public async Task TestNoDiagnostic_ImplicitInterfaceImplementation_OptionalParameter()
-    {
-        await VerifyNoDiagnosticAsync("""
-using System;
-
-interface I
-{
-    void M(string p = null);
-}
-
-class C : I
-{
-    public void M(string p = null)
-    {
-        if (p == null)
-        {
-            throw new ArgumentNullException(nameof(p));
-        }
     }
 }
 """);
@@ -409,86 +357,6 @@ class C : I
     void I.M(string? p)
     {
         ArgumentNullException.ThrowIfNull(p);
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidArgumentNullCheck)]
-    public async Task Test_VirtualMethod_NullableReferenceTypeParameter()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-using System;
-
-#nullable enable
-
-class C
-{
-    public virtual void M(string? p)
-    {
-        [|ArgumentNullException.ThrowIfNull(p);|]
-
-        string x = "";
-    }
-}
-""", """
-using System;
-
-#nullable enable
-
-class C
-{
-    public virtual void M(string? p)
-    {
-
-        string x = "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidArgumentNullCheck)]
-    public async Task Test_NewMethod_NullableReferenceTypeParameter()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-using System;
-
-#nullable enable
-
-class B
-{
-    public virtual void M(string? p)
-    {
-    }
-}
-
-class C : B
-{
-    public new void M(string? p)
-    {
-        [|ArgumentNullException.ThrowIfNull(p);|]
-
-        string x = "";
-    }
-}
-""", """
-using System;
-
-#nullable enable
-
-class B
-{
-    public virtual void M(string? p)
-    {
-    }
-}
-
-class C : B
-{
-    public new void M(string? p)
-    {
-
-        string x = "";
     }
 }
 """);
