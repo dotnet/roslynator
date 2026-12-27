@@ -8,4 +8,4 @@
 
 - [CLI] Fix command `generate-doc` to not delete the generated root file
 - [CLI] Fix command `generate-doc` to not generate documentation of types excluded with `--include` or `--exclude`
-- [CLI] Fix command `generate-doc` to not list excluded types on a namespace page and members from excluded files on a type page
+- [CLI] Fix command `generate-doc` to not list excluded types, namespaces that contain only excluded types and members from excluded files

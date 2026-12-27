@@ -426,6 +426,7 @@ public class DocumentationGenerator
                         {
                             IEnumerable<INamespaceSymbol> namespaces = DocumentationModel
                                 .Types
+                                .Where(f => !Options.ShouldBeIgnored(f))
                                 .SelectMany(f => f.GetContainingNamespaces())
                                 .Where(f => MetadataNameEqualityComparer<INamespaceSymbol>.Instance.Equals(f.ContainingNamespace, namespaceSymbol))
                                 .Distinct(MetadataNameEqualityComparer<INamespaceSymbol>.Instance)
@@ -523,6 +524,7 @@ public class DocumentationGenerator
                         return !typeSymbols.Any()
                             && DocumentationModel
                                 .Types
+                                .Where(f => !Options.ShouldBeIgnored(f))
                                 .SelectMany(f => f.GetContainingNamespaces())
                                 .Any(f => MetadataNameEqualityComparer<INamespaceSymbol>.Instance.Equals(f.ContainingNamespace, namespaceSymbol));
                     }
@@ -592,9 +594,11 @@ public class DocumentationGenerator
 
         if (EnabledAndSortedTypeParts.Contains(TypeDocumentationParts.Derived))
         {
-            derivedTypes = (Options.IncludeAllDerivedTypes)
-                ? DocumentationModel.GetAllDerivedTypes(typeSymbol).ToImmutableArray()
-                : DocumentationModel.GetDerivedTypes(typeSymbol).ToImmutableArray();
+            derivedTypes = ((Options.IncludeAllDerivedTypes)
+                ? DocumentationModel.GetAllDerivedTypes(typeSymbol)
+                : DocumentationModel.GetDerivedTypes(typeSymbol))
+                .Where(f => !Options.ShouldBeIgnored(f))
+                .ToImmutableArray();
         }
 
         bool includeInherited = typeModel.TypeKind != TypeKind.Interface || Options.IncludeInheritedInterfaceMembers;
@@ -936,7 +940,6 @@ public class DocumentationGenerator
     {
         foreach (IGrouping<string, ISymbol> grouping in typeModel
             .GetMembers(Options.IgnoredTypeParts)
-            .Where(s => !Options.ShouldBeIgnoredByLocation(s))
             .GroupBy(s => s.Name))
         {
             using (IEnumerator<ISymbol> en = grouping.GetEnumerator())

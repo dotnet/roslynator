@@ -95,7 +95,7 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
         {
             WriteLine(
                 $"Output directory '{Path.GetFullPath(Options.Output)}' is not empty. "
-                    + "Delete its content, specify different directory or use option '--no-delete' to keep existing files.",
+                    + "Delete its content, specify a different directory or use option '--no-delete' to keep existing files.",
                 Colors.Message_Warning,
                 Verbosity.Quiet);
 

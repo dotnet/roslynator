@@ -142,6 +142,78 @@ public sealed class GenerateDocCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task FileSystemFilter_PartialType_ExplicitImplementation()
+    {
+        string output = Path.Combine(_rootPath, "doc");
+
+        FileSystemFilter filter = FileSystemFilter.CreateOrDefault([], ["**/P.g2.cs"]);
+        filter.RootDirectoryPath = _rootPath;
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            fileSystemFilter: filter,
+            files:
+            [
+                ("I.cs", "namespace N; public interface I { void M1(); void M2(); }"),
+                ("P.cs", "namespace N; public partial class P : I { void I.M1() { } }"),
+                ("P.g2.cs", "namespace N; public partial class P { void I.M2() { } }"),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string content = File.ReadAllText(Path.Combine(output, "N", "P", "README.md"));
+
+        Assert.Contains("M1", content);
+        Assert.DoesNotContain("M2", content);
+        Assert.True(Directory.Exists(Path.Combine(output, "N", "P", "N-I-M1")));
+        Assert.False(Directory.Exists(Path.Combine(output, "N", "P", "N-I-M2")));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task ExcludedType_IsNotListed(bool useFileSystemFilter, bool includeAllDerivedTypes)
+    {
+        string output = Path.Combine(_rootPath, "doc");
+        FileSystemFilter filter = null;
+
+        if (useFileSystemFilter)
+        {
+            filter = FileSystemFilter.CreateOrDefault([], ["**/Excluded*.cs"]);
+            filter.RootDirectoryPath = _rootPath;
+        }
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            fileSystemFilter: filter,
+            ignoredNames: (useFileSystemFilter) ? [] : ["N.Excluded1", "N.S2.S4.Excluded2"],
+            includeAllDerivedTypes: includeAllDerivedTypes,
+            files:
+            [
+                ("B.cs", "namespace N; public class B { }"),
+                ("D.cs", "namespace N; public class D : B { }"),
+                ("Excluded1.cs", "namespace N; public class Excluded1 : B { }"),
+                ("C.cs", "namespace N.S2.S3; public class C { }"),
+                ("Excluded2.cs", "namespace N.S2.S4; public class Excluded2 { }"),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string typeContent = File.ReadAllText(Path.Combine(output, "N", "B", "README.md"));
+
+        Assert.Contains("../D/README.md", typeContent);
+        Assert.DoesNotContain("Excluded1", typeContent);
+        Assert.DoesNotContain("Excluded1", File.ReadAllText(Path.Combine(output, "N", "README.md")));
+
+        string namespaceContent = File.ReadAllText(Path.Combine(output, "N", "S2", "README.md"));
+
+        Assert.Contains("S3/README.md", namespaceContent);
+        Assert.DoesNotContain("S4", namespaceContent);
+    }
+
+    [Fact]
     public async Task FileSystemFilter_PartialType_AllFilesExcluded()
     {
         string output = Path.Combine(_rootPath, "doc");
@@ -175,6 +247,8 @@ public sealed class GenerateDocCommandTests : IDisposable
         string rootFilePath = null,
         bool noDelete = false,
         FileSystemFilter fileSystemFilter = null,
+        string[] ignoredNames = null,
+        bool includeAllDerivedTypes = false,
         (string name, string source)[] files = null)
     {
         using var workspace = new AdhocWorkspace();
@@ -210,6 +284,8 @@ public sealed class GenerateDocCommandTests : IDisposable
             Output = output,
             RootFilePath = rootFilePath,
             NoDelete = noDelete,
+            IgnoredNames = ignoredNames,
+            IncludeAllDerivedTypes = includeAllDerivedTypes,
             MaxDerivedTypes = 5,
         };
 
