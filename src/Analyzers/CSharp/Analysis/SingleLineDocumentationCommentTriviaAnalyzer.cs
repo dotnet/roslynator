@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -264,45 +265,28 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
             return false;
         }
 
-        SyntaxNode declarationOrVariable = memberDeclaration;
+        ISymbol symbol = context.SemanticModel.GetDeclaredSymbol(memberDeclaration, context.CancellationToken);
 
-        if (memberDeclaration is EventFieldDeclarationSyntax eventFieldDeclaration)
-            declarationOrVariable = eventFieldDeclaration.Declaration.Variables.FirstOrDefault();
-
-        if (declarationOrVariable is null)
-            return false;
-
-        ISymbol symbol = context.SemanticModel.GetDeclaredSymbol(declarationOrVariable, context.CancellationToken);
-
-        // Compiler merges documentation comments of all parts of a type. On the other hand, documentation comment
-        // of a partial member is taken only from its implementation part, if the implementation part has any.
-        ISymbol symbolWithOtherParts = symbol switch
+        // Compiler merges comments of all parts of a type, but comment on the implementation of a partial member
+        // replaces comment on its definition.
+        symbol = symbol switch
         {
-            INamedTypeSymbol typeSymbol => typeSymbol,
             IMethodSymbol methodSymbol => methodSymbol.PartialImplementationPart,
 #if ROSLYN_5_0
             IPropertySymbol propertySymbol => propertySymbol.PartialImplementationPart,
-            IEventSymbol eventSymbol => eventSymbol.PartialImplementationPart,
 #endif
-            _ => null,
+            _ => symbol,
         };
 
-        if (symbolWithOtherParts is null)
+        if (symbol is null)
             return false;
 
-        foreach (SyntaxReference syntaxReference in symbolWithOtherParts.DeclaringSyntaxReferences)
+        foreach (SyntaxReference syntaxReference in symbol.DeclaringSyntaxReferences)
         {
-            if (syntaxReference.SyntaxTree == memberDeclaration.SyntaxTree
-                && syntaxReference.Span == memberDeclaration.Span)
-            {
-                continue;
-            }
-
-            // Declaration can have more than one documentation comment.
             foreach (SyntaxTrivia trivia in syntaxReference.GetSyntax(context.CancellationToken).GetLeadingTrivia())
             {
-                if (trivia.GetStructure() is DocumentationCommentTriviaSyntax otherComment
-                    && ProvidesSummary(otherComment))
+                if (trivia.GetStructure() is DocumentationCommentTriviaSyntax comment
+                    && comment.Content.Any(f => ProvidesSummary(f)))
                 {
                     return true;
                 }
@@ -310,38 +294,14 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
         }
 
         return false;
-    }
 
-    private static bool ProvidesSummary(DocumentationCommentTriviaSyntax documentationComment)
-    {
-        int elementCount = 0;
-        var isFirstIncludeOrExclude = false;
-
-        foreach (XmlNodeSyntax node in documentationComment.Content)
+        static bool ProvidesSummary(XmlNodeSyntax node)
         {
             XmlElementInfo info = SyntaxInfo.XmlElementInfo(node);
 
-            if (!info.Success)
-                continue;
-
-            switch (info.GetTag())
-            {
-                case XmlTag.Summary:
-                case XmlTag.InheritDoc:
-                    return true;
-                case XmlTag.Include:
-                case XmlTag.Exclude:
-                    if (elementCount == 0)
-                        isFirstIncludeOrExclude = true;
-
-                    break;
-            }
-
-            elementCount++;
+            return info.Success
+                && (info.GetTag() is XmlTag.Summary or XmlTag.InheritDoc or XmlTag.Include);
         }
-
-        // Same rule as for the analyzed comment: include/exclude has to be the only element.
-        return isFirstIncludeOrExclude && elementCount == 1;
     }
 
     private static void AnalyzeUnusedElement(SyntaxNodeAnalysisContext context, XmlElementInfo info, XmlTag tag, bool checkAttributes = false)

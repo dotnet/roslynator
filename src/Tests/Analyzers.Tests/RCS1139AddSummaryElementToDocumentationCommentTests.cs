@@ -403,21 +403,6 @@ partial class C
 
 #if ROSLYN_TEST_4_14_OR_GREATER
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddSummaryElementToDocumentationComment)]
-    public async Task TestNoDiagnostic_PartialEvent_SummaryOnImplementation()
-    {
-        await VerifyNoDiagnosticAsync("""
-partial class C
-{
-    /// <remarks>x</remarks>
-    public partial event System.EventHandler E;
-
-    /// <summary>x</summary>
-    public partial event System.EventHandler E { add { } remove { } }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddSummaryElementToDocumentationComment)]
     public async Task TestNoDiagnostic_PartialConstructor_SummaryOnImplementation()
     {
         await VerifyNoDiagnosticAsync("""
