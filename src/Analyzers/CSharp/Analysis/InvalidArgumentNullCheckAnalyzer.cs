@@ -35,6 +35,14 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
     private static void AnalyzeMethodDeclaration(SyntaxNodeAnalysisContext context)
     {
         var methodDeclaration = (MethodDeclarationSyntax)context.Node;
+
+        // signature is given by the base method or by the interface member
+        if (methodDeclaration.Modifiers.Contains(SyntaxKind.OverrideKeyword)
+            || methodDeclaration.ExplicitInterfaceSpecifier is not null)
+        {
+            return;
+        }
+
         AnalyzeParameterList(context, methodDeclaration.ParameterList, methodDeclaration.Body);
     }
 
@@ -93,6 +101,9 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
                         SyntaxKind.DefaultExpression) == true
                         || IsNullableReferenceType(context, parameter))
                     {
+                        if (ImplementsInterfaceMember(context))
+                            return;
+
                         if (statement is IfStatementSyntax ifStatement)
                         {
                             context.ReportDiagnostic(DiagnosticRules.InvalidArgumentNullCheck, ifStatement.IfKeyword);
@@ -104,6 +115,19 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
                     }
                 }
             }
+        }
+
+        static bool ImplementsInterfaceMember(SyntaxNodeAnalysisContext context)
+        {
+            if (context.Node is not MethodDeclarationSyntax methodDeclaration)
+                return false;
+
+            IMethodSymbol methodSymbol = context.SemanticModel.GetDeclaredSymbol(methodDeclaration, context.CancellationToken);
+
+            // interface member is implemented by the definition part of a partial method
+            methodSymbol = methodSymbol?.PartialDefinitionPart ?? methodSymbol;
+
+            return methodSymbol?.ImplementsInterfaceMember(allInterfaces: true) == true;
         }
 
         bool IsNullableReferenceType(SyntaxNodeAnalysisContext context, ParameterSyntax parameter)
