@@ -634,4 +634,31 @@ class C
 }
 ", options: Options);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseAnonymousFunctionOrMethodGroup)]
+    public async Task TestNoDiagnostic_EventSubscription_SwitchExpression()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System;
+
+class C
+{
+    event Action E;
+
+    void M(int x)
+    {
+        E += x switch { 1 => M1, _ => (x switch { 2 => M1, _ => M2 }) };
+        E -= x switch { 1 => M1, _ => (x switch { 2 => M1, _ => M2 }) };
+    }
+
+    void M1()
+    {
+    }
+
+    void M2()
+    {
+    }
+}
+", options: Options);
+    }
 }

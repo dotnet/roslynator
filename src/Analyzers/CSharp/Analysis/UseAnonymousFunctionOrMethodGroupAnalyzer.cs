@@ -672,6 +672,9 @@ public sealed class UseAnonymousFunctionOrMethodGroupAnalyzer : BaseDiagnosticAn
         if (methodSymbol is null)
             return;
 
+        if (IsEventHandler(expression, context.SemanticModel, context.CancellationToken))
+            return;
+
         ReportMethodGroup(context, expression);
     }
 
@@ -724,6 +727,10 @@ public sealed class UseAnonymousFunctionOrMethodGroupAnalyzer : BaseDiagnosticAn
         // c.E += new EventHandler(M)
         if (expression.Parent is ArgumentSyntax { Parent.Parent: BaseObjectCreationExpressionSyntax objectCreation })
             expression = objectCreation.WalkUpParentheses();
+
+        // c.E += x switch { 1 => M, _ => M2 }
+        while (expression.Parent is SwitchExpressionArmSyntax { Parent: SwitchExpressionSyntax switchExpression })
+            expression = switchExpression.WalkUpParentheses();
 
         return expression.Parent is AssignmentExpressionSyntax assignment
             && assignment.IsKind(SyntaxKind.AddAssignmentExpression, SyntaxKind.SubtractAssignmentExpression)
