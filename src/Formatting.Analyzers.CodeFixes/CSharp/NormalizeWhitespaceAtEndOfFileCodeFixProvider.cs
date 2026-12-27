@@ -66,8 +66,10 @@ public sealed class NormalizeWhitespaceAtEndOfFileCodeFixProvider : BaseCodeFixP
 
                                     for (int i = leading.Count - 2; i >= 0; i--)
                                     {
-                                        if (leading[i].IsWhitespaceOrEndOfLineTrivia())
-                                            index--;
+                                        if (!leading[i].IsWhitespaceOrEndOfLineTrivia())
+                                            break;
+
+                                        index--;
                                     }
 
                                     newToken = oldToken.WithLeadingTrivia(leading.RemoveRange(index, leading.Count - index));
