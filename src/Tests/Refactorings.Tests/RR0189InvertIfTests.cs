@@ -1015,4 +1015,54 @@ class C
 }
 ", equivalenceKey: EquivalenceKey.Create(RefactoringId, "Recursive"));
     }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_Recursive_PreserveCommentsNextToBraces_ThreeLevels()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b, bool c)
+    { // method start
+        [||]if (a)
+        { // a start
+            if (b)
+            { // b start
+                if (c)
+                { // c start
+                    M2();
+                } // c end
+            } // b end
+        } // a end
+    } // method end
+
+    void M2() { }
+}
+", @"
+class C
+{
+    void M(bool a, bool b, bool c)
+    { // method start
+        if (!a)
+        { // a start
+            return;
+        } // a end
+
+        if (!b)
+        { // b start
+            return;
+        } // b end
+
+        if (!c)
+        { // c start
+            return;
+        } // c end
+
+        M2();
+    } // method end
+
+    void M2() { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId, "Recursive"));
+    }
 }
