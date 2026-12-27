@@ -31,9 +31,12 @@ internal static class DiagnosticGitLabJsonSerializer
     {
         var reportItems = new List<GitLabIssue>();
 
+        // Paths in the report have to be relative to the same directory, otherwise files from different projects could have the same path
+        string commonDirectoryPath = GetCommonDirectoryPath(results);
+
         foreach (AnalyzeCommandResult commandResult in results)
         {
-            string baseDirectoryPath = commandResult.RootDirectoryPath;
+            string baseDirectoryPath = commonDirectoryPath ?? commandResult.RootDirectoryPath;
 
             foreach (ProjectAnalysisResult result in commandResult.AnalysisResults)
             {
@@ -94,15 +97,58 @@ internal static class DiagnosticGitLabJsonSerializer
         File.WriteAllText(filePath, report, Encodings.UTF8NoBom);
     }
 
+    private static string GetCommonDirectoryPath(IList<AnalyzeCommandResult> results)
+    {
+        string commonPath = null;
+
+        foreach (AnalyzeCommandResult result in results)
+        {
+            if (string.IsNullOrEmpty(result.RootDirectoryPath)
+                || !FileSystemHelpers.TryGetNormalizedFullPath(result.RootDirectoryPath, out string path))
+            {
+                return null;
+            }
+
+            commonPath ??= path;
+
+            while (!IsSameOrSubdirectory(path, commonPath))
+            {
+                commonPath = Path.GetDirectoryName(commonPath);
+
+                // There is no common directory, e.g. paths are on different drives
+                if (commonPath is null)
+                    return null;
+            }
+        }
+
+        return commonPath;
+
+        static bool IsSameOrSubdirectory(string path, string directoryPath)
+        {
+            return string.Equals(path, directoryPath, FileSystemHelpers.Comparison)
+                || path.StartsWith(EnsureTrailingSeparator(directoryPath), FileSystemHelpers.Comparison);
+        }
+    }
+
     private static string FormatPath(string path, string baseDirectoryPath)
     {
+        // Path that is not rooted can come from a #line directive or from a source generator
         if (!string.IsNullOrEmpty(baseDirectoryPath)
+            && Path.IsPathRooted(path)
             && FileSystemHelpers.TryGetNormalizedFullPath(path, out string normalizedPath)
             && FileSystemHelpers.TryGetNormalizedFullPath(baseDirectoryPath, out string normalizedBase))
         {
-            path = PathUtilities.TrimStart(normalizedPath, normalizedBase);
+            // Trailing separator prevents matching a sibling directory, e.g. 'App.Shared' when the base directory is 'App'
+            path = PathUtilities.TrimStart(normalizedPath, EnsureTrailingSeparator(normalizedBase));
         }
 
         return path.Replace('\\', '/');
+    }
+
+    private static string EnsureTrailingSeparator(string path)
+    {
+        return (FileSystemHelpers.IsDirectorySeparator(path[path.Length - 1]))
+            ? path
+            : path + Path.DirectorySeparatorChar;
     }
 }
