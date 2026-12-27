@@ -2286,6 +2286,41 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task TestNoDiagnostic_CollectionExpression_ImplicitStyle_PreferCollectionExpression_UseVar()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Collections.Generic;
+
+class C
+{
+    void M()
+    {
+        List<string> items = [""];
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Implicit)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true)
+            .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task TestNoDiagnostic_CollectionExpression_StyleNotSet_PreferCollectionExpression_UseVar()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Collections.Generic;
+
+class C
+{
+    void M()
+    {
+        List<string> items = [""];
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true)
+            .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
     public async Task TestNoDiagnostic_CollectionExpression_ImplicitWhenObviousStyle_PreferCollectionExpression_UseVar()
     {
         await VerifyNoDiagnosticAsync("""
