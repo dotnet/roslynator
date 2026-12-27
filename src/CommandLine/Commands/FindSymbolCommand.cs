@@ -53,6 +53,15 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
             WriteLine($"Analyze '{project.Name}'", Verbosity.Minimal);
 
             allSymbols = await AnalyzeProject(project, SymbolFinderOptions, cancellationToken);
+
+            if (Options.Remove
+                && allSymbols.Any())
+            {
+                Project newProject = await RemoveSymbolsAsync(allSymbols, project, cancellationToken);
+
+                if (!project.Solution.Workspace.TryApplyChanges(newProject.Solution))
+                    WriteLine("Cannot remove symbols from a project", ConsoleColors.Yellow, Verbosity.Detailed);
+            }
         }
         else
         {

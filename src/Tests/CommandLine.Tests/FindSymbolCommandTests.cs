@@ -1,0 +1,106 @@
+// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
+
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+using Roslynator.FindSymbols;
+using Xunit;
+
+namespace Roslynator.CommandLine.Tests;
+
+public static class FindSymbolCommandTests
+{
+    private const string UnusedMethod = "private static void Unused() { }";
+
+    // Class with an entry point is not reported as unused.
+    private static readonly string _source = $"class C {{ static void Main() {{ }} {UnusedMethod} }}";
+
+    [Fact]
+    public static async Task Project_Remove_SymbolRemoved()
+    {
+        using var workspace = new AdhocWorkspace();
+        Document document = AddProject(workspace, "A", _source);
+
+        await FindUnusedSymbolsAsync(document.Project, remove: true);
+
+        string text = await GetCurrentTextAsync(document);
+
+        Assert.DoesNotContain(UnusedMethod, text);
+        Assert.Contains("static void Main() { }", text);
+    }
+
+    [Fact]
+    public static async Task Project_NoRemove_SymbolNotRemoved()
+    {
+        using var workspace = new AdhocWorkspace();
+        Document document = AddProject(workspace, "A", _source);
+
+        await FindUnusedSymbolsAsync(document.Project, remove: false);
+
+        Assert.Equal(_source, await GetCurrentTextAsync(document));
+    }
+
+    [Fact]
+    public static async Task Project_Remove_ReferencedProjectNotChanged()
+    {
+        using var workspace = new AdhocWorkspace();
+        Document referenced = AddProject(workspace, "A", _source);
+        Document document = AddProject(workspace, "B", _source.Replace("class C", "class D"), referenced.Project.Id);
+
+        await FindUnusedSymbolsAsync(document.Project, remove: true);
+
+        Assert.DoesNotContain(UnusedMethod, await GetCurrentTextAsync(document));
+        Assert.Equal(_source, await GetCurrentTextAsync(referenced));
+    }
+
+    [Fact]
+    public static async Task Solution_Remove_SymbolsRemoved()
+    {
+        using var workspace = new AdhocWorkspace();
+        Document first = AddProject(workspace, "A", _source);
+        Document second = AddProject(workspace, "B", _source.Replace("class C", "class D"), first.Project.Id);
+
+        await FindUnusedSymbolsAsync(workspace.CurrentSolution, remove: true);
+
+        Assert.DoesNotContain(UnusedMethod, await GetCurrentTextAsync(first));
+        Assert.DoesNotContain(UnusedMethod, await GetCurrentTextAsync(second));
+    }
+
+    private static Document AddProject(AdhocWorkspace workspace, string name, string source, params ProjectId[] projectReferences)
+    {
+        Project project = workspace.AddProject(ProjectInfo.Create(
+            ProjectId.CreateNewId(),
+            VersionStamp.Create(),
+            name,
+            name,
+            LanguageNames.CSharp,
+            filePath: $"{name}.csproj",
+            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            projectReferences: projectReferences.Select(f => new ProjectReference(f)),
+            metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]));
+
+        return workspace.AddDocument(project.Id, "Test.cs", SourceText.From(source));
+    }
+
+    private static async Task<string> GetCurrentTextAsync(Document document)
+    {
+        SourceText text = await document.Project.Solution.Workspace.CurrentSolution.GetDocument(document.Id).GetTextAsync();
+
+        return text.ToString();
+    }
+
+    private static async Task FindUnusedSymbolsAsync(ProjectOrSolution projectOrSolution, bool remove)
+    {
+        var command = new FindSymbolCommand(
+            new FindSymbolCommandLineOptions() { Remove = remove, Unused = true },
+            new SymbolFinderOptions(unused: true),
+            projectFilter: new ProjectFilter(null, null, null, null, null),
+            fileSystemFilter: null);
+
+        CommandResult result = await command.ExecuteAsync(projectOrSolution);
+
+        Assert.Equal(CommandStatus.Success, result.Status);
+    }
+}
