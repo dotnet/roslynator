@@ -102,8 +102,16 @@ internal class AwaitExpressionWalker : BaseCSharpSyntaxWalker
 
     public override void VisitLocalDeclarationStatement(LocalDeclarationStatementSyntax node)
     {
-        if (!StopIfAwait(node.AwaitKeyword))
+        if (node.UsingKeyword.IsKind(SyntaxKind.UsingKeyword))
+        {
+            // 'using' declaration would dispose the resource before the returned task is completed
+            _shouldVisit = false;
+            AwaitExpressions.Clear();
+        }
+        else
+        {
             base.VisitLocalDeclarationStatement(node);
+        }
     }
 
     private bool StopIfAwait(SyntaxToken awaitKeyword)

@@ -1192,6 +1192,26 @@ class C
     }
 
     [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantAsyncAwait)]
+    [InlineData("if (f) { using var d = disposable; return await Task.FromResult(2); }")]
+    [InlineData("switch (f) { case true: { using var d = disposable; return await Task.FromResult(2); } }")]
+    public async Task TestNoDiagnostic_NestedUsingDeclaration(string statement)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+using System;
+using System.Threading.Tasks;
+
+class C
+{
+    async Task<int> M(bool f, IDisposable disposable)
+    {
+        {{statement}}
+        return await Task.FromResult(1);
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantAsyncAwait)]
     [InlineData("await foreach (var item in items) { }")]
     [InlineData("await foreach (var (a, b) in tuples) { }")]
     [InlineData("await using (disposable) { }")]
