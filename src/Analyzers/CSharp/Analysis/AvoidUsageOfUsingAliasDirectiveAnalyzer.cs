@@ -38,6 +38,10 @@ public sealed class AvoidUsageOfUsingAliasDirectiveAnalyzer : BaseDiagnosticAnal
         if (usingDirective.Alias is null)
             return;
 
+        // Name is null if the alias refers to a type that is not a name, e.g. 'using X = (int, int);' (C# 12)
+        if (usingDirective.Name is null)
+            return;
+
         if (usingDirective.ContainsDiagnostics)
             return;
 
