@@ -267,8 +267,6 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
 
         ISymbol symbol = context.SemanticModel.GetDeclaredSymbol(memberDeclaration, context.CancellationToken);
 
-        // Compiler merges comments of all parts of a type, but comment on the implementation of a partial member
-        // replaces comment on its definition.
         symbol = symbol switch
         {
             IMethodSymbol methodSymbol => methodSymbol.PartialImplementationPart,
