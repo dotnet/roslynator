@@ -313,8 +313,8 @@ internal abstract class ImplicitOrExplicitCreationAnalysis
         TypeStyle style = GetTypeStyle(ref context);
 
 #if ROSLYN_4_7
-        // Collection expression is explicitly preferred so it does not matter whether its type is obvious.
-        if (style == TypeStyle.ImplicitWhenTypeIsObvious
+        // Collection expression is explicitly preferred so only style 'explicit' can suggest to replace it.
+        if (style != TypeStyle.Explicit
             && context.Node.IsKind(SyntaxKind.CollectionExpression)
             && context.UseCollectionExpression() == true)
         {
