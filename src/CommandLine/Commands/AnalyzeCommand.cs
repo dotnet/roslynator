@@ -94,7 +94,6 @@ internal class AnalyzeCommand : MSBuildWorkspaceCommand<AnalyzeCommandResult>
         if (results.Count > 1)
             WriteAnalysisResults(analysisResults);
 
-        // An empty report would be misleading if a project or solution could not be loaded.
         if (Options.Output is not null
             && (status != CommandStatus.Fail
                 || analysisResults.Any(f => f.Diagnostics.Any() || f.CompilerDiagnostics.Any())))
