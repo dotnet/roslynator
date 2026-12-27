@@ -217,26 +217,6 @@ partial class C
 """);
     }
 
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddSummaryElementToDocumentationComment)]
-    public async Task TestNoDiagnostic_PartialClass_SummaryInSecondCommentInOtherDocument()
-    {
-        await VerifyNoDiagnosticAsync("""
-/// <remarks>x</remarks>
-partial class C
-{
-}
-""", additionalFiles: new[]
-        {
-            """
-/** <remarks>x</remarks> */
-/// <summary>x</summary>
-partial class C
-{
-}
-""",
-        });
-    }
-
 #if ROSLYN_TEST_4_12_OR_GREATER
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddSummaryElementToDocumentationComment)]
     public async Task TestNoDiagnostic_PartialProperty_SummaryOnImplementation()

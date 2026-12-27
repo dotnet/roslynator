@@ -276,29 +276,15 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
             _ => symbol,
         };
 
-        if (symbol is null)
-            return false;
+        return symbol?.DeclaringSyntaxReferences.Any(f => HasSummary(f.GetSyntax(context.CancellationToken))) == true;
 
-        foreach (SyntaxReference syntaxReference in symbol.DeclaringSyntaxReferences)
+        static bool HasSummary(SyntaxNode node)
         {
-            foreach (SyntaxTrivia trivia in syntaxReference.GetSyntax(context.CancellationToken).GetLeadingTrivia())
-            {
-                if (trivia.GetStructure() is DocumentationCommentTriviaSyntax comment
-                    && comment.Content.Any(f => ProvidesSummary(f)))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-
-        static bool ProvidesSummary(XmlNodeSyntax node)
-        {
-            XmlElementInfo info = SyntaxInfo.XmlElementInfo(node);
-
-            return info.Success
-                && (info.GetTag() is XmlTag.Summary or XmlTag.InheritDoc or XmlTag.Include);
+            return (node as MemberDeclarationSyntax)?
+                .GetDocumentationComment()?
+                .Content
+                .Any(f => SyntaxInfo.XmlElementInfo(f) is { Success: true } info
+                    && (info.GetTag() is XmlTag.Summary or XmlTag.InheritDoc or XmlTag.Include)) == true;
         }
     }
 
