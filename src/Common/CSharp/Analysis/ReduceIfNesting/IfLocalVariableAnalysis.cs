@@ -20,6 +20,24 @@ internal static class IfStatementLocalVariableAnalysis
         if (ifVariablesDeclared.IsEmpty)
             return false;
 
+        // The scope of a variable declared directly in a switch section is the whole switch block.
+        if (ifStatement.Parent is SwitchSectionSyntax { Parent: SwitchStatementSyntax switchStatement })
+        {
+            foreach (ISymbol switchVariable in semanticModel.AnalyzeDataFlow(switchStatement)!.VariablesDeclared)
+            {
+                foreach (ISymbol ifVariable in ifVariablesDeclared)
+                {
+                    if (ifVariable.Name == switchVariable.Name
+                        && !ifVariablesDeclared.Contains(switchVariable, SymbolEqualityComparer.Default))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         foreach (StatementSyntax statement in SyntaxInfo.StatementListInfo(ifStatement).Statements)
         {
             if (statement == ifStatement)
