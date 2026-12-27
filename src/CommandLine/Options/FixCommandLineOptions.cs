@@ -39,7 +39,7 @@ public class FixCommandLineOptions : AbstractAnalyzeCommandLineOptions
 
     [Option(
         longName: "file-banner",
-        HelpText = "Defines text that should be at the of each source file.",
+        HelpText = "Defines text that should be at the top of each source file.",
         MetaValue = "<FILE_BANNER>")]
     public string FileBanner { get; set; }
 
