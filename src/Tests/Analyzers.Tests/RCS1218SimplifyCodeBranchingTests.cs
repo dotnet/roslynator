@@ -1699,4 +1699,43 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.SimplifyCodeBranching)]
+    public async Task Test_FloatingPointComparison()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+    void M(double x)
+    {
+        [|if|] (x > 1)
+        {
+        }
+        else
+        {
+            M2();
+        }
+    }
+
+    void M2()
+    {
+    }
+}
+", @"
+class C
+{
+    void M(double x)
+    {
+        if (!(x > 1))
+        {
+            M2();
+        }
+    }
+
+    void M2()
+    {
+    }
+}
+");
+    }
 }
