@@ -157,7 +157,7 @@ internal static class Program
 #endif
                         WriteLine($"Roslynator Command Line Tool Version: {typeof(Program).GetTypeInfo().Assembly.GetName().Version}", Verbosity.Diagnostic);
                         WriteLine($"Roslynator Command Line Tool Target Framework: {tfm}", Verbosity.Diagnostic);
-                        WriteLine($"Roslyn (Microsoft.CodeAnalysis) Version: {typeof(Accessibility).GetTypeInfo().Assembly.GetName().Version}", Verbosity.Diagnostic);
+                        WriteLine($"Roslyn Version: {typeof(Accessibility).GetTypeInfo().Assembly.GetName().Version}", Verbosity.Diagnostic);
                     }
                     else
                     {
