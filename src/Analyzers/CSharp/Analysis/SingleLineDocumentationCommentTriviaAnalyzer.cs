@@ -192,9 +192,10 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
 #if ROSLYN_5_0
             && parent?.IsKind(SyntaxKind.ExtensionBlockDeclaration) != true
 #endif
-            )
+            && DiagnosticRules.AddSummaryElementToDocumentationComment.IsEffective(context)
+            && !IsSummaryProvidedByOtherPart(context, (parent is MemberDeclarationSyntax) ? parent : parent?.Parent))
         {
-            ReportDiagnosticIfEffective(context, DiagnosticRules.AddSummaryElementToDocumentationComment, documentationComment);
+            ReportDiagnostic(context, DiagnosticRules.AddSummaryElementToDocumentationComment, documentationComment);
         }
 
         bool invalidReference = DiagnosticRules.InvalidReferenceInDocumentationComment.IsEffective(context);
@@ -253,6 +254,94 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
                 Analyze(context, documentationComment.Content, typeParameters, XmlTag.TypeParam, (nodes, name) => nodes.IndexOf(name));
             }
         }
+    }
+
+    private static bool IsSummaryProvidedByOtherPart(SyntaxNodeAnalysisContext context, SyntaxNode declaration)
+    {
+        if (declaration is not MemberDeclarationSyntax memberDeclaration
+            || !memberDeclaration.Modifiers.Contains(SyntaxKind.PartialKeyword))
+        {
+            return false;
+        }
+
+        SyntaxNode declarationOrVariable = memberDeclaration;
+
+        if (memberDeclaration is EventFieldDeclarationSyntax eventFieldDeclaration)
+            declarationOrVariable = eventFieldDeclaration.Declaration.Variables.FirstOrDefault();
+
+        if (declarationOrVariable is null)
+            return false;
+
+        ISymbol symbol = context.SemanticModel.GetDeclaredSymbol(declarationOrVariable, context.CancellationToken);
+
+        // Compiler merges documentation comments of all parts of a type. On the other hand, documentation comment
+        // of a partial member is taken only from its implementation part, if the implementation part has any.
+        ISymbol symbolWithOtherParts = symbol switch
+        {
+            INamedTypeSymbol typeSymbol => typeSymbol,
+            IMethodSymbol methodSymbol => methodSymbol.PartialImplementationPart,
+#if ROSLYN_5_0
+            IPropertySymbol propertySymbol => propertySymbol.PartialImplementationPart,
+            IEventSymbol eventSymbol => eventSymbol.PartialImplementationPart,
+#endif
+            _ => null,
+        };
+
+        if (symbolWithOtherParts is null)
+            return false;
+
+        foreach (SyntaxReference syntaxReference in symbolWithOtherParts.DeclaringSyntaxReferences)
+        {
+            if (syntaxReference.SyntaxTree == memberDeclaration.SyntaxTree
+                && syntaxReference.Span == memberDeclaration.Span)
+            {
+                continue;
+            }
+
+            // Declaration can have more than one documentation comment.
+            foreach (SyntaxTrivia trivia in syntaxReference.GetSyntax(context.CancellationToken).GetLeadingTrivia())
+            {
+                if (trivia.GetStructure() is DocumentationCommentTriviaSyntax otherComment
+                    && ProvidesSummary(otherComment))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ProvidesSummary(DocumentationCommentTriviaSyntax documentationComment)
+    {
+        int elementCount = 0;
+        var isFirstIncludeOrExclude = false;
+
+        foreach (XmlNodeSyntax node in documentationComment.Content)
+        {
+            XmlElementInfo info = SyntaxInfo.XmlElementInfo(node);
+
+            if (!info.Success)
+                continue;
+
+            switch (info.GetTag())
+            {
+                case XmlTag.Summary:
+                case XmlTag.InheritDoc:
+                    return true;
+                case XmlTag.Include:
+                case XmlTag.Exclude:
+                    if (elementCount == 0)
+                        isFirstIncludeOrExclude = true;
+
+                    break;
+            }
+
+            elementCount++;
+        }
+
+        // Same rule as for the analyzed comment: include/exclude has to be the only element.
+        return isFirstIncludeOrExclude && elementCount == 1;
     }
 
     private static void AnalyzeUnusedElement(SyntaxNodeAnalysisContext context, XmlElementInfo info, XmlTag tag, bool checkAttributes = false)
