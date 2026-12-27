@@ -367,6 +367,8 @@ internal class CodeFixer
                         || Options.FileSystemFilter?.IsMatch(f.Location.SourceTree.FilePath) != false))
                 .ToImmutableArray();
 
+            diagnostics = await FilterDiagnosticsByEncodingAsync(diagnostics, project, cancellationToken).ConfigureAwait(false);
+
             if (fixKind == DiagnosticFixKind.CompilerError)
             {
                 break;
@@ -477,6 +479,12 @@ internal class CodeFixer
 
             if (operations.Length == 1)
             {
+                if (operations[0] is ApplyChangesOperation applyChangesOperation
+                    && !await DocumentEncoding.VerifyChangedDocumentsAsync(CurrentSolution, applyChangesOperation.ChangedSolution, cancellationToken).ConfigureAwait(false))
+                {
+                    return DiagnosticFixKind.NotFixed;
+                }
+
                 operations[0].Apply(Workspace, cancellationToken);
 
                 return (diagnostics.Length != 1 && diagnosticFix.FixProvider!.GetFixAllProvider() is null)
@@ -490,6 +498,32 @@ internal class CodeFixer
         }
 
         return DiagnosticFixKind.NotFixed;
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> FilterDiagnosticsByEncodingAsync(
+        ImmutableArray<Diagnostic> diagnostics,
+        Project project,
+        CancellationToken cancellationToken)
+    {
+        var excludedTrees = new HashSet<SyntaxTree>();
+
+        foreach (SyntaxTree tree in diagnostics
+            .Select(f => f.Location.SourceTree)
+            .OfType<SyntaxTree>()
+            .Distinct())
+        {
+            Document? document = project.GetDocument(tree);
+
+            if (document is not null
+                && !await DocumentEncoding.VerifyDocumentAsync(document, cancellationToken).ConfigureAwait(false))
+            {
+                excludedTrees.Add(tree);
+            }
+        }
+
+        return (excludedTrees.Count == 0)
+            ? diagnostics
+            : diagnostics.Where(f => f.Location.SourceTree is null || !excludedTrees.Contains(f.Location.SourceTree)).ToImmutableArray();
     }
 
     private bool VerifyCompilerDiagnostics(ImmutableArray<Diagnostic> diagnostics, Project project)
@@ -592,6 +626,9 @@ internal class CodeFixer
                 continue;
 
             if (syntaxFacts.BeginsWithBanner(root, banner))
+                continue;
+
+            if (!await DocumentEncoding.VerifyDocumentAsync(document, cancellationToken).ConfigureAwait(false))
                 continue;
 
             SyntaxTriviaList leading = root.GetLeadingTrivia();

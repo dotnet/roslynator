@@ -269,6 +269,9 @@ internal class SpellcheckAnalyzer
 
             List<TextChange>? textChanges = null;
 
+            bool canFix = Options.DryRun
+                || await DocumentEncoding.VerifyDocumentAsync(document, cancellationToken).ConfigureAwait(false);
+
             foreach (SpellingDiagnostic diagnostic in grouping.OrderBy(f => f.Span.Start))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -278,7 +281,7 @@ internal class SpellcheckAnalyzer
 
                 LogHelpers.WriteSpellingDiagnostic(diagnostic, Options, sourceText, Path.GetDirectoryName(project.FilePath), "    ", Verbosity.Normal);
 
-                SpellingFix fix = GetFix(diagnostic);
+                SpellingFix fix = (canFix) ? GetFix(diagnostic) : default;
 
                 if (!fix.IsDefault)
                 {
@@ -537,6 +540,16 @@ internal class SpellcheckAnalyzer
 
             if (newSolution is not null)
             {
+                if (!await DocumentEncoding.VerifyChangedDocumentsAsync(CurrentSolution, newSolution, cancellationToken).ConfigureAwait(false))
+                {
+                    WriteLine($"    Cannot rename '{symbol.Name}'", ConsoleColors.Yellow, Verbosity.Normal);
+
+                    foreach ((SpellingDiagnostic diagnostic, _) in fixes)
+                        AddResult(results, diagnostic, default(SpellingFix), sourceText, ref sourceTextText);
+
+                    continue;
+                }
+
                 if (Workspace.TryApplyChanges(newSolution))
                 {
                     project = CurrentSolution.GetProject(project.Id)!;

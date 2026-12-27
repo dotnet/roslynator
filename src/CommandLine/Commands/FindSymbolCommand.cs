@@ -170,7 +170,23 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
         Project project,
         CancellationToken cancellationToken)
     {
-        foreach (IGrouping<DocumentId, (ISymbol Symbol, SyntaxReference Reference)> grouping in symbols
+        var removableSymbols = new List<ISymbol>();
+
+        foreach (ISymbol symbol in symbols)
+        {
+            var canRemove = true;
+
+            foreach (SyntaxReference reference in symbol.DeclaringSyntaxReferences)
+            {
+                if (!await DocumentEncoding.VerifyDocumentAsync(project.GetDocument(reference.SyntaxTree)!, cancellationToken))
+                    canRemove = false;
+            }
+
+            if (canRemove)
+                removableSymbols.Add(symbol);
+        }
+
+        foreach (IGrouping<DocumentId, (ISymbol Symbol, SyntaxReference Reference)> grouping in removableSymbols
             .SelectMany(s => s.DeclaringSyntaxReferences.Select(r => (Symbol: s, Reference: r)))
             .GroupBy(f => project.GetDocument(f.Reference.SyntaxTree)!.Id))
         {

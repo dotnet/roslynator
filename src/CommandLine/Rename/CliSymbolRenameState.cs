@@ -175,6 +175,13 @@ internal class CliSymbolRenameState : SymbolRenameState
                 return new SymbolSkipped();
             }
 
+            if (!await DocumentEncoding.VerifyChangedDocumentsAsync(CurrentSolution, newSolution, cancellationToken))
+            {
+                WriteLine($"    Cannot rename '{symbol.Name}' to '{newName}'", ConsoleColors.Yellow, Verbosity.Minimal);
+                ignoreIds?.Add(symbolId);
+                return new SymbolSkipped();
+            }
+
             if (ErrorResolution != CliCompilationErrorResolution.None)
             {
                 Project newProject = newSolution.GetDocument(document.Id).Project;
