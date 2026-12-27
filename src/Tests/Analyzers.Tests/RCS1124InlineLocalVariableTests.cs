@@ -219,4 +219,33 @@ public class Disposable : IDisposable, IEnumerable<string>
     IEnumerator IEnumerable.GetEnumerator() => throw new NotImplementedException();
 }");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InlineLocalVariable)]
+    public async Task Test_AnonymousType()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    object M(IEnumerable<int> items)
+    {
+        [|var q = items.Select(f => new { V = f });|]
+        return q;
+    }
+}
+""", """
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    object M(IEnumerable<int> items)
+    {
+        return items.Select(f => new { V = f });
+    }
+}
+""");
+    }
 }

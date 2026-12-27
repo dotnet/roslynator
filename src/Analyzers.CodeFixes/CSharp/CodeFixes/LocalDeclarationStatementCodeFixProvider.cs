@@ -119,17 +119,10 @@ public sealed class LocalDeclarationStatementCodeFixProvider : BaseCodeFixProvid
             expression = expression.Parenthesize();
 
             TypeSyntax type = variableDeclaration.Type;
-            ITypeSymbol typeSymbol;
 
-            if (type.IsVar)
-            {
-                typeSymbol = semanticModel.GetTypeSymbol(variableDeclaration.Variables[0].Initializer.Value, cancellationToken)!;
-                type = typeSymbol.ToTypeSyntax().WithSimplifierAnnotation();
-            }
-            else
-            {
-                typeSymbol = semanticModel.GetTypeSymbol(type, cancellationToken)!;
-            }
+            ITypeSymbol typeSymbol = (type.IsVar)
+                ? semanticModel.GetTypeSymbol(variableDeclaration.Variables[0].Initializer.Value, cancellationToken)!
+                : semanticModel.GetTypeSymbol(type, cancellationToken)!;
 
             bool ShouldAddCast()
             {
@@ -150,9 +143,13 @@ public sealed class LocalDeclarationStatementCodeFixProvider : BaseCodeFixProvid
                 return true;
             }
 
-            return (ShouldAddCast())
-                ? SyntaxFactory.CastExpression(type.WithoutTrivia(), expression).WithSimplifierAnnotation()
-                : expression;
+            if (!ShouldAddCast())
+                return expression;
+
+            if (type.IsVar)
+                type = typeSymbol.ToTypeSyntax().WithSimplifierAnnotation();
+
+            return SyntaxFactory.CastExpression(type.WithoutTrivia(), expression).WithSimplifierAnnotation();
         }
     }
 
