@@ -577,4 +577,199 @@ class C
 """, options: Options.AddConfigOption(ConfigOptionKeys.ArrayCreationTypeStyle, ConfigOptionValues.ArrayCreationTypeStyle_Explicit)
             .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, false));
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseExplicitlyOrImplicitlyTypedArray)]
+    public async Task TestNoDiagnostic_CollectionExpression_ImplicitWhenObviousStyle_PreferCollectionExpression()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    private string _f = "";
+
+    string[] P { get; set; }
+
+    void M1(C x)
+    {
+        x.P = [_f];
+    }
+
+    C M2()
+    {
+        var x = new C { P = [] };
+        return x;
+    }
+
+    string[] M3()
+    {
+        string s = _f;
+        return [_f];
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ArrayCreationTypeStyle, ConfigOptionValues.ArrayCreationTypeStyle_ImplicitWhenTypeIsObvious)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseExplicitlyOrImplicitlyTypedArray)]
+    public async Task Test_CollectionExpressionToExplicit_ImplicitWhenObviousStyle_OptionNotSet()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    private string _f = "";
+
+    string[] P { get; set; }
+
+    void M1(C x)
+    {
+        x.P = [|[_f]|];
+    }
+
+    C M2()
+    {
+        var x = new C { P = [|[]|] };
+        return x;
+    }
+
+    string[] M3()
+    {
+        string s = _f;
+        return [|[_f]|];
+    }
+}
+""", """
+class C
+{
+    private string _f = "";
+
+    string[] P { get; set; }
+
+    void M1(C x)
+    {
+        x.P = new string[] { _f };
+    }
+
+    C M2()
+    {
+        var x = new C { P = System.Array.Empty<string>() };
+        return x;
+    }
+
+    string[] M3()
+    {
+        string s = _f;
+        return new string[] { _f };
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ArrayCreationTypeStyle, ConfigOptionValues.ArrayCreationTypeStyle_ImplicitWhenTypeIsObvious));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseExplicitlyOrImplicitlyTypedArray)]
+    public async Task Test_CollectionExpressionToExplicit_ImplicitWhenObviousStyle_DoNotPreferCollectionExpression()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    private string _f = "";
+
+    string[] P { get; set; }
+
+    void M1(C x)
+    {
+        x.P = [|[_f]|];
+    }
+
+    C M2()
+    {
+        var x = new C { P = [|[]|] };
+        return x;
+    }
+
+    string[] M3()
+    {
+        string s = _f;
+        return [|[_f]|];
+    }
+}
+""", """
+class C
+{
+    private string _f = "";
+
+    string[] P { get; set; }
+
+    void M1(C x)
+    {
+        x.P = new string[] { _f };
+    }
+
+    C M2()
+    {
+        var x = new C { P = System.Array.Empty<string>() };
+        return x;
+    }
+
+    string[] M3()
+    {
+        string s = _f;
+        return new string[] { _f };
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ArrayCreationTypeStyle, ConfigOptionValues.ArrayCreationTypeStyle_ImplicitWhenTypeIsObvious)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, false));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseExplicitlyOrImplicitlyTypedArray)]
+    public async Task Test_CollectionExpressionToExplicit_ExplicitStyle_PreferCollectionExpression()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    private string _f = "";
+
+    string[] P { get; set; }
+
+    void M1(C x)
+    {
+        x.P = [|[_f]|];
+    }
+
+    C M2()
+    {
+        var x = new C { P = [|[]|] };
+        return x;
+    }
+
+    string[] M3()
+    {
+        string s = _f;
+        return [|[_f]|];
+    }
+}
+""", """
+class C
+{
+    private string _f = "";
+
+    string[] P { get; set; }
+
+    void M1(C x)
+    {
+        x.P = new string[] { _f };
+    }
+
+    C M2()
+    {
+        var x = new C { P = System.Array.Empty<string>() };
+        return x;
+    }
+
+    string[] M3()
+    {
+        string s = _f;
+        return new string[] { _f };
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ArrayCreationTypeStyle, ConfigOptionValues.ArrayCreationTypeStyle_Explicit)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true));
+    }
 }
