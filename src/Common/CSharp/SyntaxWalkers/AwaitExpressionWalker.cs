@@ -102,10 +102,11 @@ internal class AwaitExpressionWalker : BaseCSharpSyntaxWalker
 
     public override void VisitLocalDeclarationStatement(LocalDeclarationStatementSyntax node)
     {
-        // 'using' declaration would dispose the resource before the returned task is completed
         if (node.UsingKeyword.IsKind(SyntaxKind.UsingKeyword))
         {
-            Stop();
+            // 'using' declaration would dispose the resource before the returned task is completed
+            _shouldVisit = false;
+            AwaitExpressions.Clear();
         }
         else
         {
@@ -119,14 +120,9 @@ internal class AwaitExpressionWalker : BaseCSharpSyntaxWalker
             return false;
 
         // 'await foreach' and 'await using' require 'async' but contain no await expression that could be removed
-        Stop();
-        return true;
-    }
-
-    private void Stop()
-    {
         _shouldVisit = false;
         AwaitExpressions.Clear();
+        return true;
     }
 
     public override void VisitAnonymousMethodExpression(AnonymousMethodExpressionSyntax node)
