@@ -172,4 +172,36 @@ class C
 }
 """);
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UsePredefinedType)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+using System;
+
+/// <summary>
+/// <see cref="[|String|]"/>
+/// <see cref="C.M([|Int32|], [|System.String|])"/>
+/// </summary>
+{{keyword}} C(int a)
+{
+    public void M(int x, string y) => M(a, y);
+}
+""", $$"""
+using System;
+
+/// <summary>
+/// <see cref="string"/>
+/// <see cref="C.M(int, string)"/>
+/// </summary>
+{{keyword}} C(int a)
+{
+    public void M(int x, string y) => M(a, y);
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
 }

@@ -55,6 +55,9 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
 
     private static void AnalyzeSingleLineDocumentationCommentTrivia(SyntaxNodeAnalysisContext context)
     {
+        if (context.IsDocumentationCommentAnalyzedWithContainingType())
+            return;
+
         var documentationComment = (DocumentationCommentTriviaSyntax)context.Node;
 
         if (!documentationComment.IsPartOfDeclaration())

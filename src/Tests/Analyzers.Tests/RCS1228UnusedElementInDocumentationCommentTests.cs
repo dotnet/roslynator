@@ -1,7 +1,15 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeActions;
+using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Roslynator.CSharp.CodeFixes;
 using Roslynator.Testing.CSharp;
 using Xunit;
@@ -341,7 +349,7 @@ class C
 /// <summary>
 /// x
 /// </summary>
-/// [|[|<param name="value2"></param>|]|]
+/// [|<param name="value2"></param>|]
 public class Foo(string value)
 {
     public string Value { get; } = value;
@@ -437,5 +445,120 @@ class C
     }
 }
 """);
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedElementInDocumentationComment)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+/// <summary>x</summary>
+/// [|<param name="a"></param>|]
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", $$"""
+/// <summary>x</summary>
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedElementInDocumentationComment)]
+    [InlineData("class", DiagnosticIdentifiers.UnusedElementInDocumentationComment)]
+    [InlineData("struct", DiagnosticIdentifiers.UnusedElementInDocumentationComment)]
+    [InlineData("record", DiagnosticIdentifiers.UnusedElementInDocumentationComment)]
+    [InlineData("record struct", DiagnosticIdentifiers.UnusedElementInDocumentationComment)]
+    [InlineData("class", DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
+    [InlineData("struct", DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
+    [InlineData("record", DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
+    [InlineData("record struct", DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
+    public async Task Test_PrimaryConstructor_FixAll(string keyword, string diagnosticId)
+    {
+        using var workspace = new AdhocWorkspace();
+
+        Document document = workspace.AddProject("TestProject", LanguageNames.CSharp)
+            .WithParseOptions(new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Diagnose))
+            .AddMetadataReference(MetadataReference.CreateFromFile(typeof(object).Assembly.Location))
+            .AddDocument("Test.cs", $$"""
+/// <summary>x</summary>
+/// <param name="b"></param>
+/// <param name="c"></param>
+{{keyword}} C(int a)
+{
+    public int A { get; } = a;
+}
+""");
+
+        Compilation compilation = await document.Project.GetCompilationAsync();
+
+        ImmutableArray<Diagnostic> diagnostics = await compilation
+            .WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new SingleLineDocumentationCommentTriviaAnalyzer()))
+            .GetAnalyzerDiagnosticsAsync();
+
+        diagnostics = diagnostics.Where(f => f.Id == diagnosticId).ToImmutableArray();
+
+        var codeFixProvider = new RemoveElementInDocumentationCommentCodeFixProvider();
+
+        string equivalenceKey = null;
+
+        await codeFixProvider.RegisterCodeFixesAsync(
+            new CodeFixContext(document, diagnostics[0], (action, _) => equivalenceKey = action.EquivalenceKey, CancellationToken.None));
+
+        var context = new FixAllContext(
+            document,
+            codeFixProvider,
+            FixAllScope.Document,
+            equivalenceKey,
+            new[] { diagnosticId },
+            new TestDiagnosticProvider(diagnostics),
+            CancellationToken.None);
+
+        CodeAction codeAction = await codeFixProvider.GetFixAllProvider().GetFixAsync(context);
+
+        ImmutableArray<CodeActionOperation> operations = await codeAction.GetOperationsAsync(CancellationToken.None);
+
+        Document newDocument = operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id);
+
+        Xunit.Assert.Equal(
+            $$"""
+/// <summary>x</summary>
+{{keyword}} C(int a)
+{
+    public int A { get; } = a;
+}
+""",
+            (await newDocument.GetTextAsync()).ToString());
+    }
+
+    private class TestDiagnosticProvider : FixAllContext.DiagnosticProvider
+    {
+        private readonly ImmutableArray<Diagnostic> _diagnostics;
+
+        public TestDiagnosticProvider(ImmutableArray<Diagnostic> diagnostics)
+        {
+            _diagnostics = diagnostics;
+        }
+
+        public override Task<IEnumerable<Diagnostic>> GetAllDiagnosticsAsync(Project project, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IEnumerable<Diagnostic>>(_diagnostics);
+        }
+
+        public override Task<IEnumerable<Diagnostic>> GetDocumentDiagnosticsAsync(Document document, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IEnumerable<Diagnostic>>(_diagnostics);
+        }
+
+        public override Task<IEnumerable<Diagnostic>> GetProjectDiagnosticsAsync(Project project, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(Enumerable.Empty<Diagnostic>());
+        }
     }
 }
