@@ -1065,4 +1065,189 @@ class C
 }
 ", equivalenceKey: EquivalenceKey.Create(RefactoringId, "Recursive"));
     }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task TestNoRefactoring_SwitchSection_ConflictingLocalVariableInOtherSection()
+    {
+        await VerifyNoRefactoringAsync(@"
+class C
+{
+    void M(bool a, int i)
+    {
+        switch (i)
+        {
+            case 1:
+                [||]if (a)
+                {
+                    int x = 1;
+                    M3(x);
+                }
+
+                break;
+            case 2:
+            {
+                int x = 2;
+                M3(x);
+                break;
+            }
+        }
+    }
+
+    void M3(int x) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task TestNoRefactoring_SwitchSection_ConflictingPatternVariableInOtherSection()
+    {
+        await VerifyNoRefactoringAsync(@"
+class C
+{
+    void M(bool a, object i)
+    {
+        switch (i)
+        {
+            case 1:
+                [||]if (a)
+                {
+                    int x = 1;
+                    M3(x);
+                }
+
+                break;
+            case string x:
+                M3(x.Length);
+                break;
+        }
+    }
+
+    void M3(int x) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_SwitchSection_NoConflictingLocalVariableInOtherSection()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, int i)
+    {
+        switch (i)
+        {
+            case 1:
+                [||]if (a)
+                {
+                    int x = 1;
+                    M3(x);
+                }
+
+                break;
+            case 2:
+            {
+                int y = 2;
+                M3(y);
+                break;
+            }
+        }
+    }
+
+    void M3(int x) { }
+}
+", @"
+class C
+{
+    void M(bool a, int i)
+    {
+        switch (i)
+        {
+            case 1:
+                if (!a)
+                {
+                    break;
+                }
+
+                int x = 1;
+                M3(x);
+
+                break;
+            case 2:
+            {
+                int y = 2;
+                M3(y);
+                break;
+            }
+        }
+    }
+
+    void M3(int x) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_SwitchSectionWithBlock_SameLocalVariableInOtherSection()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, int i)
+    {
+        switch (i)
+        {
+            case 1:
+                {
+                    [||]if (a)
+                    {
+                        int x = 1;
+                        M3(x);
+                    }
+
+                    break;
+                }
+            case 2:
+            {
+                int x = 2;
+                M3(x);
+                break;
+            }
+        }
+    }
+
+    void M3(int x) { }
+}
+", @"
+class C
+{
+    void M(bool a, int i)
+    {
+        switch (i)
+        {
+            case 1:
+                {
+                    if (!a)
+                    {
+                        break;
+                    }
+
+                    int x = 1;
+                    M3(x);
+
+                    break;
+                }
+            case 2:
+            {
+                int x = 2;
+                M3(x);
+                break;
+            }
+        }
+    }
+
+    void M3(int x) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
 }
