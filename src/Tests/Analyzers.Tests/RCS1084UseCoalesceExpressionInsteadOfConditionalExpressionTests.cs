@@ -135,6 +135,119 @@ class C
 ", source, expected);
     }
 
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
+    [InlineData("int? x = [||];", "n != null ? n : 0", "n ?? 0")]
+    [InlineData("int? x = [||];", "n == null ? 0 : n", "n ?? 0")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : 0", "n ?? 0")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : m", "n ?? m")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : null", "n ?? null")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : default", "n ?? default(int?)")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : throw new Exception()", "n ?? throw new Exception()")]
+    [InlineData("int? x = [||];", "s.HasValue ? s : n", "(int?)s ?? n")]
+    [InlineData("long? x = [||];", "n.HasValue ? n : 0", "n ?? 0")]
+    [InlineData("long? x = [||];", "n.HasValue ? n : u", "(long?)n ?? u")]
+    [InlineData("object x = [||];", "n.HasValue ? n : 0", "(int?)(n ?? 0)")]
+    [InlineData("var x = [||];", "n.HasValue ? n : 0", "(int?)(n ?? 0)")]
+    [InlineData("var x = [||];", "n.HasValue ? n : s", "n ?? s")]
+    [InlineData("bool x = ([||]).HasValue;", "n.HasValue ? n : 0", "(int?)(n ?? 0)")]
+    [InlineData("N([||]);", "n.HasValue ? n : 0", "(int?)(n ?? 0)")]
+    public async Task Test_NullableValueType_NullableEnabled(string statement, string source, string expected)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+#nullable enable
+using System;
+
+class C
+{
+    void M(int? n, int? m, short? s, uint u)
+    {
+        {{statement}}
+    }
+
+    void N<T>(T value)
+    {
+    }
+}
+""", source, expected);
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
+    [InlineData("int? x = [||];", "n != null ? n : 0", "n ?? 0")]
+    [InlineData("int? x = [||];", "n == null ? 0 : n", "n ?? 0")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : 0", "n ?? 0")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : m", "n ?? m")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : null", "n ?? null")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : default", "n ?? default(int?)")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : throw new Exception()", "n ?? throw new Exception()")]
+    [InlineData("int? x = [||];", "s.HasValue ? s : n", "(int?)s ?? n")]
+    [InlineData("long? x = [||];", "n.HasValue ? n : 0", "n ?? 0")]
+    [InlineData("long? x = [||];", "n.HasValue ? n : u", "(long?)n ?? u")]
+    [InlineData("object x = [||];", "n.HasValue ? n : 0", "(int?)(n ?? 0)")]
+    [InlineData("var x = [||];", "n.HasValue ? n : 0", "(int?)(n ?? 0)")]
+    [InlineData("var x = [||];", "n.HasValue ? n : s", "n ?? s")]
+    [InlineData("bool x = ([||]).HasValue;", "n.HasValue ? n : 0", "(int?)(n ?? 0)")]
+    [InlineData("N([||]);", "n.HasValue ? n : 0", "(int?)(n ?? 0)")]
+    public async Task Test_NullableValueType_NullableDisabled(string statement, string source, string expected)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+using System;
+
+class C
+{
+    void M(int? n, int? m, short? s, uint u)
+    {
+        {{statement}}
+    }
+
+    void N<T>(T value)
+    {
+    }
+}
+""", source, expected);
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
+    public async Task Test_NullableValueType_ExpressionBody()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+#nullable enable
+
+class C
+{
+    int? M(int? n) => [|n != null ? n : 0|];
+}
+", @"
+#nullable enable
+
+class C
+{
+    int? M(int? n) => n ?? 0;
+}
+");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
+    [InlineData("string? x = [||];", "s != null ? s : \"\"", "s ?? \"\"")]
+    [InlineData("string? x = [||];", "s != null ? s : null", "s ?? null")]
+    [InlineData("string? x = [||];", "s != null ? s : default", "s ?? default")]
+    [InlineData("object? x = [||];", "s != null ? s : new object()", "(object?)s ?? new object()")]
+    [InlineData("IComparable? x = [||];", "s != null ? s : 1", "(IComparable?)s ?? 1")]
+    public async Task Test_ReferenceType_NullableEnabled(string statement, string source, string expected)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+#nullable enable
+using System;
+
+class C
+{
+    void M(string? s)
+    {
+        {{statement}}
+    }
+}
+""", source, expected);
+    }
+
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
     public async Task TestNoDiagnostic()
     {

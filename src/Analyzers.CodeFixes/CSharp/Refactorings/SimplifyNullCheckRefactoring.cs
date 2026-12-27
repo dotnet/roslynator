@@ -37,6 +37,9 @@ internal static class SimplifyNullCheckRefactoring
 
         var coalesce = false;
 
+        // Nullable value type of the conditional expression that has to be preserved.
+        ITypeSymbol nullableType = null;
+
         ExpressionSyntax newNode = null;
 
         if (CSharpFactory.AreEquivalent(nullCheck.Expression, whenNotNull))
@@ -45,18 +48,36 @@ internal static class SimplifyNullCheckRefactoring
             newNode = nullCheck.Expression;
             coalesce = true;
 
-            // If the types are polymorphic then the LHS of the null coalesce must be cast to the base type.
             ITypeSymbol newNodeType = semanticModel.GetTypeSymbol(newNode, cancellationToken);
-            ITypeSymbol whenNullType = semanticModel.GetTypeSymbol(whenNull, cancellationToken);
-            ITypeSymbol overallType = semanticModel.GetTypeInfo(conditionalExpression, cancellationToken).ConvertedType;
+            TypeInfo typeInfo = semanticModel.GetTypeInfo(conditionalExpression, cancellationToken);
 
-            if (overallType?.SupportsExplicitDeclaration() == true
-                && !SymbolEqualityComparer.Default.Equals(newNodeType, whenNullType))
+            if (SymbolEqualityComparer.Default.Equals(newNodeType, typeInfo.Type))
             {
-                TypeSyntax castType = overallType.ToTypeSyntax().WithSimplifierAnnotation();
+                if (newNodeType.IsNullableType())
+                {
+                    nullableType = newNodeType;
 
-                if ((semanticModel.GetNullableContext(conditionalExpression.SpanStart) & NullableContext.AnnotationsEnabled) != 0)
+                    // 'x ?? default' would return default value of the underlying type instead of null.
+                    if (whenNull.IsKind(SyntaxKind.DefaultLiteralExpression))
+                        whenNull = DefaultExpression(nullableType.ToTypeSyntax().WithSimplifierAnnotation()).WithTriviaFrom(whenNull);
+                }
+            }
+            else if (typeInfo.ConvertedType?.SupportsExplicitDeclaration() == true)
+            {
+                // If the types are polymorphic then the LHS of the null coalesce must be cast to the base type.
+                ITypeSymbol overallType = typeInfo.ConvertedType;
+
+                TypeSyntax castType = overallType
+                    .WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+                    .ToTypeSyntax()
+                    .WithSimplifierAnnotation();
+
+                // Type syntax of a nullable value type already contains '?'.
+                if (!overallType.IsNullableType()
+                    && (semanticModel.GetNullableContext(conditionalExpression.SpanStart) & NullableContext.AnnotationsEnabled) != 0)
+                {
                     castType = NullableType(castType);
+                }
 
                 newNode = CastExpression(
                     castType,
@@ -104,6 +125,18 @@ internal static class SimplifyNullCheckRefactoring
                 && (whenNull as DefaultExpressionSyntax)?.Type.IsKind(SyntaxKind.NullableType) != true))
         {
             newNode = CoalesceExpression(newNode.Parenthesize(), whenNull.Parenthesize());
+
+            // Type of 'x ?? 0' is 'int' even if the type of 'x' is 'int?'.
+            if (nullableType is not null
+                && !SymbolEqualityComparer.Default.Equals(
+                    nullableType,
+                    semanticModel.GetSpeculativeTypeInfo(conditionalExpression.SpanStart, newNode, SpeculativeBindingOption.BindAsExpression).Type))
+            {
+                newNode = CastExpression(
+                    nullableType.ToTypeSyntax().WithSimplifierAnnotation(),
+                    newNode.Parenthesize())
+                    .WithSimplifierAnnotation();
+            }
         }
 
         newNode = newNode
