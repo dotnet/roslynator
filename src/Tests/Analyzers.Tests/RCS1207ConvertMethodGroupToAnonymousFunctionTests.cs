@@ -598,4 +598,67 @@ class C
 }
 ", options: Options.SetConfigOption(ConfigOptionKeys.UseAnonymousFunctionOrMethodGroup, ConfigOptionValues.UseAnonymousFunctionOrMethodGroup_MethodGroup));
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseAnonymousFunctionOrMethodGroup)]
+    public async Task TestNoDiagnostic_EventSubscription()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System;
+
+class C
+{
+    public event EventHandler E;
+
+    static event Action S;
+
+    void M(C c)
+    {
+        E += OnE;
+        E -= OnE;
+        c.E += this.OnE;
+        c.E -= (this.OnE);
+        E += new EventHandler(OnE);
+        E -= new EventHandler(OnE);
+        E += new(OnE);
+        S += OnS;
+        S -= C.OnS;
+    }
+
+    void OnE(object sender, EventArgs e)
+    {
+    }
+
+    static void OnS()
+    {
+    }
+}
+", options: Options);
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseAnonymousFunctionOrMethodGroup)]
+    public async Task TestNoDiagnostic_EventSubscription_SwitchExpression()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System;
+
+class C
+{
+    event Action E;
+
+    void M(int x)
+    {
+        E += x switch { 1 => M1, _ => (x switch { 2 => M1, _ => M2 }) };
+        E -= x switch { 1 => M1, _ => (x switch { 2 => M1, _ => M2 }) };
+    }
+
+    void M1()
+    {
+    }
+
+    void M2()
+    {
+    }
+}
+", options: Options);
+    }
 }
