@@ -145,8 +145,11 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
 
     private async Task<TCommandResult> ExecuteAsync(string path, MSBuildWorkspace workspace, CancellationToken cancellationToken)
     {
+        if (Directory.Exists(path))
+            throw new UserErrorException($"Path to a project or solution file is required but '{path}' is a directory.");
+
         if (!File.Exists(path))
-            throw new FileNotFoundException($"Project or solution file not found: {path}");
+            throw new UserErrorException($"Project or solution file not found: '{path}'.");
 
         ProjectOrSolution projectOrSolution = await OpenProjectOrSolutionAsync(path, workspace, ConsoleProgressReporter.Default, cancellationToken);
 
@@ -258,6 +261,9 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
     {
         if (msbuildPath is not null)
         {
+            if (!Directory.Exists(msbuildPath))
+                throw new UserErrorException($"MSBuild directory not found: '{msbuildPath}'.");
+
             MSBuildLocator.RegisterMSBuildPath(msbuildPath);
         }
         else if (TryGetVisualStudioInstance(out VisualStudioInstance instance))

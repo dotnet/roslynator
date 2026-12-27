@@ -34,7 +34,7 @@ internal class HelpCommand
                 Command command = CommandLoader.LoadCommand(typeof(HelpCommand).Assembly, Options.Command);
 
                 if (command is null)
-                    throw new InvalidOperationException($"Command '{Options.Command}' does not exist.");
+                    throw new UserErrorException($"Command '{Options.Command}' does not exist.");
 
                 OpenHelpInBrowser(Options.Command);
             }
