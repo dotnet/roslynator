@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -89,6 +90,13 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
 
     public override async Task<CommandResult> ExecuteAsync(ProjectOrSolution projectOrSolution, CancellationToken cancellationToken = default)
     {
+        if (!Options.NoDelete
+            && Directory.Exists(Options.Output)
+            && !VerifyOutputDirectory(projectOrSolution))
+        {
+            return CommandResults.Fail;
+        }
+
         var documentationOptions = new DocumentationOptions()
         {
             RootFileHeading = Options.Heading,
@@ -202,8 +210,6 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
 
         var generator = new DocumentationGenerator(context);
 
-        GenerateRootFile(generator);
-
         string directoryPath = Options.Output;
 
         if (!Options.NoDelete
@@ -219,6 +225,8 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
                 return CommandResults.Fail;
             }
         }
+
+        GenerateRootFile(generator);
 
         WriteLine($"Generate documentation to '{Options.Output}'", Verbosity.Minimal);
 
@@ -245,6 +253,55 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
         WriteLine($"Documentation successfully generated to '{Options.Output}'.", Verbosity.Minimal);
 
         return CommandResults.Success;
+    }
+
+    private bool VerifyOutputDirectory(ProjectOrSolution projectOrSolution)
+    {
+        string reason = null;
+
+        if (IsSameOrContainedIn(Directory.GetCurrentDirectory(), Options.Output))
+        {
+            reason = "it is the current directory or its parent directory";
+        }
+        else
+        {
+            Solution solution = projectOrSolution.AsSolution() ?? projectOrSolution.AsProject().Solution;
+
+            string filePath = solution.Projects
+                .Select(f => f.FilePath)
+                .Prepend(solution.FilePath)
+                .FirstOrDefault(f => !string.IsNullOrEmpty(f) && IsSameOrContainedIn(f, Options.Output));
+
+            if (filePath is not null)
+                reason = $"it contains '{filePath}'";
+        }
+
+        if (reason is null)
+            return true;
+
+        WriteLine(
+            $"Output directory '{Path.GetFullPath(Options.Output)}' cannot be deleted because {reason}. "
+                + "Specify different output directory or use option '--no-delete'.",
+            Colors.Message_Warning,
+            Verbosity.Quiet);
+
+        return false;
+    }
+
+    internal static bool IsSameOrContainedIn(string path, string directoryPath)
+    {
+        // File system is usually case-insensitive also on macOS
+        StringComparison comparison = (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            ? StringComparison.Ordinal
+            : StringComparison.OrdinalIgnoreCase;
+
+        return GetFullPath(path).StartsWith(GetFullPath(directoryPath), comparison);
+
+        static string GetFullPath(string path)
+        {
+            return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+        }
     }
 
     private void GenerateRootFile(DocumentationGenerator generator)

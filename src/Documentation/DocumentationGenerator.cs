@@ -333,7 +333,8 @@ public class DocumentationGenerator
     private DocumentationGeneratorResult GenerateNamespace(INamespaceSymbol namespaceSymbol, IEnumerable<INamedTypeSymbol> types = null)
     {
         IEnumerable<INamedTypeSymbol> typeSymbols = (types ?? DocumentationModel.Types)
-            .Where(f => MetadataNameEqualityComparer<INamespaceSymbol>.Instance.Equals(f.ContainingNamespace, namespaceSymbol));
+            .Where(f => MetadataNameEqualityComparer<INamespaceSymbol>.Instance.Equals(f.ContainingNamespace, namespaceSymbol)
+                && !Options.ShouldBeIgnored(f));
 
         using (DocumentationWriter writer = CreateWriter(namespaceSymbol))
         {

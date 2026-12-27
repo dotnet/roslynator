@@ -123,12 +123,9 @@ public class DocumentationOptions
                     n = n.ContainingNamespace;
                 }
             }
-
-            if (ShouldBeIgnoredByLocation(typeSymbol))
-                return true;
         }
 
-        return false;
+        return ShouldBeIgnoredByLocation(typeSymbol);
     }
 
     internal bool ShouldBeIgnoredByLocation(ISymbol symbol)
