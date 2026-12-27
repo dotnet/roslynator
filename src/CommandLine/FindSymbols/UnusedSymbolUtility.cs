@@ -300,6 +300,9 @@ internal static class UnusedSymbolUtility
 
             foreach (ISymbol member in typeSymbol.GetMembers())
             {
+                if (member is INamedTypeSymbol { TypeKind: TypeKind.Extension })
+                    return true;
+
                 if (member is IMethodSymbol methodSymbol)
                 {
                     if (methodSymbol.IsExtensionMethod)
