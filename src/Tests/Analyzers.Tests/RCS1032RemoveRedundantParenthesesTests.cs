@@ -686,6 +686,14 @@ class C
         Xunit.Assert.Equal(string.Format(format, expected), (await newDocument.GetTextAsync()).ToString());
     }
 
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantParentheses)]
+    public void Test_FixAll_SupportedScopes()
+    {
+        Xunit.Assert.Equal(
+            new[] { FixAllScope.Document, FixAllScope.Project, FixAllScope.Solution, FixAllScope.ContainingMember, FixAllScope.ContainingType },
+            new ParenthesizedExpressionCodeFixProvider().GetFixAllProvider().GetSupportedFixAllScopes());
+    }
+
     private class TestDiagnosticProvider : FixAllContext.DiagnosticProvider
     {
         private readonly ImmutableArray<Diagnostic> _diagnostics;

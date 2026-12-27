@@ -28,7 +28,9 @@ public sealed class ParenthesizedExpressionCodeFixProvider : BaseCodeFixProvider
     public override FixAllProvider GetFixAllProvider()
     {
         // batch fixer merges text changes which does not work for nested parentheses
-        return FixAllProvider.Create(async (context, document, diagnostics) => await FixAllAsync(document, diagnostics, context.CancellationToken).ConfigureAwait(false));
+        return FixAllProvider.Create(
+            async (context, document, diagnostics) => await FixAllAsync(document, diagnostics, context.CancellationToken).ConfigureAwait(false),
+            WellKnownFixAllProviders.BatchFixer.GetSupportedFixAllScopes().ToImmutableArray());
 
         static async Task<Document> FixAllAsync(
             Document document,
