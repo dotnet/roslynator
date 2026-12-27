@@ -70,6 +70,8 @@ public sealed class DocumentationModel
 
     internal SymbolFilterOptions Filter { get; }
 
+    internal FileSystemFilter FileSystemFilter { get; set; }
+
     public bool IsVisible(ISymbol symbol) => Filter.IsMatch(symbol);
 
     public IEnumerable<INamedTypeSymbol> GetDerivedTypes(INamedTypeSymbol typeSymbol)
@@ -236,7 +238,7 @@ public sealed class DocumentationModel
             return (TypeDocumentationModel)data.Model;
         }
 
-        var typeModel = new TypeDocumentationModel(typeSymbol, Filter);
+        var typeModel = new TypeDocumentationModel(typeSymbol, Filter, FileSystemFilter);
 
         _symbolData[typeSymbol] = data.WithModel(typeModel);
 
