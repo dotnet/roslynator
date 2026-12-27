@@ -80,6 +80,9 @@ public sealed class CastExpressionCodeFixProvider : BaseCodeFixProvider
                     newExpression);
             }
 
+            if (fields.Count > 1)
+                newExpression = newExpression.Parenthesize();
+
             newExpression = newExpression.WithTriviaFrom(castExpression);
 
             return await document.ReplaceNodeAsync(castExpression, newExpression, cancellationToken).ConfigureAwait(false);

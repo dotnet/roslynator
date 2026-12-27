@@ -282,4 +282,592 @@ enum E
 }
 """);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_And()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return [|(E)3|] & e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return (E.A | E.B) & e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_And_Right()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return e & [|(E)3|];
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return e & (E.A | E.B);
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_ExclusiveOr()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return [|(E)3|] ^ e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return (E.A | E.B) ^ e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_Equals()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return [|(E)3|] == e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return (E.A | E.B) == e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_BitwiseNot()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return ~[|(E)3|];
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return ~(E.A | E.B);
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_MemberAccess()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return ([|(E)3|]).ToString();
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return (E.A | E.B).ToString();
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_Cast()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return (int)[|(E)3|];
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return (int)(E.A | E.B);
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_Trivia()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return /*a*/ [|(E)3|] /*b*/ & e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return /*a*/ (E.A | E.B) /*b*/ & e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_SingleFlag()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return [|(E)2|] & e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return E.B & e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_Or()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return [|(E)3|] | e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return E.A | E.B | e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_Argument()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return M2([|(E)3|]);
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return M2(E.A | E.B);
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_Assignment()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return e = [|(E)3|];
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return e = E.A | E.B;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_ConditionalExpression()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return i > 0 ? [|(E)3|] : e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return i > 0 ? E.A | E.B : e;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Parentheses_Or_Right()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    object M(E e, int i)
+    {
+        return e | [|(E)3|];
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""", """
+class C
+{
+    object M(E e, int i)
+    {
+        return e | E.A | E.B;
+    }
+
+    object M2(E e) => null;
+}
+
+[System.Flags]
+enum E
+{
+    A = 1,
+    B = 2,
+    C = 4,
+}
+""");
+    }
 }
