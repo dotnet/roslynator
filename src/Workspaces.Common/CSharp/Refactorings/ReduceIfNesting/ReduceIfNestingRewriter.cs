@@ -156,7 +156,6 @@ internal static partial class ReduceIfNestingRefactoring
             return Rewrite(_statementsInfo, ifStatement);
         }
 
-        // 'statementsInfo' must not be passed by reference because field '_statementsInfo' is overwritten when visiting nested 'if'.
         private SyntaxNode Rewrite(StatementListInfo statementsInfo, IfStatementSyntax ifStatement)
         {
             SyntaxList<StatementSyntax> statements = statementsInfo.Statements;
