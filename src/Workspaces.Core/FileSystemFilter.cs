@@ -35,9 +35,6 @@ internal sealed class FileSystemFilter
 
     public string? RootDirectoryPath { get; set; }
 
-    private static StringComparison PathComparison
-        => (FileSystemHelpers.IsCaseSensitive) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-
     public static FileSystemFilter? CreateOrDefault(
         IEnumerable<string> include,
         IEnumerable<string> exclude)
@@ -48,7 +45,7 @@ internal sealed class FileSystemFilter
             return null;
         }
 
-        var matcher = new Matcher(PathComparison);
+        var matcher = new Matcher(FileSystemHelpers.OrdinalComparison);
 
         if (include.Any())
         {
@@ -108,20 +105,11 @@ internal sealed class FileSystemFilter
         string fullPath = Path.GetFullPath(filePath);
         string rootPath = Path.GetFullPath(RootDirectoryPath);
 
-        if (ContainsFile(rootPath, fullPath))
+        if (FileSystemHelpers.ContainsFile(rootPath, fullPath))
             return Matcher.Match(rootPath, fullPath).HasMatches;
 
         return _outsideInclude.Any(f => f.IsMatch(rootPath, fullPath))
             && !_outsideExclude.Any(f => f.IsMatch(rootPath, fullPath));
-    }
-
-    private static bool ContainsFile(string directoryPath, string filePath)
-    {
-        // root directory such as '/' or 'C:\' already ends with a separator
-        if (!FileSystemHelpers.IsDirectorySeparator(directoryPath[directoryPath.Length - 1]))
-            directoryPath += Path.DirectorySeparatorChar;
-
-        return filePath.StartsWith(directoryPath, PathComparison);
     }
 
     /// <summary>
@@ -140,7 +128,7 @@ internal sealed class FileSystemFilter
 
         private OutsidePattern(string pattern, int parentCount, bool isExclude)
         {
-            _matcher = new Matcher(PathComparison);
+            _matcher = new Matcher(FileSystemHelpers.OrdinalComparison);
             _parentCount = parentCount;
             _isExclude = isExclude;
 
@@ -204,11 +192,11 @@ internal sealed class FileSystemFilter
                 for (int i = 0; i < _parentCount; i++)
                     directoryPath = Path.GetDirectoryName(directoryPath) ?? directoryPath;
 
-                return (ContainsFile(directoryPath, filePath)) ? directoryPath : null;
+                return (FileSystemHelpers.ContainsFile(directoryPath, filePath)) ? directoryPath : null;
             }
 
             while (directoryPath is not null
-                && !ContainsFile(directoryPath, filePath))
+                && !FileSystemHelpers.ContainsFile(directoryPath, filePath))
             {
                 directoryPath = Path.GetDirectoryName(directoryPath);
             }
