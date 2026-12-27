@@ -312,6 +312,16 @@ internal abstract class ImplicitOrExplicitCreationAnalysis
 
         TypeStyle style = GetTypeStyle(ref context);
 
+#if ROSLYN_4_7
+        // Collection expression is explicitly preferred so it does not matter whether its type is obvious.
+        if (style == TypeStyle.ImplicitWhenTypeIsObvious
+            && context.Node.IsKind(SyntaxKind.CollectionExpression)
+            && context.UseCollectionExpression() == true)
+        {
+            return;
+        }
+
+#endif
         SyntaxNode parent = context.Node.Parent;
 
         switch (parent.Kind())
