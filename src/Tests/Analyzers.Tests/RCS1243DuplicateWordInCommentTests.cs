@@ -193,4 +193,30 @@ class C
 }
 ");
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.DuplicateWordInComment)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+/// <summary>
+/// aa bb [|bb|] cc
+/// </summary>
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", $$"""
+/// <summary>
+/// aa bb cc
+/// </summary>
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
 }

@@ -233,4 +233,20 @@ partial class C
 """);
     }
 #endif
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddSummaryElementToDocumentationComment)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAsync($$"""
+///[| <param name="a">x</param>
+|]{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
 }

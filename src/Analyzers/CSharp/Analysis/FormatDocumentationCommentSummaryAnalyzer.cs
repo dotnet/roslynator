@@ -59,6 +59,9 @@ public sealed class FormatDocumentationCommentSummaryAnalyzer : BaseDiagnosticAn
 
     private static void AnalyzeSingleLineDocumentationCommentTrivia(SyntaxNodeAnalysisContext context)
     {
+        if (context.IsDocumentationCommentAnalyzedWithContainingType())
+            return;
+
         var documentationComment = (DocumentationCommentTriviaSyntax)context.Node;
 
         DocCommentSummaryStyle style = context.GetDocCommentSummaryStyle();

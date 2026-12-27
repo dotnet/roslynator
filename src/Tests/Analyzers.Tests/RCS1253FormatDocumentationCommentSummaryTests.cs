@@ -194,4 +194,58 @@ class C
 }
 ", options: Options.AddConfigOption(ConfigOptionKeys.DocCommentSummaryStyle, ConfigOptionValues.DocCommentSummaryStyle_SingleLine));
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.FormatDocumentationCommentSummary)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+/// [|<summary>x</summary>|]
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", $$"""
+/// <summary>
+/// x
+/// </summary>
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518").AddConfigOption(ConfigOptionKeys.DocCommentSummaryStyle, ConfigOptionValues.DocCommentSummaryStyle_MultiLine));
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.FormatDocumentationCommentSummary)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor_CommentInsideDeclaration(string keyword)
+    {
+        await VerifyDiagnosticAsync($$"""
+interface I
+{
+}
+
+{{keyword}} C(
+    /// [|<summary>a</summary>|]
+    int a)
+    /// [|<summary>b</summary>|]
+    : I
+{
+    /// [|<summary>c</summary>|]
+    public int B { get; } = a;
+
+    /// [|<summary>d</summary>|]
+    public C() : this(0)
+    {
+    }
+    /// [|<summary>e</summary>|]
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518").AddConfigOption(ConfigOptionKeys.DocCommentSummaryStyle, ConfigOptionValues.DocCommentSummaryStyle_MultiLine));
+    }
 }
