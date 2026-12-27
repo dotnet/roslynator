@@ -91,7 +91,7 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
                 SkipLocals = (ScopeFilter & RenameScopeFilter.Local) == 0,
                 IncludeGeneratedCode = Options.IncludeGeneratedCode,
                 DryRun = Options.DryRun,
-                FileSystemMatcher = FileSystemFilter?.Matcher,
+                FileSystemFilter = FileSystemFilter,
             };
 
             if (IgnoredCompilerDiagnostics is not null)
