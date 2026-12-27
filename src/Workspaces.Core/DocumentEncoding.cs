@@ -15,6 +15,9 @@ namespace Roslynator;
 
 internal static class DocumentEncoding
 {
+    // Bytes that cannot be decoded are replaced with this character when a file is loaded.
+    private const char ReplacementCharacter = (char)0xFFFD;
+
     private static readonly HashSet<string> _reportedPaths = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -73,19 +76,18 @@ internal static class DocumentEncoding
         return false;
     }
 
-    // Bytes that cannot be decoded are replaced with U+FFFD when a file is loaded.
     private static bool ContainsReplacementCharacter(SourceText text)
     {
         for (int i = 0; i < text.Length; i++)
         {
-            if (text[i] == '\uFFFD')
+            if (text[i] == ReplacementCharacter)
                 return true;
         }
 
         return false;
     }
 
-    // File can legitimately contain U+FFFD so it is necessary to check its bytes.
+    // File can legitimately contain replacement character so it is necessary to check its bytes.
     private static bool CanDecode(byte[] bytes, Encoding encoding)
     {
         var strictEncoding = (Encoding)encoding.Clone();

@@ -23,7 +23,8 @@ public sealed class DocumentEncodingTests : IDisposable
     // Byte 0x8E is a letter in windows-1250 but it is not valid in UTF-8.
     private const string InvalidComment = "// \u008E\n";
 
-    private const string ValidComment = "// \uFFFD\n";
+    // File can legitimately contain replacement character.
+    private static readonly string _validComment = $"// {(char)0xFFFD}\n";
 
     private readonly AdhocWorkspace _workspace = new();
 
@@ -54,11 +55,11 @@ public sealed class DocumentEncodingTests : IDisposable
     [InlineData("utf-8")]
     [InlineData("utf-16")]
     [InlineData("utf-32")]
-    [InlineData("iso-8859-1")]
+    [InlineData("latin1")]
     public async Task Verify_ValidFile_Success(string encodingName)
     {
         Encoding encoding = Encoding.GetEncoding(encodingName);
-        byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes(ValidComment)];
+        byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes(_validComment)];
 
         Assert.True(await DocumentEncoding.VerifyDocumentAsync(AddDocument("A.cs", bytes, encoding)));
     }
@@ -127,7 +128,7 @@ public sealed class DocumentEncodingTests : IDisposable
 
         await state.RenameSymbolsAsync(CurrentProject);
 
-        Assert.Equal(ValidComment + "class T1 { } class T2_new { }", await GetCurrentTextAsync(valid));
+        Assert.Equal(_validComment + "class T1 { } class T2_new { }", await GetCurrentTextAsync(valid));
         Assert.False(await IsChangedAsync(invalid));
     }
 
@@ -205,7 +206,7 @@ public sealed class DocumentEncodingTests : IDisposable
 
     private Document AddValidDocument(string name, string source)
     {
-        return AddDocument(name, Encoding.UTF8.GetBytes(ValidComment + source), Encoding.UTF8);
+        return AddDocument(name, Encoding.UTF8.GetBytes(_validComment + source), Encoding.UTF8);
     }
 
     private Document AddInvalidDocument(string name, string source)
