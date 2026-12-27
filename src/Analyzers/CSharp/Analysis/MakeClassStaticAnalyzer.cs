@@ -156,10 +156,8 @@ public sealed class MakeClassStaticAnalyzer : BaseDiagnosticAnalyzer
         return !areAllImplicitlyDeclared;
     }
 
-    // A class that only groups nested types may be used as a type argument (e.g. to identify an assembly),
-    // which is not allowed for a static class. Such usage can be anywhere, so it is not searched for.
-    // A container without a non-static class or a struct is still reported
-    // because it is likely just a grouping of constants or contracts.
+    // Such a class may be used as a type argument (e.g. to identify an assembly), which is not allowed for a static class.
+    // Usages are not searched for because it would require going through the whole compilation.
     private static bool IsContainerOfNonStaticTypes(ImmutableArray<ISymbol> members)
     {
         var containsNonStaticType = false;
