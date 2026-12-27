@@ -156,7 +156,7 @@ internal static partial class ReduceIfNestingRefactoring
             return Rewrite(_statementsInfo, ifStatement);
         }
 
-        private SyntaxNode Rewrite(in StatementListInfo statementsInfo, IfStatementSyntax ifStatement)
+        private SyntaxNode Rewrite(StatementListInfo statementsInfo, IfStatementSyntax ifStatement)
         {
             SyntaxList<StatementSyntax> statements = statementsInfo.Statements;
 
