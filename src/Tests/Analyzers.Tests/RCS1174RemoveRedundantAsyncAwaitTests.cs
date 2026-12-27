@@ -1100,4 +1100,153 @@ public static class Extensions
 }
 """);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantAsyncAwait)]
+    public async Task Test_AwaitForEachInNestedFunction()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+class C
+{
+    [|async|] Task<int> M(IAsyncEnumerable<int> items)
+    {
+        Func<Task<int>> f = async () =>
+        {
+            await foreach (var item in items) { }
+            return await Task.FromResult(1);
+        };
+
+        async Task<int> LF()
+        {
+            await foreach (var item in items) { }
+            return await Task.FromResult(1);
+        }
+
+        return await Task.FromResult(1);
+    }
+}
+""", """
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+class C
+{
+    Task<int> M(IAsyncEnumerable<int> items)
+    {
+        Func<Task<int>> f = async () =>
+        {
+            await foreach (var item in items) { }
+            return await Task.FromResult(1);
+        };
+
+        async Task<int> LF()
+        {
+            await foreach (var item in items) { }
+            return await Task.FromResult(1);
+        }
+
+        return Task.FromResult(1);
+    }
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS8321"));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantAsyncAwait)]
+    public async Task Test_ForEachAndUsingWithoutAwait()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+class C
+{
+    [|async|] Task<int> M(IEnumerable<int> items, IEnumerable<(int, int)> tuples, IDisposable disposable)
+    {
+        foreach (var item in items) { }
+        foreach (var (a, b) in tuples) { }
+        using (disposable) { }
+        return await Task.FromResult(1);
+    }
+}
+""", """
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+class C
+{
+    Task<int> M(IEnumerable<int> items, IEnumerable<(int, int)> tuples, IDisposable disposable)
+    {
+        foreach (var item in items) { }
+        foreach (var (a, b) in tuples) { }
+        using (disposable) { }
+        return Task.FromResult(1);
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantAsyncAwait)]
+    [InlineData("await foreach (var item in items) { }")]
+    [InlineData("await foreach (var (a, b) in tuples) { }")]
+    [InlineData("await using (disposable) { }")]
+    [InlineData("await using (var d = disposable) { }")]
+    [InlineData("{ await using var d = disposable; }")]
+    [InlineData("if (f) { await foreach (var item in items) { } return await Task.FromResult(2); }")]
+    [InlineData("if (f) { await using var d = disposable; return await Task.FromResult(2); }")]
+    [InlineData("switch (f) { case true: await using (disposable) { } return await Task.FromResult(2); }")]
+    [InlineData("foreach (var x in new int[0]) { await foreach (var item in items) { } }")]
+    public async Task TestNoDiagnostic_AwaitForEachOrAwaitUsing(string statement)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+class C
+{
+    async Task<int> M(bool f, IAsyncEnumerable<int> items, IAsyncEnumerable<(int, int)> tuples, IAsyncDisposable disposable)
+    {
+        {{statement}}
+        return await Task.FromResult(1);
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantAsyncAwait)]
+    [InlineData("async Task<int> LF() {", "} _ = LF();")]
+    [InlineData("Func<Task<int>> f = async () => {", "};")]
+    [InlineData("Func<int, Task<int>> f = async p => {", "};")]
+    [InlineData("Func<Task<int>> f = async delegate {", "};")]
+    public async Task TestNoDiagnostic_AwaitForEachOrAwaitUsing_NestedFunction(string start, string end)
+    {
+        await VerifyNoDiagnosticAsync(CreateSource("await foreach (var item in items) { }"));
+        await VerifyNoDiagnosticAsync(CreateSource("await using (disposable) { }"));
+
+        string CreateSource(string statement)
+        {
+            return $$"""
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+class C
+{
+    void M(IAsyncEnumerable<int> items, IAsyncDisposable disposable)
+    {
+        {{start}}
+            {{statement}}
+            return await Task.FromResult(1);
+        {{end}}
+    }
+}
+""";
+        }
+    }
 }

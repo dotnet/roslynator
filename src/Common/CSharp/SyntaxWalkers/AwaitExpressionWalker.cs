@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Roslynator.CSharp.SyntaxWalkers;
@@ -79,6 +80,41 @@ internal class AwaitExpressionWalker : BaseCSharpSyntaxWalker
             _shouldVisit = false;
             AwaitExpressions.Clear();
         }
+    }
+
+    public override void VisitForEachStatement(ForEachStatementSyntax node)
+    {
+        if (!StopIfAwait(node.AwaitKeyword))
+            base.VisitForEachStatement(node);
+    }
+
+    public override void VisitForEachVariableStatement(ForEachVariableStatementSyntax node)
+    {
+        if (!StopIfAwait(node.AwaitKeyword))
+            base.VisitForEachVariableStatement(node);
+    }
+
+    public override void VisitUsingStatement(UsingStatementSyntax node)
+    {
+        if (!StopIfAwait(node.AwaitKeyword))
+            base.VisitUsingStatement(node);
+    }
+
+    public override void VisitLocalDeclarationStatement(LocalDeclarationStatementSyntax node)
+    {
+        if (!StopIfAwait(node.AwaitKeyword))
+            base.VisitLocalDeclarationStatement(node);
+    }
+
+    private bool StopIfAwait(SyntaxToken awaitKeyword)
+    {
+        if (!awaitKeyword.IsKind(SyntaxKind.AwaitKeyword))
+            return false;
+
+        // 'await foreach' and 'await using' require 'async' but contain no await expression that could be removed
+        _shouldVisit = false;
+        AwaitExpressions.Clear();
+        return true;
     }
 
     public override void VisitAnonymousMethodExpression(AnonymousMethodExpressionSyntax node)
