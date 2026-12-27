@@ -171,7 +171,6 @@ internal static class InvertIfRefactoring
                 .Take(lastStatementIndex - ifStatementIndex)
                 .ToSyntaxList();
 
-            // Do not trim trailing trivia of the last statement. The line break is needed to terminate a single-line comment.
             nextStatements = nextStatements.ReplaceAt(0, nextStatements[0].TrimLeadingTrivia());
 
             BlockSyntax newStatement;
