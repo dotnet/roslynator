@@ -580,7 +580,7 @@ internal static class OptimizeLinqMethodCallAnalysis
             return;
 
         if (invocationInfo2.Arguments.Count < 1
-            && invocationInfo2.Arguments.Count > 2)
+            || invocationInfo2.Arguments.Count > 2)
         {
             return;
         }
@@ -603,7 +603,7 @@ internal static class OptimizeLinqMethodCallAnalysis
         if (methodSymbol is null)
             return;
 
-        if (!SymbolUtility.IsLinqExtensionOfIEnumerableOfT(methodSymbol, "Where", parameterCount: 2))
+        if (!SymbolUtility.IsLinqWhere(methodSymbol))
             return;
 
         IMethodSymbol methodSymbol2 = semanticModel.GetReducedExtensionMethodInfo(invocationInfo2.InvocationExpression, cancellationToken).Symbol;

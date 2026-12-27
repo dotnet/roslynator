@@ -1538,4 +1538,30 @@ class C
 }
 ");
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
+    [InlineData("OrderBy(f => f.Length)")]
+    [InlineData("OrderBy(f => f, default(IComparer<string>))")]
+    [InlineData("OrderByDescending(f => f.Length)")]
+    [InlineData("OrderByDescending(f => f, default(IComparer<string>))")]
+    public async Task TestNoDiagnostic_OrderByAndWhereWithIndex(string orderBy)
+    {
+        await VerifyNoDiagnosticAsync($@"
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{{
+    void M()
+    {{
+        IEnumerable<string> x = null;
+        Func<string, int, bool> predicate = null;
+
+        x = x.{orderBy}.Where((_, i) => i > 0);
+        x = x.{orderBy}.Where(predicate);
+    }}
+}}
+");
+    }
 }
