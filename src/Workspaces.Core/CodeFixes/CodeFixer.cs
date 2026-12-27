@@ -609,6 +609,12 @@ internal class CodeFixer
         {
             Document document = project.GetDocument(documentId)!;
 
+            if (document.FilePath is not null
+                && Options.FileSystemFilter?.IsMatch(document.FilePath) == false)
+            {
+                continue;
+            }
+
             if (GeneratedCodeUtility.IsGeneratedCodeFile(document.FilePath))
                 continue;
 
@@ -668,7 +674,9 @@ internal class CodeFixer
         if (syntaxFacts is null)
             return ImmutableArray<DocumentId>.Empty;
 
-        Project newProject = await CodeFormatter.FormatProjectAsync(project, syntaxFacts, cancellationToken).ConfigureAwait(false);
+        var options = new CodeFormatterOptions(fileSystemFilter: Options.FileSystemFilter);
+
+        Project newProject = await CodeFormatter.FormatProjectAsync(project, syntaxFacts, options, cancellationToken).ConfigureAwait(false);
 
         string solutionDirectory = Path.GetDirectoryName(project.Solution.FilePath);
 

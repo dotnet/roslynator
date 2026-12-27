@@ -123,6 +123,12 @@ internal class SymbolFilterOptions
         if (typeSymbol.IsImplicitlyDeclared)
             return SymbolFilterReason.ImplicitlyDeclared;
 
+#if ROSLYN_5_0
+        // extension block is not a type on its own, it only contains members of its containing type
+        if (typeSymbol.TypeKind == TypeKind.Extension)
+            return SymbolFilterReason.Other;
+
+#endif
         if (!Includes(typeSymbol.TypeKind.ToSymbolGroupFilter()))
             return SymbolFilterReason.SymbolGroup;
 

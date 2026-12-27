@@ -14,7 +14,7 @@ public class AnalyzeCommandLineOptions : AbstractAnalyzeCommandLineOptions
 
     [Option(
         longName: "ignore-compiler-diagnostics",
-        HelpText = "Indicates whether to display compiler diagnostics.")]
+        HelpText = "Indicates whether to ignore compiler diagnostics.")]
     public bool IgnoreCompilerDiagnostics { get; set; }
 
     [Option(
