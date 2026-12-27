@@ -107,7 +107,7 @@ public abstract class MSBuildCommandLineOptions : BaseCommandLineOptions
         if (include.Any()
             || exclude.Any())
         {
-            matcher = new Matcher((FileSystemHelpers.IsCaseSensitive) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+            matcher = new Matcher(FileSystemHelpers.OrdinalComparison);
 
             if (include.Any())
             {
