@@ -164,8 +164,8 @@ internal class HelpCommand
 
     internal static string GetHeadingText()
     {
-        return $"Roslynator Command Line Tool version {typeof(Program).GetTypeInfo().Assembly.GetName().Version} "
-            + $"(Roslyn version {typeof(Microsoft.CodeAnalysis.Accessibility).GetTypeInfo().Assembly.GetName().Version})";
+        return $"Roslynator Command Line Tool version {typeof(Program).GetTypeInfo().Assembly.GetName().Version}, "
+            + $"uses Roslyn (Microsoft.CodeAnalysis) version {typeof(Microsoft.CodeAnalysis.Accessibility).GetTypeInfo().Assembly.GetName().Version}";
     }
 
     internal static string GetFooterText(string command = null)
