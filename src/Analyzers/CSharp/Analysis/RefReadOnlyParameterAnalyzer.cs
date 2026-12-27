@@ -198,7 +198,7 @@ public sealed class RefReadOnlyParameterAnalyzer : BaseDiagnosticAnalyzer
                 {
                     var isAssigned = false;
 
-                    foreach (ISymbol assignedSymbol in analysis.AlwaysAssigned)
+                    foreach (ISymbol assignedSymbol in analysis.WrittenInside)
                     {
                         if (SymbolEqualityComparer.Default.Equals(assignedSymbol, kvp.Value))
                         {

@@ -280,4 +280,115 @@ readonly struct C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_AssignedConditionally()
+    {
+        await VerifyNoDiagnosticAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, bool b)
+    {
+        if (b)
+        {
+            p = default;
+        }
+
+        return p.A;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_PassedConditionallyByRef()
+    {
+        await VerifyNoDiagnosticAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, bool b)
+    {
+        if (b)
+        {
+            M2(ref p);
+        }
+
+        return p.A;
+    }
+
+    void M2(ref S p)
+    {
+        p = default;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_AssignedConditionally_ExpressionBody()
+    {
+        await VerifyNoDiagnosticAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, bool b) => (b) ? (p = default).A : p.A;
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task Test_OtherParameterIsAssigned()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, S [|q|], bool b)
+    {
+        if (b)
+        {
+            p = q;
+        }
+
+        return p.A;
+    }
+}
+", @"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, in S q, bool b)
+    {
+        if (b)
+        {
+            p = q;
+        }
+
+        return p.A;
+    }
+}
+");
+    }
 }
