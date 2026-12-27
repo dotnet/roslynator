@@ -87,15 +87,17 @@ internal class AnalyzeCommand : MSBuildWorkspaceCommand<AnalyzeCommandResult>
     private static CommandStatus GetCommandStatus(AnalyzeCommandLineOptions options, ImmutableArray<ProjectAnalysisResult> results)
         => (options.ReturnSuccessOnDiagnostics || !results.Any(f => f.Diagnostics.Length > 0 || f.CompilerDiagnostics.Length > 0)) ? CommandStatus.Success : CommandStatus.NotSuccess;
 
-    protected override void ProcessResults(IList<AnalyzeCommandResult> results)
+    protected override void ProcessResults(IList<AnalyzeCommandResult> results, CommandStatus status)
     {
         IEnumerable<ProjectAnalysisResult> analysisResults = results.SelectMany(f => f.AnalysisResults);
 
         if (results.Count > 1)
             WriteAnalysisResults(analysisResults);
 
+        // An empty report would be misleading if a project or solution could not be loaded.
         if (Options.Output is not null
-            && analysisResults.Any(f => f.Diagnostics.Any() || f.CompilerDiagnostics.Any()))
+            && (status != CommandStatus.Fail
+                || analysisResults.Any(f => f.Diagnostics.Any() || f.CompilerDiagnostics.Any())))
         {
             CultureInfo culture = (Options.Culture is not null) ? CultureInfo.GetCultureInfo(Options.Culture) : null;
 

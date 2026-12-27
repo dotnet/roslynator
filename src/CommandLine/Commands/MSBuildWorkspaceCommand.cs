@@ -113,7 +113,7 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
                     workspace.CloseSolution();
                 }
 
-                ProcessResults(results);
+                ProcessResults(results, status);
 
                 return status;
             }
@@ -207,6 +207,11 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
         }
 
         return true;
+    }
+
+    protected virtual void ProcessResults(IList<TCommandResult> results, CommandStatus status)
+    {
+        ProcessResults(results);
     }
 
     protected virtual void ProcessResults(IList<TCommandResult> results)
