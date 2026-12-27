@@ -1065,4 +1065,316 @@ class C
 }
 ", equivalenceKey: EquivalenceKey.Create(RefactoringId, "Recursive"));
     }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_If_LastStatementFollowedByComment()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a)
+    {
+        [||]if (a)
+        {
+            M2();
+            return;
+        }
+
+        M3(1); // comment
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", @"
+class C
+{
+    void M(bool a)
+    {
+        if (!a)
+        {
+            M3(1); // comment
+        }
+        else
+        {
+            M2();
+        }
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_If_MultipleStatements_LastStatementFollowedByComment()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a)
+    {
+        [||]if (a)
+        {
+            M2();
+            return;
+        }
+
+        M3(1); // comment 1
+        M3(2); // comment 2
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", @"
+class C
+{
+    void M(bool a)
+    {
+        if (!a)
+        {
+            M3(1); // comment 1
+            M3(2); // comment 2
+        }
+        else
+        {
+            M2();
+        }
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_If_EmbeddedStatement_LastStatementFollowedByComment()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a)
+    {
+        [||]if (a)
+            return;
+
+        M3(1); // comment
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", @"
+class C
+{
+    void M(bool a)
+    {
+        if (!a)
+        {
+            M3(1); // comment
+        }
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_If_LastStatementIsReturnFollowedByComment()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a)
+    {
+        [||]if (a)
+        {
+            M2();
+            return;
+        }
+
+        M3(1);
+        return; // comment
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", @"
+class C
+{
+    void M(bool a)
+    {
+        if (!a)
+        {
+            M3(1);
+            return; // comment
+        }
+        M2();
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_If_Loop_LastStatementIsContinueFollowedByComment()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a)
+    {
+        while (true)
+        {
+            [||]if (a)
+            {
+                M2();
+                break;
+            }
+
+            M3(1);
+            continue; // comment
+        }
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", @"
+class C
+{
+    void M(bool a)
+    {
+        while (true)
+        {
+            if (!a)
+            {
+                M3(1);
+                continue; // comment
+            }
+            M2();
+                break;
+        }
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_If_SwitchSection_LastStatementIsBreakFollowedByComment()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, int i)
+    {
+        switch (i)
+        {
+            case 0:
+                [||]if (a)
+                {
+                    M2();
+                    return;
+                }
+
+                M3(1);
+                break; // comment
+        }
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", @"
+class C
+{
+    void M(bool a, int i)
+    {
+        switch (i)
+        {
+            case 0:
+                if (!a)
+                {
+                    M3(1);
+                    break; // comment
+                }
+                M2();
+                    return;
+        }
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.InvertIf)]
+    public async Task Test_Recursive_LastStatementFollowedByComment()
+    {
+        await VerifyRefactoringAsync(@"
+class C
+{
+    void M(bool a, bool b)
+    {
+        [||]if (a)
+        {
+            return;
+        }
+
+        if (b)
+        {
+            return;
+        }
+
+        M3(1); // comment
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", @"
+class C
+{
+    void M(bool a, bool b)
+    {
+        if (!a)
+        {
+            if (!b)
+            {
+                M3(1); // comment
+            }
+        }
+    }
+
+    void M2() { }
+
+    void M3(int i) { }
+}
+", equivalenceKey: EquivalenceKey.Create(RefactoringId, "Recursive"));
+    }
 }

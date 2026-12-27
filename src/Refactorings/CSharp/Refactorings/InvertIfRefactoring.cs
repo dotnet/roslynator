@@ -169,8 +169,10 @@ internal static class InvertIfRefactoring
             SyntaxList<StatementSyntax> nextStatements = newStatements
                 .Skip(ifStatementIndex + 1)
                 .Take(lastStatementIndex - ifStatementIndex)
-                .ToSyntaxList()
-                .TrimTrivia();
+                .ToSyntaxList();
+
+            // Do not trim trailing trivia of the last statement. The line break is needed to terminate a single-line comment.
+            nextStatements = nextStatements.ReplaceAt(0, nextStatements[0].TrimLeadingTrivia());
 
             BlockSyntax newStatement;
             SyntaxList<StatementSyntax> newNextStatements;
