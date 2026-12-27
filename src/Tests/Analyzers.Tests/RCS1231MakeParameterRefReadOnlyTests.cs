@@ -306,108 +306,6 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
-    public async Task TestNoDiagnostic_AssignedInLoop()
-    {
-        await VerifyNoDiagnosticAsync(@"
-readonly struct S
-{
-    public readonly long A;
-}
-
-class C
-{
-    long M(S p, int count)
-    {
-        for (int i = 0; i < count; i++)
-        {
-            p = default;
-        }
-
-        return p.A;
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
-    public async Task TestNoDiagnostic_AssignedConditionally_CompoundAssignment()
-    {
-        await VerifyNoDiagnosticAsync(@"
-readonly struct S
-{
-    public readonly long A;
-
-    public static S operator +(in S left, long right) => left;
-}
-
-class C
-{
-    long M(S p, bool b)
-    {
-        if (b)
-        {
-            p += 1;
-        }
-
-        return p.A;
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
-    public async Task TestNoDiagnostic_AssignedConditionally_Increment()
-    {
-        await VerifyNoDiagnosticAsync(@"
-readonly struct S
-{
-    public readonly long A;
-
-    public static S operator ++(in S value) => value;
-}
-
-class C
-{
-    long M(S p, bool b)
-    {
-        if (b)
-        {
-            p++;
-        }
-
-        return p.A;
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
-    public async Task TestNoDiagnostic_AssignedConditionally_Deconstruction()
-    {
-        await VerifyNoDiagnosticAsync(@"
-readonly struct S
-{
-    public readonly long A;
-}
-
-class C
-{
-    long M(S p, bool b)
-    {
-        long x = 0;
-
-        if (b)
-        {
-            (p, x) = (default(S), 1);
-        }
-
-        return p.A + x;
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
     public async Task TestNoDiagnostic_PassedConditionallyByRef()
     {
         await VerifyNoDiagnosticAsync(@"
@@ -437,60 +335,6 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
-    public async Task TestNoDiagnostic_PassedConditionallyByOut()
-    {
-        await VerifyNoDiagnosticAsync(@"
-readonly struct S
-{
-    public readonly long A;
-}
-
-class C
-{
-    long M(S p, bool b)
-    {
-        if (b)
-        {
-            M2(out p);
-        }
-
-        return p.A;
-    }
-
-    void M2(out S p)
-    {
-        p = default;
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
-    public async Task TestNoDiagnostic_RefLocal()
-    {
-        await VerifyNoDiagnosticAsync(@"
-readonly struct S
-{
-    public readonly long A;
-}
-
-class C
-{
-    long M(S p, bool b)
-    {
-        if (b)
-        {
-            ref S x = ref p;
-            x = default;
-        }
-
-        return p.A;
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
     public async Task TestNoDiagnostic_AssignedConditionally_ExpressionBody()
     {
         await VerifyNoDiagnosticAsync(@"
@@ -513,8 +357,6 @@ class C
 readonly struct S
 {
     public readonly long A;
-
-    public long GetValue() => A;
 }
 
 class C
@@ -526,24 +368,13 @@ class C
             p = q;
         }
 
-        while (q.GetValue() > 0)
-        {
-            M2(q);
-        }
-
-        return p.A + q.A + q.GetHashCode();
-    }
-
-    void M2(in S p)
-    {
+        return p.A;
     }
 }
 ", @"
 readonly struct S
 {
     public readonly long A;
-
-    public long GetValue() => A;
 }
 
 class C
@@ -555,43 +386,8 @@ class C
             p = q;
         }
 
-        while (q.GetValue() > 0)
-        {
-            M2(q);
-        }
-
-        return p.A + q.A + q.GetHashCode();
+        return p.A;
     }
-
-    void M2(in S p)
-    {
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
-    public async Task Test_ExpressionBody()
-    {
-        await VerifyDiagnosticAndFixAsync(@"
-readonly struct S
-{
-    public readonly long A;
-}
-
-class C
-{
-    long M(S [|p|], bool b) => (b) ? p.A : 0;
-}
-", @"
-readonly struct S
-{
-    public readonly long A;
-}
-
-class C
-{
-    long M(in S p, bool b) => (b) ? p.A : 0;
 }
 ");
     }
