@@ -142,4 +142,144 @@ enum E
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Zero_RegexOptions()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+using System.Text.RegularExpressions;
+
+class C
+{
+    void M()
+    {
+        var x = [|(RegexOptions)0|];
+    }
+}
+""", """
+using System.Text.RegularExpressions;
+
+class C
+{
+    void M()
+    {
+        var x = RegexOptions.None;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Zero()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    void M()
+    {
+        var x = [|(E)0|];
+    }
+}
+
+[System.Flags]
+enum E
+{
+    None = 0,
+    A = 1,
+    B = 2,
+}
+""", """
+class C
+{
+    void M()
+    {
+        var x = E.None;
+    }
+}
+
+[System.Flags]
+enum E
+{
+    None = 0,
+    A = 1,
+    B = 2,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_Zero_NegativeField()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    void M()
+    {
+        var x = [|(E)0|];
+    }
+}
+
+[System.Flags]
+enum E
+{
+    All = -1,
+    None = 0,
+    A = 1,
+}
+""", """
+class C
+{
+    void M()
+    {
+        var x = E.None;
+    }
+}
+
+[System.Flags]
+enum E
+{
+    All = -1,
+    None = 0,
+    A = 1,
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    public async Task Test_Flags_CompositeFieldWithoutFieldForEachFlag()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    void M()
+    {
+        var x = [|(E)3|];
+    }
+}
+
+[System.Flags]
+enum E
+{
+    None = 0,
+    A = 1,
+    AB = 3,
+}
+""", """
+class C
+{
+    void M()
+    {
+        var x = E.AB;
+    }
+}
+
+[System.Flags]
+enum E
+{
+    None = 0,
+    A = 1,
+    AB = 3,
+}
+""");
+    }
 }

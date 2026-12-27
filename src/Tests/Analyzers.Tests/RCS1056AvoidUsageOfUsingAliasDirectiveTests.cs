@@ -123,4 +123,43 @@ namespace BlockNamespace
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidUsageOfUsingAliasDirective)]
+    public async Task TestNoDiagnostic_TupleType()
+    {
+        await VerifyNoDiagnosticAsync("""
+using X = (int, int);
+
+class C
+{
+    X P { get; }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidUsageOfUsingAliasDirective)]
+    public async Task TestNoDiagnostic_ArrayType()
+    {
+        await VerifyNoDiagnosticAsync("""
+using A = int[];
+
+class C
+{
+    A P { get; }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidUsageOfUsingAliasDirective)]
+    public async Task TestNoDiagnostic_PointerType()
+    {
+        await VerifyNoDiagnosticAsync("""
+using unsafe P = int*;
+
+unsafe class C
+{
+    P M() => default;
+}
+""", options: Options.WithAllowUnsafe(true));
+    }
 }
