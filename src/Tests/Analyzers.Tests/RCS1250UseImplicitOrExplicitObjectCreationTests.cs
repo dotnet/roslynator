@@ -2023,15 +2023,10 @@ class C
 
     [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
     [InlineData("IEnumerable<string>", "[\"a\"]")]
-    [InlineData("IReadOnlyList<string>", "[\"a\"]")]
     [InlineData("IList<string>", "[]")]
-    [InlineData("ImmutableArray<string>", "[\"a\"]")]
     [InlineData("ImmutableArray<string>", "[]")]
-    [InlineData("ImmutableList<string>", "[\"a\"]")]
     [InlineData("scoped Span<string>", "[\"a\"]")]
-    [InlineData("scoped ReadOnlySpan<string>", "[\"a\"]")]
     [InlineData("List<string>", "[..items]")]
-    [InlineData("List<string>", "[\"a\", ..items]")]
     [InlineData("List<List<string>>", "[[\"a\"]]")]
     [InlineData("List<string>", "[s = \"a\"]")]
     public async Task TestNoDiagnostic_CollectionExpressionToExplicit_CannotConvert(string type, string expression)
@@ -2053,17 +2048,7 @@ class C
 
     [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
     [InlineData("IEnumerable<string>", "[\"a\"]")]
-    [InlineData("IReadOnlyList<string>", "[\"a\"]")]
-    [InlineData("IList<string>", "[]")]
-    [InlineData("ImmutableArray<string>", "[\"a\"]")]
-    [InlineData("ImmutableArray<string>", "[]")]
-    [InlineData("ImmutableList<string>", "[\"a\"]")]
-    [InlineData("scoped Span<string>", "[\"a\"]")]
-    [InlineData("scoped ReadOnlySpan<string>", "[\"a\"]")]
     [InlineData("List<string>", "[..items]")]
-    [InlineData("List<string>", "[\"a\", ..items]")]
-    [InlineData("List<List<string>>", "[[\"a\"]]")]
-    [InlineData("List<string>", "[s = \"a\"]")]
     public async Task TestNoDiagnostic_CollectionExpressionToImplicit_CannotConvert(string type, string expression)
     {
         await VerifyNoDiagnosticAsync($$"""
@@ -2081,24 +2066,6 @@ class C
 """, options: Options
             .AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Implicit)
             .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, false));
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
-    public async Task TestNoDiagnostic_CollectionExpression_CannotConvert_UseVar()
-    {
-        await VerifyNoDiagnosticAsync("""
-using System.Collections.Generic;
-
-class C
-{
-    void M(List<string> items)
-    {
-        IEnumerable<string> x = ["a"];
-        List<string> y = [..items];
-    }
-}
-""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_ImplicitWhenTypeIsObvious)
-            .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]

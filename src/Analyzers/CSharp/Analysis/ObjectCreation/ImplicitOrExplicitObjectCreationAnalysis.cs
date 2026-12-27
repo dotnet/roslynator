@@ -60,7 +60,6 @@ internal class ImplicitOrExplicitObjectCreationAnalysis : ImplicitOrExplicitCrea
     {
         foreach (CollectionElementSyntax element in ((CollectionExpressionSyntax)context.Node).Elements)
         {
-            // '{ [x] }' is not a valid syntax and '{ x = y }' is an object initializer.
             if (element is not ExpressionElementSyntax expressionElement
                 || expressionElement.Expression.IsKind(SyntaxKind.CollectionExpression, SyntaxKind.SimpleAssignmentExpression))
             {
@@ -68,8 +67,6 @@ internal class ImplicitOrExplicitObjectCreationAnalysis : ImplicitOrExplicitCrea
             }
         }
 
-        // Accessible parameterless constructor and method 'Add' are already required by the collection expression,
-        // unless the type is an interface, a span or it has a collection builder.
         return context.SemanticModel.GetTypeInfo(context.Node, context.CancellationToken).ConvertedType is INamedTypeSymbol { IsAbstract: false } typeSymbol
             && typeSymbol.Implements(SpecialType.System_Collections_IEnumerable, allInterfaces: true)
             && !typeSymbol.HasAttribute(MetadataNames.System_Runtime_CompilerServices_CollectionBuilderAttribute);
