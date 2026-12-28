@@ -53,8 +53,9 @@ public sealed class AvoidNullReferenceExceptionAnalyzer : BaseDiagnosticAnalyzer
             if (methodSymbol2 is null)
                 return;
 
-            if (methodSymbol2.IsExtensionMethod
-                && !methodSymbol2.ContainingType.HasMetadataName(MetadataNames.System_Linq_Enumerable))
+            // containing type of a member declared in an extension block is the block itself
+            if (IsExtensionMember(methodSymbol2)
+                && !(methodSymbol2.ContainingType.ContainingType ?? methodSymbol2.ContainingType).HasMetadataName(MetadataNames.System_Linq_Enumerable))
             {
                 return;
             }
@@ -216,13 +217,19 @@ public sealed class AvoidNullReferenceExceptionAnalyzer : BaseDiagnosticAnalyzer
         if (!typeSymbol.IsReferenceType && !typeSymbol.IsValueType)
             return;
 
-        if (semanticModel.GetSymbol(topExpression, cancellationToken) is IMethodSymbol methodSymbol
-            && methodSymbol.IsExtensionMethod)
-        {
+        if (IsExtensionMember(semanticModel.GetSymbol(topExpression, cancellationToken)))
             return;
-        }
 
         ReportDiagnostic(context, expression);
+    }
+
+    private static bool IsExtensionMember(ISymbol symbol)
+    {
+#if ROSLYN_5_0
+        if (symbol?.ContainingType?.TypeKind == TypeKind.Extension)
+            return true;
+#endif
+        return symbol is IMethodSymbol { IsExtensionMethod: true };
     }
 
     private static ExpressionSyntax GetAccessExpression(ExpressionSyntax expression)

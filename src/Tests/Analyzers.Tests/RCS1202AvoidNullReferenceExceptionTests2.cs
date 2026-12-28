@@ -176,4 +176,102 @@ public class C
 }
 ");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
+    public async Task TestNoDiagnostic_ExtensionBlock_Method()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    void M(object x)
+    {
+        var y = (x as string).GetString();
+    }
+}
+
+static class E
+{
+    extension(string s)
+    {
+        public string GetString() => s ?? "";
+
+        public string Value => s ?? "";
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
+    public async Task TestNoDiagnostic_ExtensionBlock_Property()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    void M(object x)
+    {
+        var y = (x as string).Value;
+    }
+}
+
+static class E
+{
+    extension(string s)
+    {
+        public string GetString() => s ?? "";
+
+        public string Value => s ?? "";
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
+    public async Task Test_ExtensionBlock_MethodChain()
+    {
+        await VerifyDiagnosticAsync("""
+class C
+{
+    void M(object x)
+    {
+        var y = (x as string)[|.|]GetString().Length;
+    }
+}
+
+static class E
+{
+    extension(string s)
+    {
+        public string GetString() => s ?? "";
+
+        public string Value => s ?? "";
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
+    public async Task Test_ExtensionBlock_PropertyChain()
+    {
+        await VerifyDiagnosticAsync("""
+class C
+{
+    void M(object x)
+    {
+        var y = (x as string)[|.|]Value.Length;
+    }
+}
+
+static class E
+{
+    extension(string s)
+    {
+        public string GetString() => s ?? "";
+
+        public string Value => s ?? "";
+    }
+}
+""");
+    }
+#endif
 }
