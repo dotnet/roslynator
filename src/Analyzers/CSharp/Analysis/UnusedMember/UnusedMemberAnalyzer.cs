@@ -1,6 +1,7 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
@@ -78,11 +79,9 @@ public sealed class UnusedMemberAnalyzer : BaseDiagnosticAnalyzer
 
         bool? canContainUnityScriptMethods = null;
 
-        SyntaxList<MemberDeclarationSyntax> members = typeDeclaration.Members;
-
         var walker = new UnusedMemberWalker(semanticModel, cancellationToken);
 
-        foreach (MemberDeclarationSyntax member in members)
+        foreach (MemberDeclarationSyntax member in GetMembers(typeDeclaration))
         {
             if (member.ContainsDiagnostics)
                 continue;
@@ -227,6 +226,23 @@ public sealed class UnusedMemberAnalyzer : BaseDiagnosticAnalyzer
             }
 
             return false;
+        }
+    }
+
+    private static IEnumerable<MemberDeclarationSyntax> GetMembers(TypeDeclarationSyntax typeDeclaration)
+    {
+        foreach (MemberDeclarationSyntax member in typeDeclaration.Members)
+        {
+#if ROSLYN_5_0
+            if (member is ExtensionBlockDeclarationSyntax extensionBlock)
+            {
+                foreach (MemberDeclarationSyntax extensionMember in extensionBlock.Members)
+                    yield return extensionMember;
+
+                continue;
+            }
+#endif
+            yield return member;
         }
     }
 
