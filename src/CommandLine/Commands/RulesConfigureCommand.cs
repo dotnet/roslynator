@@ -66,6 +66,13 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             return new RulesConfigureCommandResult(CommandStatus.Success, []);
         }
 
+        if (configFilePath is not null
+            && !VerifyNoOtherUsages(configFilePath, configuration)
+            && !Options.DryRun)
+        {
+            return new RulesConfigureCommandResult(CommandStatus.Fail, []);
+        }
+
         WriteLine($"Analyze code to decide about {FormatCount(ruleCount, "rule", "rules")} without configuration...", Verbosity.Minimal);
 
         await WriteCompilationErrorsAsync(projects, cancellationToken);
@@ -98,9 +105,6 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         if (enabledCount > 0)
         {
             WriteBuildWarning(decisions, projects);
-
-            if (configFilePath is not null)
-                WriteOtherUsages(configFilePath, configuration);
         }
 
         WriteLine(Verbosity.Minimal);
@@ -134,25 +138,50 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         return new RulesConfigureCommandResult(CommandStatus.Success, decisions);
     }
 
-    private static void WriteOtherUsages(string configFilePath, RulesConfiguration configuration)
+    // Rules must not be enabled in code that was not analyzed.
+    private bool VerifyNoOtherUsages(string configFilePath, RulesConfiguration configuration)
     {
         ImmutableArray<string> projects = configuration.GetOtherProjects(configFilePath);
-        string text = null;
+        string displayPath = configuration.GetDisplayPath(configFilePath);
+        var advices = new List<string>();
 
         if (projects.Any())
         {
-            text = $"projects that were not analyzed or not restored ({RulesConfiguration.Join(projects)})";
-        }
-        else if (configuration.HasExcludedSourceFiles(configFilePath))
-        {
-            text = "source files that were not analyzed";
+            WriteLine(Verbosity.Quiet);
+            WriteLine($"File '{displayPath}' is also used by projects that are not analyzed:", Colors.Message_Warning, Verbosity.Quiet);
+
+            foreach (string path in projects)
+                WriteLine($"  {configuration.GetDisplayPath(path)}{((configuration.IsIncompleteProject(path)) ? " (not loaded or not restored)" : "")}", Verbosity.Quiet);
+
+            if (projects.Any(f => configuration.IsIncompleteProject(f)))
+                advices.Add("Run 'dotnet restore' and check that all projects can be loaded.");
+
+            if (projects.Any(f => !configuration.IsIncompleteProject(f)))
+                advices.Add($"Run the command on a solution that contains all these projects or use option '--{OptionNames.ConfigFile}' to specify .editorconfig that is used only by analyzed projects.");
         }
 
-        if (text is not null)
+        if (configuration.HasExcludedSourceFiles(configFilePath))
         {
-            WriteLine(Verbosity.Normal);
-            WriteLine($"File '{configuration.GetDisplayPath(configFilePath)}' can be also used by {text}. The rules will be enabled there as well.", Colors.Message_Warning, Verbosity.Normal);
+            WriteLine(Verbosity.Quiet);
+            WriteLine($"File '{displayPath}' is also used by source files that are excluded from the analysis.", Colors.Message_Warning, Verbosity.Quiet);
+
+            advices.Add($"Do not exclude source files or use option '--{OptionNames.ConfigFile}' to specify .editorconfig that is used only by analyzed source files.");
         }
+
+        if (advices.Count == 0)
+            return true;
+
+        WriteLine(Verbosity.Quiet);
+
+        if (!Options.DryRun)
+            WriteLine("No file was changed because rules would be enabled also in code that was not analyzed.", Colors.Message_Warning, Verbosity.Quiet);
+
+        foreach (string advice in advices)
+            WriteLine(advice, Verbosity.Quiet);
+
+        WriteLine(Verbosity.Quiet);
+
+        return false;
     }
 
     private bool TryGetConfigFile(RulesConfiguration configuration, out string path)

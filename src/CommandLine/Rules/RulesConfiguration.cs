@@ -124,23 +124,28 @@ internal sealed class RulesConfiguration
     public bool HasExcludedSourceFiles(string configFilePath) => _filesWithExcludedSources.Contains(configFilePath);
 
     /// <summary>
-    /// Gets names of projects that can use a config file and that were not added or not restored.
+    /// Gets paths to projects that can use a config file and that were not added or not restored.
     /// They can have different version of analyzers, for example a project from another solution.
     /// </summary>
     public ImmutableArray<string> GetOtherProjects(string configFilePath)
     {
-        if (!_otherProjects.TryGetValue(configFilePath, out ImmutableArray<string> names))
+        if (!_otherProjects.TryGetValue(configFilePath, out ImmutableArray<string> paths))
         {
-            names = ProjectFinder.FindProjects(configFilePath)
+            paths = ProjectFinder.FindProjects(configFilePath)
                 .Where(f => !_projects.Contains(f) || _incompleteProjects.Contains(f))
-                .Select(f => Path.GetFileNameWithoutExtension(f))
+                .OrderBy(f => f, StringComparer.Ordinal)
                 .ToImmutableArray();
 
-            _otherProjects.Add(configFilePath, names);
+            _otherProjects.Add(configFilePath, paths);
         }
 
-        return names;
+        return paths;
     }
+
+    /// <summary>
+    /// Determines whether a project was added but it is not loaded or not restored.
+    /// </summary>
+    public bool IsIncompleteProject(string projectPath) => _incompleteProjects.Contains(projectPath);
 
     /// <summary>
     /// Gets text with paths of config files that contain severity of a rule, or <c>null</c> if there is no such file.

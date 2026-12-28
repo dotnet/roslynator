@@ -9,7 +9,7 @@ public sealed class RulesConfigureCommandLineOptions : RulesCommandLineOptions
 {
     [Option(
         longName: OptionNames.ConfigFile,
-        HelpText = "Path to .editorconfig that should be changed. It is created if it does not exist. Default is the topmost .editorconfig in the repository that is applied to all source files.",
+        HelpText = "Path to .editorconfig that should be changed. It is created if it does not exist. Default is the topmost .editorconfig in the repository that is applied to all source files. The file must not be used by projects that are not analyzed.",
         MetaValue = "<FILE_PATH>")]
     public string ConfigFile { get; set; }
 

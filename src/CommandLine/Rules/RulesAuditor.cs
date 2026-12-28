@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -130,7 +131,7 @@ internal sealed class RulesAuditor
                 return issue with
                 {
                     Edits = ImmutableArray<ConfigFileEdit>.Empty,
-                    Restriction = $"File '{configuration.GetDisplayPath(path)}' can be also used by projects that are not audited or not restored ({RulesConfiguration.Join(projects)}), so rules cannot be automatically configured or removed in it.",
+                    Restriction = $"File '{configuration.GetDisplayPath(path)}' can be also used by projects that are not audited or not restored ({RulesConfiguration.Join(projects.Select(f => Path.GetFileNameWithoutExtension(f)).ToList())}), so rules cannot be automatically configured or removed in it.",
                 };
             }
 

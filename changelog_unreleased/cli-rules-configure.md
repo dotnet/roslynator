@@ -5,3 +5,4 @@
   - Use option `--mode all` to enable all rules that can be enabled.
   - Use option `--severity` to change severity of enabled rules. Default is `suggestion`.
   - Use option `--dry-run` to show the result without changing any file.
+  - No file is changed if `.editorconfig` is also used by projects or source files that are not analyzed.
