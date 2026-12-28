@@ -171,7 +171,7 @@ public static class RulesConfiguratorTests
         var configurator = new RulesConfigurator(configuration, CreateRunner(project, configuration), RulesConfigureMode.Suggest);
         ImmutableArray<RuleDecision> decisions = await configurator.DecideAsync();
 
-        string path = configuration.FindCommonConfigFile();
+        string path = Assert.Single(configuration.FindCommonConfigFiles());
         Assert.Equal(GetPath(".editorconfig"), path);
 
         ImmutableArray<ConfigFileEdit> edits = RulesConfigurator.GetEdits(decisions, path, configuration.GetCommonSection(path), "warning");
@@ -192,7 +192,7 @@ public static class RulesConfiguratorTests
 
         RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
 
-        Assert.Null(configuration.FindCommonConfigFile());
+        Assert.Empty(configuration.FindCommonConfigFiles());
         Assert.False(configuration.IsCommonConfigFile(GetPath(".editorconfig")));
     }
 
@@ -203,7 +203,7 @@ public static class RulesConfiguratorTests
         Project project = CreateProject(workspace, [], [("A.cs", EmptyClass), ("sub/B.cs", "class B { }")]);
         RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
 
-        Assert.Null(configuration.FindCommonConfigFile());
+        Assert.Empty(configuration.FindCommonConfigFiles());
         Assert.True(configuration.IsCommonConfigFile(GetPath(".editorconfig")));
         Assert.False(configuration.IsCommonConfigFile(GetPath("sub/.editorconfig")));
     }

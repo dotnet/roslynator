@@ -103,10 +103,12 @@ internal sealed class RuleIssueResolver
         // The rule is configured elsewhere, for example in a project file.
         if (files.Except(sections.SelectMany(f => f.Value)).Any())
         {
-            string path = _configuration.FindCommonConfigFile();
+            ImmutableArray<string> paths = _configuration.FindCommonConfigFiles();
 
-            if (path is null)
-                return AddReason(issue, $"Add {findings.OptionKey} = {value} manually, there is no .editorconfig for all source files");
+            if (paths.Length != 1)
+                return AddReason(issue, $"Add {findings.OptionKey} = {value} manually, there is not exactly one .editorconfig that applies to all source files");
+
+            string path = paths[0];
 
             edits.Add(ConfigFileEdit.AddEntry(path, _configuration.GetCommonSection(path), findings.OptionKey, value));
         }

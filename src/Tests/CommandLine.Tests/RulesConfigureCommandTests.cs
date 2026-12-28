@@ -53,34 +53,42 @@ public sealed class RulesConfigureCommandTests : IDisposable
         Assert.Contains("dotnet_diagnostic.RCS1056.severity = suggestion", ReadConfig());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NoConfigFile_FileIsCreatedInRepositoryRoot(bool dryRun)
+    [Fact]
+    public async Task NoConfigFile_FileIsNotCreated()
     {
         string path = Path.Combine(_directoryPath, ".editorconfig");
         File.Delete(path);
 
-        Assert.Equal(CommandStatus.Success, await ExecuteAsync(CreateProject(hasConfig: false), new RulesConfigureCommandLineOptions() { DryRun = dryRun }));
-        Assert.Equal(!dryRun, File.Exists(path));
+        Assert.Equal(CommandStatus.Fail, await ExecuteAsync(CreateProject(hasConfig: false)));
+        Assert.False(File.Exists(path));
 
-        if (!dryRun)
-            Assert.Contains("[*.cs]\n", ReadConfig().Replace("\r\n", "\n"));
+        Assert.Equal(CommandStatus.Success, await ExecuteAsync(CreateProject(hasConfig: false), new RulesConfigureCommandLineOptions() { ConfigFile = path }));
+        Assert.Contains("dotnet_diagnostic.RCS1056.severity = suggestion", ReadConfig());
     }
 
-    [Fact]
-    public async Task ConfigFileIsNotAppliedToAllFiles_FileIsNotCreated()
+    [Theory]
+    [InlineData("A/.editorconfig", false)]
+    [InlineData("A/Sub/.editorconfig", true)]
+    public async Task MoreConfigFiles_FileHasToApplyToAllSourceFiles(string configFile, bool isUpdated)
     {
-        File.Delete(Path.Combine(_directoryPath, ".editorconfig"));
+        const string config = "[*.cs]\nindent_size = 2\n";
 
-        Project project = CreateProject(hasConfig: false)
+        Project project = CreateProject()
             .AddDocument("C3.cs", "class C3 { }", filePath: WriteFile("A/Sub/C3.cs", "class C3 { }"))
             .Project
-            .AddAnalyzerConfigDocument(".editorconfig", SourceText.From(Config), filePath: WriteFile("A/Sub/.editorconfig", Config))
+            .AddAnalyzerConfigDocument(".editorconfig", SourceText.From(config), filePath: WriteFile(configFile, config))
             .Project;
 
-        Assert.Equal(CommandStatus.Fail, await ExecuteAsync(project));
-        Assert.False(File.Exists(Path.Combine(_directoryPath, ".editorconfig")));
+        Assert.Equal((isUpdated) ? CommandStatus.Success : CommandStatus.Fail, await ExecuteAsync(project));
+        Assert.Equal(isUpdated, ReadConfig() != Config);
+
+        // File specified by a user is always used
+        string path = Path.Combine(_directoryPath, ".editorconfig");
+
+        if (!isUpdated)
+            Assert.Equal(CommandStatus.Success, await ExecuteAsync(project, new RulesConfigureCommandLineOptions() { ConfigFile = path }));
+
+        Assert.NotEqual(Config, ReadConfig());
     }
 
     [Fact]

@@ -74,21 +74,17 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         var configurator = new RulesConfigurator(configuration, runner, Mode);
 
         ImmutableArray<RuleDecision> decisions = await configurator.DecideAsync(cancellationToken);
-        ImmutableArray<ConfigFileEdit> edits = ImmutableArray<ConfigFileEdit>.Empty;
 
-        if (configFilePath is not null)
-        {
-            string section = configuration.GetCommonSection(configFilePath);
-            string severity = Severity.ToString().ToLowerInvariant();
+        string section = configuration.GetCommonSection(configFilePath);
+        string severity = Severity.ToString().ToLowerInvariant();
 
-            decisions = await configurator.RejectOverridesAsync(
-                decisions,
-                projects,
-                RulesConfigurator.GetEdits(decisions, configFilePath, section, severity),
-                cancellationToken);
+        decisions = await configurator.RejectOverridesAsync(
+            decisions,
+            projects,
+            RulesConfigurator.GetEdits(decisions, configFilePath, section, severity),
+            cancellationToken);
 
-            edits = RulesConfigurator.GetEdits(decisions, configFilePath, section, severity);
-        }
+        ImmutableArray<ConfigFileEdit> edits = RulesConfigurator.GetEdits(decisions, configFilePath, section, severity);
 
         List<RuleDecision> enabled = decisions.Where(f => f.Kind == RuleDecisionKind.Enabled).ToList();
 
@@ -104,19 +100,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         if (enabled.Count > 0)
         {
             WriteBuildWarning(enabled, projects);
-
-            if (configFilePath is null)
-            {
-                WriteLine(Verbosity.Quiet);
-                WriteLine("There is no .editorconfig in the repository that is applied to all source files. Use option '--config-file' to specify a file, it will be created if it does not exist.", Colors.Message_Warning, Verbosity.Quiet);
-
-                if (!Options.DryRun)
-                    return new RulesConfigureCommandResult(CommandStatus.Fail, decisions);
-            }
-            else
-            {
-                WriteOtherProjects(configFilePath, configuration);
-            }
+            WriteOtherProjects(configFilePath, configuration);
         }
 
         return new RulesConfigureCommandResult(CommandStatus.Success, decisions);
@@ -126,8 +110,22 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
     {
         if (Options.ConfigFile is null)
         {
-            path = configuration.FindCommonConfigFile() ?? configuration.GetNewConfigFilePath();
-            return true;
+            ImmutableArray<string> paths = configuration.FindCommonConfigFiles();
+            path = (paths.Length == 1) ? paths[0] : null;
+
+            if (paths.IsEmpty)
+            {
+                WriteLine($"There is no .editorconfig that applies to all source files. Use option '--{OptionNames.ConfigFile}' to specify it, the file will be created if it does not exist.", Colors.Message_Warning, Verbosity.Quiet);
+            }
+            else if (path is null)
+            {
+                WriteLine($"There are more .editorconfig files that apply to all source files. Use option '--{OptionNames.ConfigFile}' to specify which one should be changed:", Colors.Message_Warning, Verbosity.Quiet);
+
+                foreach (string path2 in paths)
+                    WriteLine($"  {path2}", Verbosity.Quiet);
+            }
+
+            return path is not null;
         }
 
         path = Path.GetFullPath(Options.ConfigFile);
@@ -193,15 +191,10 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             return;
         }
 
-        string text = $"{FormatCount(decisions.Count, "rule", "rules")} {((isUpdated) ? "enabled" : "would be enabled")}";
+        string text = $"{FormatCount(decisions.Count, "rule", "rules")} {((isUpdated) ? "enabled" : "would be enabled")} in '{configuration.GetDisplayPath(configFilePath)}'";
 
-        if (configFilePath is not null)
-        {
-            text += $" in '{configuration.GetDisplayPath(configFilePath)}'";
-
-            if (configuration.FindConfigFile(configFilePath) is null)
-                text += " (new file)";
-        }
+        if (configuration.FindConfigFile(configFilePath) is null)
+            text += " (new file)";
 
         WriteLine(text + ":", ConsoleColors.Green, Verbosity.Minimal);
 

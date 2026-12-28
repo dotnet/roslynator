@@ -173,30 +173,15 @@ internal sealed class RulesConfiguration
     }
 
     /// <summary>
-    /// Finds the topmost .editorconfig in the repository that is applied to all source files.
+    /// Finds all .editorconfig files in the repository that are applied to all source files.
     /// </summary>
-    public string FindCommonConfigFile()
+    public ImmutableArray<string> FindCommonConfigFiles()
     {
         return _filesByConfigFile
             .Where(f => f.Value.Count == _sourceFiles.Count && IsInRepository(f.Key.Path))
             .Select(f => f.Key.Path)
             .OrderBy(f => f.Length)
-            .FirstOrDefault();
-    }
-
-    /// <summary>
-    /// Gets path to .editorconfig that can be created in the root directory of the repository,
-    /// or <c>null</c> if there already is .editorconfig in the repository or if the new file would not be applied to all source files.
-    /// </summary>
-    public string GetNewConfigFilePath()
-    {
-        string path = Path.Combine(_repositoryDirectoryPath, ".editorconfig");
-
-        return (!File.Exists(path)
-            && !_filesByConfigFile.Keys.Any(f => IsInRepository(f.Path))
-            && IsCommonConfigFile(path))
-            ? path
-            : null;
+            .ToImmutableArray();
     }
 
     /// <summary>
