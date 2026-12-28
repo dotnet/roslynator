@@ -2337,4 +2337,147 @@ class C
             .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true)
             .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    [InlineData("ImmutableArray<string>")]
+    [InlineData("StructCollection<string>")]
+    public async Task Test_ExplicitToImplicit_StructWithCollectionBuilder(string type)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+
+class C
+{
+    private {{type}} _f = new [|{{type}}|]();
+}
+
+[CollectionBuilder(typeof(Builder), nameof(Builder.Create))]
+struct StructCollection<T> : IEnumerable<T>
+{
+    public IEnumerator<T> GetEnumerator() => throw new NotImplementedException();
+
+    IEnumerator IEnumerable.GetEnumerator() => throw new NotImplementedException();
+}
+
+static class Builder
+{
+    public static StructCollection<T> Create<T>(ReadOnlySpan<T> items) => throw new NotImplementedException();
+}
+""", $$"""
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+
+class C
+{
+    private {{type}} _f = new();
+}
+
+[CollectionBuilder(typeof(Builder), nameof(Builder.Create))]
+struct StructCollection<T> : IEnumerable<T>
+{
+    public IEnumerator<T> GetEnumerator() => throw new NotImplementedException();
+
+    IEnumerator IEnumerable.GetEnumerator() => throw new NotImplementedException();
+}
+
+static class Builder
+{
+    public static StructCollection<T> Create<T>(ReadOnlySpan<T> items) => throw new NotImplementedException();
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Implicit)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true));
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    [InlineData("ImmutableArray<string>")]
+    [InlineData("StructCollection<string>")]
+    public async Task TestNoDiagnostic_ImplicitToCollectionExpression_StructWithCollectionBuilder(string type)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+
+class C
+{
+    private {{type}} _f = new();
+}
+
+[CollectionBuilder(typeof(Builder), nameof(Builder.Create))]
+struct StructCollection<T> : IEnumerable<T>
+{
+    public IEnumerator<T> GetEnumerator() => throw new NotImplementedException();
+
+    IEnumerator IEnumerable.GetEnumerator() => throw new NotImplementedException();
+}
+
+static class Builder
+{
+    public static StructCollection<T> Create<T>(ReadOnlySpan<T> items) => throw new NotImplementedException();
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Implicit)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task Test_ExplicitToCollectionExpression_ClassWithCollectionBuilder()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+class C
+{
+    private ClassCollection<string> _f = new [|ClassCollection<string>|]();
+}
+
+[CollectionBuilder(typeof(Builder), nameof(Builder.Create))]
+class ClassCollection<T> : IEnumerable<T>
+{
+    public IEnumerator<T> GetEnumerator() => throw new NotImplementedException();
+
+    IEnumerator IEnumerable.GetEnumerator() => throw new NotImplementedException();
+}
+
+static class Builder
+{
+    public static ClassCollection<T> Create<T>(ReadOnlySpan<T> items) => throw new NotImplementedException();
+}
+""", """
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+class C
+{
+    private ClassCollection<string> _f = [];
+}
+
+[CollectionBuilder(typeof(Builder), nameof(Builder.Create))]
+class ClassCollection<T> : IEnumerable<T>
+{
+    public IEnumerator<T> GetEnumerator() => throw new NotImplementedException();
+
+    IEnumerator IEnumerable.GetEnumerator() => throw new NotImplementedException();
+}
+
+static class Builder
+{
+    public static ClassCollection<T> Create<T>(ReadOnlySpan<T> items) => throw new NotImplementedException();
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Implicit)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true));
+    }
 }

@@ -24,11 +24,18 @@ internal static class SyntaxUtility
             return arrayType.Rank == 1;
 
         if (typeSymbol.HasMetadataName(MetadataNames.System_Span_T)
-            || typeSymbol.HasMetadataName(MetadataNames.System_ReadOnlySpan_T)
-            || typeSymbol.HasAttribute(MetadataNames.System_Runtime_CompilerServices_CollectionBuilderAttribute))
+            || typeSymbol.HasMetadataName(MetadataNames.System_ReadOnlySpan_T))
         {
             return true;
         }
+
+        // Older versions of ImmutableArray<T> do not have CollectionBuilderAttribute and cannot be used with collection expression.
+        if (typeSymbol.HasMetadataName(MetadataNames.System_Collections_Immutable_ImmutableArray_T))
+            return false;
+
+        // 'new()' may create a default value of a struct while collection expression calls the builder method.
+        if (typeSymbol.HasAttribute(MetadataNames.System_Runtime_CompilerServices_CollectionBuilderAttribute))
+            return !typeSymbol.IsValueType;
 
         if (typeSymbol is INamedTypeSymbol namedType
             && namedType.ImplementsAny(
