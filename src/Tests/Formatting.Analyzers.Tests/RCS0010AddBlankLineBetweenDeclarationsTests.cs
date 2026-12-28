@@ -258,4 +258,39 @@ s = s
     .ToString();
 """, options: Options.WithCompilationOptions(Options.CompilationOptions.WithOutputKind(OutputKind.ConsoleApplication)));
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddBlankLineBetweenDeclarations)]
+    public async Task Test_ExtensionBlock()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+static class E
+{
+    extension(string s)
+    {
+        public void M1()
+        {
+        }[|
+|]        public void M2()
+        {
+        }
+    }
+}
+", @"
+static class E
+{
+    extension(string s)
+    {
+        public void M1()
+        {
+        }
+
+        public void M2()
+        {
+        }
+    }
+}
+");
+    }
+#endif
 }

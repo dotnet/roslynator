@@ -52,6 +52,15 @@ internal static class RemoveSemicolonAtEndOfDeclarationRefactoring
                     .WithCloseBraceToken(declaration.CloseBraceToken
                         .WithTrailingTrivia(GetNewTrailingTrivia(declaration.CloseBraceToken, declaration.SemicolonToken)));
             }
+#if ROSLYN_5_0
+            case ExtensionBlockDeclarationSyntax declaration:
+            {
+                return declaration
+                    .WithSemicolonToken(default(SyntaxToken))
+                    .WithCloseBraceToken(declaration.CloseBraceToken
+                        .WithTrailingTrivia(GetNewTrailingTrivia(declaration.CloseBraceToken, declaration.SemicolonToken)));
+            }
+#endif
             case EnumDeclarationSyntax declaration:
             {
                 return declaration

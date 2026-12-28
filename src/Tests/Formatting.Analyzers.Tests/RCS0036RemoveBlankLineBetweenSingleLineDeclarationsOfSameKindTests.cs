@@ -148,4 +148,31 @@ enum C
 }
 ");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveBlankLineBetweenSingleLineDeclarationsOfSameKind)]
+    public async Task Test_ExtensionBlock()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+static class E
+{
+    extension(string s)
+    {
+        public int P1 => 1;
+[|
+|]        public int P2 => 1;
+    }
+}
+", @"
+static class E
+{
+    extension(string s)
+    {
+        public int P1 => 1;
+        public int P2 => 1;
+    }
+}
+");
+    }
+#endif
 }
