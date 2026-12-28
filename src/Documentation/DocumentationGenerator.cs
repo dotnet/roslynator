@@ -992,7 +992,6 @@ public class DocumentationGenerator
                             {
                                 string id = UrlProvider.GetFragment(overloadSymbol);
 
-                                writer.WriteLine();
                                 writer.WriteLinkTarget(id);
                                 writer.WriteStartHeading(2);
                                 writer.WriteString(overloadSymbol.ToDisplayString(format, additionalOptions));
