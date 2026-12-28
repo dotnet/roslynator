@@ -185,23 +185,6 @@ public sealed class UnsupportedLanguageTests : IDisposable
         Assert.Contains("void Bar(", await GetCurrentTextAsync());
     }
 
-    [Fact]
-    public void RenameSymbol_UnsupportedProjectDoesNotReferenceRenamedProject_NoWarning()
-    {
-        Assert.Empty(RenameSymbolCommand.GetProjectsWithReferencesNotUpdated(_workspace.CurrentSolution, [_document.Project]));
-    }
-
-    [Fact]
-    public void RenameSymbol_UnsupportedProjectReferencesRenamedProject_Warning()
-    {
-        ProjectId directId = AddProject("D", LanguageNames.FSharp, "D.fs", "module D", _document.Project.Id).Project.Id;
-        ProjectId transitiveId = AddProject("E", LanguageNames.FSharp, "E.fs", "module E", directId).Project.Id;
-
-        Assert.Equal(
-            new ProjectId[] { directId, transitiveId },
-            RenameSymbolCommand.GetProjectsWithReferencesNotUpdated(_workspace.CurrentSolution, [_document.Project]).Select(f => f.Id));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

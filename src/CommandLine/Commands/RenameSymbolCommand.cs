@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -63,8 +62,6 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
 
             Solution solution = project.Solution;
 
-            WarnAboutReferencesNotUpdated(solution, [project]);
-
             renamer = GetSymbolRenamer(solution);
 
             WriteLine($"Analyze '{project.Name}'", ConsoleColors.Cyan, Verbosity.Minimal);
@@ -81,15 +78,9 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
         {
             Solution solution = projectOrSolution.AsSolution();
 
-            ImmutableArray<Project> projects = solution.Projects
-                .Where(p => IsMatch(p) && IsProjectSupported(p))
-                .ToImmutableArray();
-
-            WarnAboutReferencesNotUpdated(solution, projects);
-
             renamer = GetSymbolRenamer(solution);
 
-            await renamer.RenameSymbolsAsync(projects, cancellationToken);
+            await renamer.RenameSymbolsAsync(solution.Projects.Where(p => IsMatch(p) && IsProjectSupported(p)), cancellationToken);
         }
 
         return new RenameSymbolCommandResult(CommandStatus.Success);
@@ -123,35 +114,5 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
                 userDialog: new ConsoleDialog(ConsoleDialogDefinition.Default, "    "),
                 options: options);
         }
-    }
-
-    private void WarnAboutReferencesNotUpdated(Solution solution, IEnumerable<Project> renamedProjects)
-    {
-        // Local symbol cannot be referenced from another project.
-        if ((ScopeFilter & (RenameScopeFilter.Type | RenameScopeFilter.Member)) == 0)
-            return;
-
-        foreach (Project project in GetProjectsWithReferencesNotUpdated(solution, renamedProjects))
-        {
-            WriteLine(
-                $"References to renamed symbols will not be updated in '{project.Name}', language '{project.Language}' is not supported",
-                Colors.Message_Warning,
-                Verbosity.Minimal);
-        }
-    }
-
-    /// <summary>
-    /// Returns projects that can reference symbols from renamed projects but cannot be searched for references (F# project).
-    /// </summary>
-    internal static ImmutableArray<Project> GetProjectsWithReferencesNotUpdated(Solution solution, IEnumerable<Project> renamedProjects)
-    {
-        ProjectDependencyGraph dependencyGraph = solution.GetProjectDependencyGraph();
-
-        ImmutableHashSet<ProjectId> renamedProjectIds = renamedProjects.Select(f => f.Id).ToImmutableHashSet();
-
-        return solution.Projects
-            .Where(f => !f.SupportsCompilation
-                && dependencyGraph.GetProjectsThatThisProjectTransitivelyDependsOn(f.Id).Any(id => renamedProjectIds.Contains(id)))
-            .ToImmutableArray();
     }
 }
