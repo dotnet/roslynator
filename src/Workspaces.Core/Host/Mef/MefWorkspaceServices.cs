@@ -83,7 +83,9 @@ internal class MefWorkspaceServices
 
     internal TLanguageService? GetService<TLanguageService>(string languageName)
     {
-        return GetLanguageServices(languageName).GetService<TLanguageService>();
+        return (IsSupported(languageName))
+            ? GetLanguageServices(languageName).GetService<TLanguageService>()
+            : default;
     }
 
     internal IEnumerable<Lazy<TExtension>> GetExports<TExtension>()

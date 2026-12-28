@@ -47,8 +47,11 @@ internal static class DocumentationUtility
                 }
                 case FilesLayout.Hierarchical:
                 {
-                    if (context.CommonNamespaces.Contains((INamespaceSymbol)symbol, MetadataNameEqualityComparer<INamespaceSymbol>.Instance))
+                    if (((INamespaceSymbol)symbol).IsGlobalNamespace
+                        || context.CommonNamespaces.Contains((INamespaceSymbol)symbol, MetadataNameEqualityComparer<INamespaceSymbol>.Instance))
+                    {
                         return symbol.ToDisplayString(TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces_GlobalNamespace_OmittedAsContaining);
+                    }
 
                     return symbol.Name;
                 }

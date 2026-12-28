@@ -112,13 +112,13 @@ internal class CodeAnalyzer
         if (!MefWorkspaceServices.Default.SupportedLanguages.Contains(project.Language))
         {
             WriteLine($"  Language '{project.Language}' is not supported.", ConsoleColors.DarkGray, Verbosity.Normal);
-            ProjectAnalysisResult.Create(project);
+            return ProjectAnalysisResult.Create(project);
         }
 
         if (!project.SupportsCompilation)
         {
             WriteLine("  Project does not support compilation", ConsoleColors.DarkGray, Verbosity.Normal);
-            ProjectAnalysisResult.Create(project);
+            return ProjectAnalysisResult.Create(project);
         }
 
         ImmutableArray<DiagnosticAnalyzer> analyzers = _analyzerLoader.GetAnalyzers(project: project);
