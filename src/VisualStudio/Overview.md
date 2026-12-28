@@ -6,7 +6,9 @@
 * [List of code fixes for CS diagnostics](https://josefpihrt.github.io/docs/roslynator/fixes)
 * [Release notes](https://github.com/dotnet/roslynator/blob/main/CHANGELOG.md)
 
-Analyzers are not included in this extension. Use Roslynator NuGet packages (e.g. [Roslynator.Analyzers](https://www.nuget.org/packages/roslynator.analyzers)) to enable analyzers in Visual Studio and `dotnet build`.
+Analyzers are not included in this extension. Use NuGet packages [Roslynator.Analyzers](https://www.nuget.org/packages/roslynator.analyzers) and [Roslynator.Formatting.Analyzers](https://www.nuget.org/packages/roslynator.formatting.analyzers) to enable analyzers in Visual Studio and `dotnet build`.
+
+The 4.x extension (Roslynator 2022) bundled both packages, so you need to reference both of them to get the same analyzers after migrating. Most formatting analyzers are disabled by default and have to be enabled in `.editorconfig`.
 
 ## Donation
 
@@ -15,6 +17,7 @@ Although Roslynator is free of charge, [donations](https://www.paypal.com/cgi-bi
 ## Related Products
 
 * Package [Roslynator.Analyzers](http://www.nuget.org/packages/Roslynator.Analyzers/) contains analyzers.
+* Package [Roslynator.Formatting.Analyzers](http://www.nuget.org/packages/Roslynator.Formatting.Analyzers/) contains formatting analyzers.
 * [Roslynator for Visual Studio 2022](https://marketplace.visualstudio.com/items?itemName=josefpihrt.Roslynator2022) (last 4.x release)
 
 ## Documentation
