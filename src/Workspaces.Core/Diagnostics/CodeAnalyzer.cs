@@ -1,6 +1,7 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -143,9 +144,11 @@ internal class CodeAnalyzer
 
         Compilation compilation = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
 
+        var suppressorExceptions = new ConcurrentQueue<Diagnostic>();
+
         ImmutableArray<Diagnostic> compilerDiagnostics = (Options.IgnoreCompilerDiagnostics)
             ? ImmutableArray<Diagnostic>.Empty
-            : compilation.GetDiagnostics(cancellationToken);
+            : await GetCompilerDiagnosticsAsync(compilation, analyzers, project.AnalyzerOptions, suppressorExceptions, cancellationToken).ConfigureAwait(false);
 
         compilerDiagnostics = FilterDiagnostics(compilerDiagnostics, project, cancellationToken).ToImmutableArray();
 
@@ -177,6 +180,14 @@ internal class CodeAnalyzer
             }
         }
 
+        if (!suppressorExceptions.IsEmpty)
+        {
+            // The same exception can be also reported by the analysis above
+            var messages = new HashSet<string>(diagnostics.Where(f => f.IsAnalyzerExceptionDiagnostic()).Select(f => f.GetMessage(FormatProvider)));
+
+            diagnostics = diagnostics.AddRange(suppressorExceptions.Where(f => messages.Add(f.GetMessage(FormatProvider))));
+        }
+
         string projectDirectoryPath = Path.GetDirectoryName(project.FilePath);
 
         LogHelpers.WriteDiagnostics(FilterDiagnostics(diagnostics.Where(f => f.IsAnalyzerExceptionDiagnostic()), project, cancellationToken).ToImmutableArray(), baseDirectoryPath: projectDirectoryPath, formatProvider: FormatProvider, indentation: "  ", verbosity: Verbosity.Detailed);
@@ -197,6 +208,34 @@ internal class CodeAnalyzer
         LogHelpers.WriteDiagnostics(diagnostics, baseDirectoryPath: projectDirectoryPath, formatProvider: FormatProvider, indentation: "  ", verbosity: Verbosity.Normal);
 
         return ProjectAnalysisResult.Create(project, compilerDiagnostics, diagnostics, telemetry, FormatProvider);
+    }
+
+    private async Task<ImmutableArray<Diagnostic>> GetCompilerDiagnosticsAsync(
+        Compilation compilation,
+        ImmutableArray<DiagnosticAnalyzer> analyzers,
+        AnalyzerOptions analyzerOptions,
+        ConcurrentQueue<Diagnostic> suppressorExceptions,
+        CancellationToken cancellationToken)
+    {
+        // Compilation.GetDiagnostics does not apply suppressors, so its result already contains diagnostics that would be suppressed.
+        if (Options.ReportSuppressedDiagnostics)
+            return compilation.GetDiagnostics(cancellationToken);
+
+        ImmutableArray<DiagnosticAnalyzer> suppressors = analyzers.Where(f => f is DiagnosticSuppressor).ToImmutableArray();
+
+        if (!suppressors.Any())
+            return compilation.GetDiagnostics(cancellationToken);
+
+        var options = new CompilationWithAnalyzersOptions(
+            options: analyzerOptions,
+            // Exception thrown when a suppressor is applied is passed only to this callback, it is not included in the returned diagnostics.
+            onAnalyzerException: (_, _, diagnostic) => suppressorExceptions.Enqueue(diagnostic),
+            concurrentAnalysis: Options.ConcurrentAnalysis,
+            logAnalyzerExecutionTime: false,
+            reportSuppressedDiagnostics: false);
+
+        // Suppressors do not report diagnostics on their own, so the result contains only compiler diagnostics.
+        return await new CompilationWithAnalyzers(compilation, suppressors, options).GetAllDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private IEnumerable<Diagnostic> FilterDiagnostics(IEnumerable<Diagnostic> diagnostics, Project project, CancellationToken cancellationToken = default)
