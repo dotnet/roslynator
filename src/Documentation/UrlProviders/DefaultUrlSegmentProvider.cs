@@ -5,8 +5,8 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
-using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 
 namespace Roslynator.Documentation;
@@ -140,32 +140,14 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
         if (symbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
             return (isSingleSegment) ? symbol.ContainingType.Name : WellKnownNames.ConstructorName;
 
-        if (symbol.IsKind(SymbolKind.Method, SymbolKind.Property, SymbolKind.Event))
-        {
-            ISymbol explicitImplementation = symbol.GetFirstExplicitInterfaceImplementation();
+        string name = symbol.Name;
 
-            if (explicitImplementation is not null)
-            {
-                // name of an operator contains characters that are not valid in a path
-                return (explicitImplementation is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion })
-                    ? GetExplicitImplementationName(explicitImplementation.ContainingType) + "-" + explicitImplementation.Name
-                    : GetExplicitImplementationName(explicitImplementation);
-            }
+        // name of an explicit implementation contains name of the interface, e.g. 'N.I<System.Int32>.M'
+        int index = name.LastIndexOf('.');
 
-            if (symbol is IPropertySymbol { IsIndexer: true })
-                return (isSingleSegment) ? "this" : "Item";
-        }
+        if (symbol is IPropertySymbol { IsIndexer: true, Language: LanguageNames.CSharp })
+            name = name.Substring(0, index + 1) + ((isSingleSegment && index == -1) ? "this" : "Item");
 
-        return symbol.Name;
-    }
-
-    private static string GetExplicitImplementationName(ISymbol symbol)
-    {
-        return symbol
-            .ToDisplayParts(DocumentationDisplayFormats.ExplicitImplementationFullName, SymbolDisplayAdditionalMemberOptions.UseItemPropertyName)
-            .Where(part => part.Kind != SymbolDisplayPartKind.Space)
-            .Select(part => (part.IsPunctuation()) ? part.WithText("-") : part)
-            .ToImmutableArray()
-            .ToDisplayString();
+        return (index >= 0) ? Regex.Replace(name, @"\W", "-") : name;
     }
 }

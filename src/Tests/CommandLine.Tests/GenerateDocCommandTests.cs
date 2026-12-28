@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
+using Microsoft.CodeAnalysis.VisualBasic;
 using Roslynator.Documentation;
 using Xunit;
 
@@ -440,6 +441,72 @@ public class C : I<C>
             Assert.True(File.Exists(Path.Combine(output, prefix + "N-I-N-C--" + name, "README.md")), name);
     }
 
+    [Theory]
+    [InlineData(nameof(FilesLayout.Hierarchical), "N/C", "N-I-M/README.md")]
+    [InlineData(nameof(FilesLayout.FlatNamespaces), "N.C", "../N.C.N-I-M/README.md")]
+    public async Task ExplicitImplementations_GenericOverload(string filesLayout, string typePath, string url)
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            filesLayout: Enum.Parse<FilesLayout>(filesLayout),
+            files:
+            [
+                ("C.cs", """
+namespace N;
+
+public interface I { void M(int a); void M<T>(T a); }
+
+public class C : I { void I.M(int a) { } void I.M<T>(T a) { } }
+"""),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string content = File.ReadAllText(Path.Combine(output, typePath, "README.md"));
+
+        Assert.True(File.Exists(Path.Combine(output, typePath, url)));
+        Assert.Equal(2, content.Split($"]({url}").Length - 1);
+        Assert.DoesNotContain("N-I-M-", content);
+    }
+
+    [Theory]
+    [InlineData(nameof(FilesLayout.Hierarchical), "N/C", "Dispose/README.md")]
+    [InlineData(nameof(FilesLayout.FlatNamespaces), "N.C", "../N.C.Dispose/README.md")]
+    public async Task VisualBasic_ImplementedMember(string filesLayout, string typePath, string url)
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            filesLayout: Enum.Parse<FilesLayout>(filesLayout),
+            language: LanguageNames.VisualBasic,
+            files:
+            [
+                ("C.vb", """
+Namespace N
+    Public Class C
+        Implements System.IDisposable
+
+        Public Sub Dispose() Implements System.IDisposable.Dispose
+        End Sub
+
+        Protected Overridable Sub Dispose(disposing As Boolean)
+        End Sub
+    End Class
+End Namespace
+"""),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string content = File.ReadAllText(Path.Combine(output, typePath, "README.md"));
+
+        Assert.True(File.Exists(Path.Combine(output, typePath, url)));
+        Assert.Equal(2, content.Split($"]({url}").Length - 1);
+    }
+
     private async Task<string> GenerateFlatNamespacesDocAsync(string source)
     {
         string output = CreateDirectory("doc");
@@ -476,6 +543,7 @@ public class C : I<C>
         bool includeAllDerivedTypes = false,
         FilesLayout filesLayout = FilesLayout.Hierarchical,
         SymbolTitleParts ignoredTitleParts = SymbolTitleParts.None,
+        string language = LanguageNames.CSharp,
         (string name, string source)[] files = null)
     {
         using var workspace = new AdhocWorkspace();
@@ -485,9 +553,11 @@ public class C : I<C>
             VersionStamp.Create(),
             "A",
             "A",
-            LanguageNames.CSharp,
+            language,
             filePath: _projectPath,
-            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            compilationOptions: (language == LanguageNames.CSharp)
+                ? new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+                : new VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
             metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]));
 
         files ??= new (string name, string source)[]
