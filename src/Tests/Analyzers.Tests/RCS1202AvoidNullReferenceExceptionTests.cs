@@ -355,4 +355,84 @@ static class E
 }
 """);
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
+    public async Task TestNoDiagnostic_ExtensionBlock_Method()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Linq;
+
+class C
+{
+    void M(string[] items)
+    {
+        var x = items.FirstOrDefault().GetString();
+    }
+}
+
+static class E
+{
+    extension(string s)
+    {
+        public string GetString() => s ?? "";
+
+        public string Value => s ?? "";
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
+    public async Task TestNoDiagnostic_ExtensionBlock_Property()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Linq;
+
+class C
+{
+    void M(string[] items)
+    {
+        var x = items.FirstOrDefault().Value;
+    }
+}
+
+static class E
+{
+    extension(string s)
+    {
+        public string GetString() => s ?? "";
+
+        public string Value => s ?? "";
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
+    public async Task Test_ExtensionBlock_NormalMethod()
+    {
+        await VerifyDiagnosticAsync("""
+using System.Linq;
+
+class C
+{
+    void M(string[] items)
+    {
+        var x = items.FirstOrDefault()[|.|]ToUpper();
+    }
+}
+
+static class E
+{
+    extension(string s)
+    {
+        public string GetString() => s ?? "";
+
+        public string Value => s ?? "";
+    }
+}
+""");
+    }
+#endif
 }
