@@ -19,6 +19,7 @@ endregion
 filterpriority
 foofoo
 foreach
+globalconfig
 Goto
 href
 ies
@@ -53,6 +54,7 @@ txt
 typeparam
 typeparamref
 undef
+vbproj
 vcxproj
 VSTHRD
 xvalue

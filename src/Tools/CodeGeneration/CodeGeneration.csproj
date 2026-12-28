@@ -25,7 +25,7 @@
     <ProjectReference Include="..\..\CodeFixes\CodeFixes.csproj" />
     <ProjectReference Include="..\..\CSharp\CSharp.csproj" />
     <ProjectReference Include="..\..\Refactorings\Refactorings.csproj" />
-    <ProjectReference Include="..\Metadata\Metadata.csproj" />
+    <ProjectReference Include="..\..\Metadata\Metadata.csproj" />
     <ProjectReference Include="..\Utilities\Utilities.csproj" />
   </ItemGroup>
 
