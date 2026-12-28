@@ -30,6 +30,10 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
 
     public override ImmutableArray<string> GetSegments(ISymbol symbol)
     {
+        // extension block does not have its own file
+        if (symbol.IsExtensionBlock())
+            symbol = symbol.ContainingType;
+
         if (symbol is INamespaceSymbol namespaceSymbol)
         {
             if (!DocumentationUtility.ShouldGenerateNamespaceFile(namespaceSymbol, CommonNamespaces))
@@ -47,7 +51,7 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
         if (symbol.Kind != SymbolKind.Namespace)
             builder.Add(GetName(symbol, isSingleSegment));
 
-        INamedTypeSymbol containingType = symbol.ContainingType;
+        INamedTypeSymbol containingType = symbol.GetContainingTypeOutsideExtensionBlock();
 
         while (containingType is not null)
         {

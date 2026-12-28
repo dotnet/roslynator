@@ -25,6 +25,18 @@ internal static class ExtensionBlockExtensions
     }
 
     /// <summary>
+    /// Returns containing type of the symbol. If the symbol is declared in an extension block, returns the class that contains the block.
+    /// </summary>
+    public static INamedTypeSymbol GetContainingTypeOutsideExtensionBlock(this ISymbol symbol)
+    {
+        INamedTypeSymbol containingType = symbol.ContainingType;
+
+        return (containingType?.TypeKind == TypeKind.Extension)
+            ? containingType.ContainingType
+            : containingType;
+    }
+
+    /// <summary>
     /// Returns extension blocks with their members that match the filter. Blocks without such member are omitted.
     /// Blocks with the same declaration are returned as a single block that contains members of all of them.
     /// </summary>

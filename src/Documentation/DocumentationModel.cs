@@ -26,6 +26,8 @@ public sealed class DocumentationModel
 
     private ImmutableArray<XmlDocumentation> _additionalXmlDocumentations;
 
+    private ILookup<INamedTypeSymbol, ISymbol> _extensionMembersByExtendedType;
+
     internal DocumentationModel(
         Compilation compilation,
         IEnumerable<IAssemblySymbol> assemblies,
@@ -106,7 +108,47 @@ public sealed class DocumentationModel
         }
     }
 
+    /// <summary>
+    /// Returns extension methods, including methods declared in extension blocks.
+    /// </summary>
     public IEnumerable<IMethodSymbol> GetExtensionMethods()
+    {
+        return GetExtensionMembers().Where(f => IsExtensionMethod(f)).Cast<IMethodSymbol>();
+    }
+
+    /// <summary>
+    /// Returns extension methods of the specified type, including methods declared in extension blocks.
+    /// </summary>
+    public IEnumerable<IMethodSymbol> GetExtensionMethods(INamedTypeSymbol typeSymbol)
+    {
+        return GetExtensionMembers(typeSymbol).Where(f => IsExtensionMethod(f)).Cast<IMethodSymbol>();
+    }
+
+    internal IEnumerable<IPropertySymbol> GetExtensionProperties(INamedTypeSymbol typeSymbol)
+    {
+        return GetExtensionMembers(typeSymbol).OfType<IPropertySymbol>();
+    }
+
+    internal IEnumerable<IMethodSymbol> GetExtensionOperators(INamedTypeSymbol typeSymbol)
+    {
+        return GetExtensionMembers(typeSymbol).OfType<IMethodSymbol>().Where(f => !IsExtensionMethod(f));
+    }
+
+    private static bool IsExtensionMethod(ISymbol symbol)
+    {
+        return symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary };
+    }
+
+    private IEnumerable<ISymbol> GetExtensionMembers(INamedTypeSymbol typeSymbol)
+    {
+        _extensionMembersByExtendedType ??= GetExtensionMembers()
+            .Where(f => GetExtendedType(f) is not null)
+            .ToLookup<ISymbol, INamedTypeSymbol>(f => GetExtendedType(f), SymbolEqualityComparer.Default);
+
+        return _extensionMembersByExtendedType[typeSymbol];
+    }
+
+    private IEnumerable<ISymbol> GetExtensionMembers()
     {
         foreach (INamedTypeSymbol typeSymbol in Types)
         {
@@ -114,41 +156,10 @@ public sealed class DocumentationModel
             {
                 foreach (ISymbol member in GetTypeModel(typeSymbol).Members)
                 {
-                    if (member.Kind == SymbolKind.Method
-                        && member.IsStatic
-                        && IsVisible(member))
+                    if (member.IsExtensionBlockMember()
+                        || member is IMethodSymbol { IsExtensionMethod: true })
                     {
-                        var methodSymbol = (IMethodSymbol)member;
-
-                        if (methodSymbol.IsExtensionMethod)
-                            yield return methodSymbol;
-                    }
-                }
-            }
-        }
-    }
-
-    public IEnumerable<IMethodSymbol> GetExtensionMethods(INamedTypeSymbol typeSymbol)
-    {
-        foreach (INamedTypeSymbol symbol in Types)
-        {
-            if (symbol.MightContainExtensionMethods)
-            {
-                foreach (ISymbol member in GetTypeModel(symbol).Members)
-                {
-                    if (member.Kind == SymbolKind.Method
-                        && member.IsStatic
-                        && IsVisible(member))
-                    {
-                        var methodSymbol = (IMethodSymbol)member;
-
-                        if (methodSymbol.IsExtensionMethod)
-                        {
-                            ITypeSymbol typeSymbol2 = GetExtendedType(methodSymbol);
-
-                            if (SymbolEqualityComparer.Default.Equals(typeSymbol, typeSymbol2))
-                                yield return methodSymbol;
-                        }
+                        yield return member;
                     }
                 }
             }
@@ -161,18 +172,18 @@ public sealed class DocumentationModel
 
         IEnumerable<INamedTypeSymbol> Iterator()
         {
-            foreach (IMethodSymbol methodSymbol in GetExtensionMethods())
+            foreach (ISymbol symbol in GetExtensionMembers())
             {
-                INamedTypeSymbol typeSymbol = GetExternalSymbol(methodSymbol);
+                INamedTypeSymbol typeSymbol = GetExternalSymbol(symbol);
 
                 if (typeSymbol is not null)
                     yield return typeSymbol;
             }
         }
 
-        INamedTypeSymbol GetExternalSymbol(IMethodSymbol methodSymbol)
+        INamedTypeSymbol GetExternalSymbol(ISymbol symbol)
         {
-            INamedTypeSymbol type = GetExtendedType(methodSymbol);
+            INamedTypeSymbol type = GetExtendedType(symbol);
 
             if (type is null)
                 return null;
@@ -187,9 +198,13 @@ public sealed class DocumentationModel
         }
     }
 
-    private static INamedTypeSymbol GetExtendedType(IMethodSymbol methodSymbol)
+    private static INamedTypeSymbol GetExtendedType(ISymbol symbol)
     {
-        ITypeSymbol type = methodSymbol.Parameters[0].Type.OriginalDefinition;
+        IParameterSymbol parameter = (symbol.IsExtensionBlockMember())
+            ? symbol.ContainingType.ExtensionParameter
+            : ((IMethodSymbol)symbol).Parameters[0];
+
+        ITypeSymbol type = parameter.Type.OriginalDefinition;
 
         switch (type.Kind)
         {

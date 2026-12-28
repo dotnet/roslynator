@@ -575,12 +575,29 @@ public class DocumentationGenerator
                 writer.WriteContent(Array.Empty<string>(), includeLinkToRoot: true);
 
             writer.WriteTable(
+                DocumentationModel.GetExtensionProperties(typeSymbol),
+                heading: null,
+                headingLevel: -1,
+                Resources.ExtensionPropertyTitle,
+                Resources.SummaryTitle,
+                DocumentationDisplayFormats.SimpleDeclaration);
+
+            writer.WriteTable(
                 DocumentationModel.GetExtensionMethods(typeSymbol),
                 heading: null,
                 headingLevel: -1,
                 Resources.ExtensionMethodTitle,
                 Resources.SummaryTitle,
                 DocumentationDisplayFormats.SimpleDeclaration);
+
+            writer.WriteTable(
+                DocumentationModel.GetExtensionOperators(typeSymbol),
+                heading: null,
+                headingLevel: -1,
+                Resources.ExtensionOperatorTitle,
+                Resources.SummaryTitle,
+                DocumentationDisplayFormats.SimpleDeclaration,
+                SymbolDisplayAdditionalMemberOptions.UseOperatorName);
 
             writer.WriteEndDocument(typeSymbol, DocumentationFileKind.Type);
 
@@ -630,7 +647,7 @@ public class DocumentationGenerator
                         IEnumerable<string> names = EnabledAndSortedTypeParts
                             .Where(f => HasContent(f))
                             .OrderBy(f => f, TypePartComparer)
-                            .Select(f => Resources.GetHeading(f));
+                            .SelectMany(f => GetHeadings(f));
 
                         if ((Options.IgnoredTypeParts & TypeDocumentationParts.Content) == 0)
                             writer.WriteContent(names, includeLinkToRoot: true);
@@ -773,7 +790,9 @@ public class DocumentationGenerator
                     }
                     case TypeDocumentationParts.ExtensionMethods:
                     {
+                        writer.WriteExtensionProperties(DocumentationModel.GetExtensionProperties(typeSymbol));
                         writer.WriteExtensionMethods(DocumentationModel.GetExtensionMethods(typeSymbol));
+                        writer.WriteExtensionOperators(DocumentationModel.GetExtensionOperators(typeSymbol));
                         break;
                     }
                     case TypeDocumentationParts.Classes:
@@ -832,6 +851,25 @@ public class DocumentationGenerator
             writer.WriteEndDocument(typeSymbol, DocumentationFileKind.Type);
 
             return CreateResult(writer, DocumentationFileKind.Type, typeSymbol);
+        }
+
+        IEnumerable<string> GetHeadings(TypeDocumentationParts part)
+        {
+            if (part == TypeDocumentationParts.ExtensionMethods)
+            {
+                if (DocumentationModel.GetExtensionProperties(typeSymbol).Any())
+                    yield return Resources.ExtensionPropertiesTitle;
+
+                if (DocumentationModel.GetExtensionMethods(typeSymbol).Any())
+                    yield return Resources.ExtensionMethodsTitle;
+
+                if (DocumentationModel.GetExtensionOperators(typeSymbol).Any())
+                    yield return Resources.ExtensionOperatorsTitle;
+            }
+            else
+            {
+                yield return Resources.GetHeading(part);
+            }
         }
 
         bool HasContent(TypeDocumentationParts part)
@@ -904,7 +942,7 @@ public class DocumentationGenerator
                 }
                 case TypeDocumentationParts.ExtensionMethods:
                 {
-                    return DocumentationModel.GetExtensionMethods(typeSymbol).Any();
+                    return GetHeadings(part).Any();
                 }
                 case TypeDocumentationParts.Classes:
                 {
@@ -962,13 +1000,19 @@ public class DocumentationGenerator
                             writer.WriteLine();
                         }
 
-                        writer.WriteMemberTitle(symbol, isOverloaded);
+                        string kindName = Resources.GetName(symbol);
+
+                        // member of an extension block can have the same name as a member of a different kind
+                        if (grouping.Any(f => Resources.GetName(f) != kindName))
+                            kindName = Resources.MemberTitle;
+
+                        writer.WriteMemberTitle(symbol, isOverloaded, kindName);
 
                         if ((Options.IgnoredMemberParts & MemberDocumentationParts.Content) == 0)
                             writer.WriteContent(Array.Empty<string>(), includeLinkToRoot: true);
 
                         if ((Options.IgnoredMemberParts & MemberDocumentationParts.ContainingType) == 0)
-                            writer.WriteContainingType(symbol.ContainingType, Resources.ContainingTypeTitle);
+                            writer.WriteContainingType(symbol.GetContainingTypeOutsideExtensionBlock(), Resources.ContainingTypeTitle);
 
                         if ((Options.IgnoredMemberParts & MemberDocumentationParts.ContainingAssembly) == 0)
                             writer.WriteContainingAssembly(symbol.ContainingAssembly, Resources.AssemblyTitle);
@@ -977,13 +1021,15 @@ public class DocumentationGenerator
                         {
                             SymbolDisplayFormat format = DocumentationDisplayFormats.SimpleDeclaration;
 
-                            const SymbolDisplayAdditionalMemberOptions additionalOptions = SymbolDisplayAdditionalMemberOptions.UseItemPropertyName | SymbolDisplayAdditionalMemberOptions.UseOperatorName;
+                            const SymbolDisplayAdditionalMemberOptions additionalOptions = SymbolDisplayAdditionalMemberOptions.UseItemPropertyName
+                                | SymbolDisplayAdditionalMemberOptions.UseOperatorName
+                                | SymbolDisplayAdditionalMemberOptions.IncludeExtensionBlock;
 
                             writer.WriteTable(
                                 grouping,
                                 heading: Resources.OverloadsTitle,
                                 headingLevel: 2,
-                                header1: Resources.GetName(symbol),
+                                header1: kindName,
                                 header2: Resources.SummaryTitle,
                                 format: format,
                                 additionalOptions: additionalOptions);
@@ -1043,12 +1089,26 @@ public class DocumentationGenerator
                     }
                     case MemberDocumentationParts.TypeParameters:
                     {
-                        writer.WriteTypeParameters(symbol.GetTypeParameters());
+                        ImmutableArray<ITypeParameterSymbol> typeParameters = symbol.GetTypeParameters();
+
+                        if (symbol.IsExtensionBlockMember())
+                            typeParameters = symbol.ContainingType.TypeParameters.AddRange(typeParameters);
+
+                        writer.WriteTypeParameters(typeParameters);
                         break;
                     }
                     case MemberDocumentationParts.Parameters:
                     {
-                        writer.WriteParameters(symbol.GetParameters());
+                        ImmutableArray<IParameterSymbol> parameters = symbol.GetParameters();
+
+                        // parameter of the extension block does not have to have a name
+                        if (symbol.IsExtensionBlockMember()
+                            && symbol.ContainingType.ExtensionParameter.Name.Length > 0)
+                        {
+                            parameters = parameters.Insert(0, symbol.ContainingType.ExtensionParameter);
+                        }
+
+                        writer.WriteParameters(parameters);
                         break;
                     }
                     case MemberDocumentationParts.ReturnValue:
