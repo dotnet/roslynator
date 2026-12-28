@@ -36,9 +36,7 @@ internal abstract class AbstractLinesOfCodeCommand<TResult> : MSBuildWorkspaceCo
             {
                 ICodeMetricsService service = MefWorkspaceServices.Default.GetService<ICodeMetricsService>(project.Language);
 
-                CodeMetricsInfo projectMetrics = (service is not null)
-                    ? service.CountLinesAsync(project, kind, FileSystemFilter, options, cancellationToken).Result
-                    : CodeMetricsInfo.NotAvailable;
+                CodeMetricsInfo projectMetrics = service.CountLinesAsync(project, kind, FileSystemFilter, options, cancellationToken).Result;
 
                 codeMetrics.Add((project.Id, codeMetrics: projectMetrics));
             });
@@ -50,9 +48,7 @@ internal abstract class AbstractLinesOfCodeCommand<TResult> : MSBuildWorkspaceCo
             {
                 ICodeMetricsService service = MefWorkspaceServices.Default.GetService<ICodeMetricsService>(project.Language);
 
-                CodeMetricsInfo projectMetrics = (service is not null)
-                    ? await service.CountLinesAsync(project, kind, FileSystemFilter, options, cancellationToken)
-                    : CodeMetricsInfo.NotAvailable;
+                CodeMetricsInfo projectMetrics = await service.CountLinesAsync(project, kind, FileSystemFilter, options, cancellationToken);
 
                 codeMetrics.Add((project.Id, codeMetrics: projectMetrics));
             });
@@ -72,9 +68,7 @@ internal abstract class AbstractLinesOfCodeCommand<TResult> : MSBuildWorkspaceCo
             Project project = solution.GetProject(kvp.Key);
             CodeMetricsInfo codeMetrics = kvp.Value;
 
-            string count = (codeMetrics.CodeLineCount >= 0)
-                ? codeMetrics.CodeLineCount.ToString("n0").PadLeft(maxDigits)
-                : "-";
+            string count = codeMetrics.CodeLineCount.ToString("n0").PadLeft(maxDigits);
 
             WriteLine($"{count} {project.Name.PadRight(maxNameLength)} {project.Language}", Verbosity.Normal);
         }

@@ -12,6 +12,7 @@ using Microsoft.Build.Locator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.MSBuild;
 using Microsoft.Extensions.FileSystemGlobbing;
+using Roslynator.Host.Mef;
 using static Roslynator.Logger;
 
 namespace Roslynator.CommandLine;
@@ -380,6 +381,21 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
         return ProjectFilter.IsMatch(project);
     }
 
+    /// <summary>
+    /// Returns <c>false</c> for a project that is loaded into the workspace but has no syntax trees and no compilation (F# project).
+    /// </summary>
+    private protected static bool IsSupported(Project project)
+    {
+        if (project.SupportsCompilation
+            && MefWorkspaceServices.Default.IsSupported(project.Language))
+        {
+            return true;
+        }
+
+        WriteLine($"  Skip '{project.Name}', language '{project.Language}' is not supported", ConsoleColors.DarkGray, Verbosity.Normal);
+        return false;
+    }
+
     private protected async Task<ImmutableArray<Compilation>> GetCompilationsAsync(
         ProjectOrSolution projectOrSolution,
         CancellationToken cancellationToken)
@@ -387,6 +403,9 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
         if (projectOrSolution.IsProject)
         {
             Project project = projectOrSolution.AsProject();
+
+            if (!IsSupported(project))
+                return ImmutableArray<Compilation>.Empty;
 
             WriteLine($"Compile '{project.Name}'", Verbosity.Minimal);
 
@@ -412,6 +431,9 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
                     .ToImmutableArray()))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (!IsSupported(project))
+                    continue;
 
                 WriteLine($"  Compile '{project.Name}'", Verbosity.Minimal);
 
