@@ -68,6 +68,86 @@ public static class FindSymbolCommandTests
         Assert.DoesNotContain(UnusedMethod, await GetCurrentTextAsync(second));
     }
 
+    [Theory]
+    [InlineData("public class A { public void M() { } }")]
+    [InlineData("public class A { public class B { public void M() { } } public int F; }")]
+    [InlineData("public partial class A { public void M1() { } } public partial class A { public void M2() { } }")]
+    [InlineData("public class A(int x) { public int M() => x; }")]
+    [InlineData("public enum A { X, Y }")]
+    public static async Task Project_Remove_TypeWithMembers_TypeRemoved(string source)
+    {
+        // Type which is not found must be preserved.
+        const string other = "public interface IOther { int Value { get; } }";
+
+        string text = await RemoveSymbolsAsync($"namespace N {{ {source} {other} }}");
+
+        Assert.DoesNotContain("A", text);
+        Assert.Contains(other, text);
+    }
+
+    [Fact]
+    public static async Task Project_Remove_TypeIsOnlyContentOfFile_TypeRemoved()
+    {
+        string text = await RemoveSymbolsAsync("public class A { public void M() { } }");
+
+        Assert.Equal("", text.Trim());
+    }
+
+    [Fact]
+    public static async Task Project_Remove_PartialTypeInMultipleDocuments_AllPartsRemoved()
+    {
+        using var workspace = new AdhocWorkspace();
+        Document first = AddProject(workspace, "A", "namespace N { public partial class A { public void M1() { } } }");
+        Document second = workspace.AddDocument(
+            first.Project.Id,
+            "Test2.cs",
+            SourceText.From("namespace N { public partial class A { public void M2() { } } }"));
+
+        await FindSymbolsAsync(second.Project, new SymbolFinderOptions(), remove: true);
+
+        Assert.DoesNotContain("class A", await GetCurrentTextAsync(first));
+        Assert.DoesNotContain("class A", await GetCurrentTextAsync(second));
+    }
+
+    [Fact]
+    public static async Task Project_Remove_PrimaryConstructorWithoutType_TypeNotRemoved()
+    {
+        string text = await RemoveSymbolsAsync(
+            "namespace N { public class A(int x) { public void M() { } private int F = x; } }",
+            SymbolGroupFilter.Method);
+
+        Assert.Contains("public class A(int x)", text);
+        Assert.Contains("private int F = x;", text);
+        Assert.DoesNotContain("void M()", text);
+    }
+
+    [Fact]
+    public static async Task Project_Remove_TopLevelStatement_NotRemoved()
+    {
+        const string source = "System.Console.WriteLine();";
+
+        Assert.Equal(source, await RemoveSymbolsAsync(source));
+    }
+
+    private static async Task<string> RemoveSymbolsAsync(
+        string source,
+        SymbolGroupFilter symbolGroups = SymbolGroupFilter.Class
+            | SymbolGroupFilter.Enum
+            | SymbolGroupFilter.EnumField
+            | SymbolGroupFilter.Field
+            | SymbolGroupFilter.Method)
+    {
+        using var workspace = new AdhocWorkspace();
+        Document document = AddProject(workspace, "A", source);
+
+        await FindSymbolsAsync(
+            document.Project,
+            new SymbolFinderOptions(symbolGroups: symbolGroups),
+            remove: true);
+
+        return await GetCurrentTextAsync(document);
+    }
+
     private static Document AddProject(AdhocWorkspace workspace, string name, string source, params ProjectId[] projectReferences)
     {
         Project project = workspace.AddProject(ProjectInfo.Create(
@@ -91,11 +171,16 @@ public static class FindSymbolCommandTests
         return text.ToString();
     }
 
-    private static async Task FindUnusedSymbolsAsync(ProjectOrSolution projectOrSolution, bool remove)
+    private static Task FindUnusedSymbolsAsync(ProjectOrSolution projectOrSolution, bool remove)
+    {
+        return FindSymbolsAsync(projectOrSolution, new SymbolFinderOptions(unused: true), remove);
+    }
+
+    private static async Task FindSymbolsAsync(ProjectOrSolution projectOrSolution, SymbolFinderOptions options, bool remove)
     {
         var command = new FindSymbolCommand(
-            new FindSymbolCommandLineOptions() { Remove = remove, Unused = true },
-            new SymbolFinderOptions(unused: true),
+            new FindSymbolCommandLineOptions() { Remove = remove, Unused = options.Unused },
+            options,
             projectFilter: new ProjectFilter(null, null, null, null, null),
             fileSystemFilter: null);
 
