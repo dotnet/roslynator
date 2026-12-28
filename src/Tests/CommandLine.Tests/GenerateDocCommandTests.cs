@@ -236,6 +236,197 @@ public sealed class GenerateDocCommandTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(output, "N", "P")));
     }
 
+    [Fact]
+    public async Task ExtensionBlock_MembersOfClass()
+    {
+        string output = await GenerateExtensionBlockDocAsync();
+
+        string page = ReadPage(output, "N", "E");
+
+        Assert.Contains("| Property | Summary |", page);
+        Assert.Contains("| [extension(Foo).Len](Len/README.md#", page);
+        Assert.Contains("| [extension(String).Len](Len/README.md#", page);
+        Assert.Contains(") | Gets length\\. |", page);
+        Assert.Contains("| [extension(String).Rep(Int32)](Rep/README.md) | \\[deprecated\\] Repeats\\. |", page);
+        Assert.Contains("| [extension(Foo).Addition(Foo, Foo)](op_Addition/README.md) | |", page);
+        Assert.Contains("| [extension\\<T\\>(T\\[\\]).First()](First/README.md) | |", page);
+        Assert.Contains("| [Old(String)](Old/README.md) | Old way\\. |", page);
+        Assert.DoesNotContain("Hidden", page);
+        Assert.DoesNotContain("Inherited from", page);
+    }
+
+    [Fact]
+    public async Task ExtensionBlock_Member()
+    {
+        string output = await GenerateExtensionBlockDocAsync();
+
+        string page = ReadPage(output, "N", "E", "Rep");
+
+        Assert.Contains("# E\\.extension\\(String\\)\\.Rep\\(Int32\\) Method", page);
+        Assert.Contains("**Containing Type**: [E](../README.md)", page);
+
+        const string expectedDefinition = """
+```csharp
+extension(string s)
+{
+    [Obsolete]
+    public string Rep(int n)
+}
+```
+""";
+
+        Assert.Contains(expectedDefinition.Replace("\r\n", "\n"), page);
+
+        Assert.Contains("**s** &ensp; [String](https://docs.microsoft.com/en-us/dotnet/api/system.string)\n\nThe text\\.", page);
+        Assert.Contains("**n** &ensp; [Int32]", page);
+    }
+
+    [Fact]
+    public async Task ExtensionBlock_MembersWithSameNameInDifferentBlocks()
+    {
+        string output = await GenerateExtensionBlockDocAsync();
+
+        string page = ReadPage(output, "N", "E", "Len");
+
+        Assert.Contains("# E\\.Len Property", page);
+        Assert.Contains("## Overloads", page);
+        Assert.Contains("## extension\\(Foo\\)\\.Len", page);
+        Assert.Contains("## extension\\(String\\)\\.Len", page);
+    }
+
+    [Fact]
+    public async Task ExtensionBlock_ExtendedExternalType()
+    {
+        string output = await GenerateExtensionBlockDocAsync();
+
+        string page = ReadPage(output, "System", "String");
+
+        Assert.Contains("| Extension Property | Summary |", page);
+        Assert.Contains("| [extension(String).Len](../../N/E/Len/README.md#", page);
+        Assert.Contains("| Extension Method | Summary |", page);
+        Assert.Contains("| [extension(String).Rep(Int32)](../../N/E/Rep/README.md) |", page);
+        Assert.Contains("| [Old(String)](../../N/E/Old/README.md) |", page);
+        Assert.DoesNotContain("Extension Operator", page);
+
+        // type is extended only by a member of an extension block
+        Assert.Contains("| [extension(Int64).L](../../N/OnlyBlock/L/README.md) |", ReadPage(output, "System", "Int64"));
+        Assert.Contains("[Int64]", ReadPage(output));
+    }
+
+    [Fact]
+    public async Task ExtensionBlock_ExtendedType()
+    {
+        string output = await GenerateExtensionBlockDocAsync();
+
+        string page = ReadPage(output, "N", "Foo");
+
+        Assert.Contains("[Extension Properties](#extension-properties)", page);
+        Assert.Contains("[Extension Operators](#extension-operators)", page);
+        Assert.DoesNotContain("Extension Methods", page);
+        Assert.Contains("## Extension Properties", page);
+        Assert.Contains("| [extension(Foo).Len](../E/Len/README.md#", page);
+        Assert.Contains("## Extension Operators", page);
+        Assert.Contains("| [extension(Foo).Addition(Foo, Foo)](../E/op_Addition/README.md) |", page);
+    }
+
+    [Fact]
+    public async Task ExtensionBlock_FlatNamespaces()
+    {
+        string output = await GenerateExtensionBlockDocAsync(FilesLayout.FlatNamespaces);
+
+        string page = ReadPage(output, "N.E");
+
+        Assert.Contains("| [extension(String).Rep(Int32)](../N.E.Rep/README.md) |", page);
+        Assert.Contains("| [extension(Foo).Addition(Foo, Foo)](../N.E.op_Addition/README.md) |", page);
+        Assert.True(File.Exists(Path.Combine(output, "N.E.op_Addition", "README.md")));
+    }
+
+    [Fact]
+    public async Task ExtensionBlock_ExcludedFile()
+    {
+        string output = Path.Combine(_rootPath, "doc");
+
+        FileSystemFilter filter = FileSystemFilter.CreateOrDefault([], ["**/E2.cs"]);
+        filter.RootDirectoryPath = _rootPath;
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            fileSystemFilter: filter,
+            files:
+            [
+                ("E1.cs", "namespace N; public static partial class E { extension(string s) { public int P1 => 0; } }"),
+                ("E2.cs", "namespace N; public static partial class E { extension(string s) { public int P2 => 0; } }"),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string page = ReadPage(output, "N", "E");
+
+        Assert.Contains("extension(String).P1", page);
+        Assert.DoesNotContain("P2", page);
+    }
+
+    private async Task<string> GenerateExtensionBlockDocAsync(FilesLayout filesLayout = FilesLayout.Hierarchical)
+    {
+        const string source = """
+using System;
+
+namespace N;
+
+public class Foo { }
+
+public static class E
+{
+    /// <summary>Old way.</summary>
+    public static int Old(this string s) => 0;
+
+    /// <param name="s">The text.</param>
+    extension(string s)
+    {
+        /// <summary>Gets length.</summary>
+        public int Len => 0;
+
+        /// <summary>Repeats.</summary>
+        [Obsolete]
+        public string Rep(int n) => s;
+
+        internal int Hidden => 0;
+    }
+
+    extension(Foo)
+    {
+        public static int Len => 0;
+        public static Foo operator +(Foo a, Foo b) => a;
+    }
+
+    extension<T>(T[] items)
+    {
+        public T First() => items[0];
+    }
+}
+
+public static class OnlyBlock
+{
+    extension(long l)
+    {
+        public int L => 0;
+    }
+}
+""";
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(output, filesLayout: filesLayout, files: [("E.cs", source)]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        return output;
+    }
+
+    private static string ReadPage(string output, params string[] segments)
+    {
+        return File.ReadAllText(Path.Combine([output, .. segments, "README.md"])).Replace("\r\n", "\n");
+    }
+
     private string CreateDirectory(string name)
     {
         return Directory.CreateDirectory(Path.Combine(_rootPath, name)).FullName;
@@ -249,6 +440,7 @@ public sealed class GenerateDocCommandTests : IDisposable
         FileSystemFilter fileSystemFilter = null,
         string[] ignoredNames = null,
         bool includeAllDerivedTypes = false,
+        FilesLayout filesLayout = FilesLayout.Hierarchical,
         (string name, string source)[] files = null)
     {
         using var workspace = new AdhocWorkspace();
@@ -302,7 +494,7 @@ public sealed class GenerateDocCommandTests : IDisposable
             includeContainingNamespaceFilter: IncludeContainingNamespaceFilter.None,
             visibility: Visibility.Public,
             documentationHost: host,
-            filesLayout: FilesLayout.Hierarchical,
+            filesLayout: filesLayout,
             groupByCommonNamespace: false,
             inheritanceStyle: InheritanceStyle.Horizontal,
             projectFilter: new ProjectFilter(null, null, null, null, null),

@@ -22,15 +22,30 @@ internal static class SymbolDefinitionDisplay
         Func<INamedTypeSymbol, bool> shouldDisplayInterface = null)
     {
         ImmutableArray<SymbolDisplayPart> parts;
+        INamedTypeSymbol typeSymbol;
 
-        if (symbol is INamedTypeSymbol typeSymbol)
+        if (symbol is INamedTypeSymbol { TypeKind: TypeKind.Extension } extensionBlock)
         {
+            typeSymbol = extensionBlock;
+
+            parts = extensionBlock.GetExtensionBlockDisplayParts(
+                format,
+                (additionalOptions.HasOption(SymbolDisplayAdditionalOptions.IncludeParameterAttributes))
+                    ? GetAttributesParts(extensionBlock.ExtensionParameter, format, additionalOptions, shouldDisplayAttribute, formatAttributes: false)
+                    : default);
+        }
+        else if (symbol is INamedTypeSymbol namedTypeSymbol)
+        {
+            typeSymbol = namedTypeSymbol;
             parts = typeSymbol.ToDisplayParts(format, typeDeclarationOptions);
         }
         else
         {
             parts = symbol.ToDisplayParts(format);
             typeSymbol = null;
+
+            if (symbol.IsExtensionBlockMember())
+                parts = ExtensionBlockExtensions.RemoveExtensionBlock(parts);
         }
 
         IEnumerable<AttributeData> attributes = (additionalOptions.HasOption(SymbolDisplayAdditionalOptions.IncludeAttributes))

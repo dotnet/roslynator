@@ -78,6 +78,12 @@ internal static class SymbolDefinitionWriterHelpers
                     return true;
                 }
 
+                if (typeSymbol.TypeKind == TypeKind.Extension
+                    && IsMatch(typeSymbol.ExtensionParameter))
+                {
+                    return true;
+                }
+
                 break;
             }
             case SymbolKind.Event:
@@ -163,6 +169,10 @@ internal static class SymbolDefinitionWriterHelpers
 
             if (delegateInvokeMethod is not null)
                 return delegateInvokeMethod.Parameters;
+        }
+        else if (typeSymbol.TypeKind == TypeKind.Extension)
+        {
+            return ImmutableArray.Create(typeSymbol.ExtensionParameter);
         }
 
         return ImmutableArray<IParameterSymbol>.Empty;

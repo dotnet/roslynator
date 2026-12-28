@@ -457,7 +457,7 @@ internal class SymbolDefinitionJsonWriter : SymbolDefinitionWriter
             case TypeKind.Struct:
             {
                 if (Filter.Includes(SymbolGroupFilter.Member)
-                    && typeSymbol.GetMembers().Any(f => !f.IsKind(SymbolKind.NamedType) && Filter.IsMatch(f)))
+                    && (GetMembers(typeSymbol).Any() || typeSymbol.GetExtensionBlocks(Filter).Any()))
                 {
                     return true;
                 }
@@ -470,6 +470,10 @@ internal class SymbolDefinitionJsonWriter : SymbolDefinitionWriter
                 }
 
                 break;
+            }
+            case TypeKind.Extension:
+            {
+                return true;
             }
             case TypeKind.Enum:
             {
