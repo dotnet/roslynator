@@ -17,7 +17,7 @@ namespace Roslynator.CommandLine;
 /// <summary>
 /// Finds out whether projects were loaded properly.
 /// </summary>
-internal static class ProjectLoadWarnings
+internal static class ProjectLoadChecker
 {
     private const string AssetsFileName = "project.assets.json";
 

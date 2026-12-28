@@ -173,7 +173,7 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
 
     private void WriteLoadWarnings(ProjectOrSolution projectOrSolution, MSBuildWorkspace workspace)
     {
-        foreach (string message in ProjectLoadWarnings.GetLoadFailures(
+        foreach (string message in ProjectLoadChecker.GetLoadFailures(
             workspace.Diagnostics,
             workspace.CurrentSolution.Projects,
             _processedLoadFailures))
@@ -185,7 +185,7 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
             ? new[] { projectOrSolution.AsProject() }
             : projectOrSolution.AsSolution().Projects.Where(f => IsMatch(f));
 
-        string notRestoredMessage = ProjectLoadWarnings.GetNotRestoredMessage(projects);
+        string notRestoredMessage = ProjectLoadChecker.GetNotRestoredMessage(projects);
 
         if (notRestoredMessage is not null)
             WriteWarning(notRestoredMessage);

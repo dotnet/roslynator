@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Roslynator.CommandLine.Tests;
 
-public sealed class ProjectLoadWarningsTests : IDisposable
+public sealed class ProjectLoadCheckerTests : IDisposable
 {
     private const string SdkProject = "<Project Sdk=\"Microsoft.NET.Sdk\" />";
 
@@ -51,7 +51,7 @@ public sealed class ProjectLoadWarningsTests : IDisposable
     {
         var diagnostic = new WorkspaceDiagnostic(WorkspaceDiagnosticKind.Warning, "Found project reference without a matching metadata reference: A.csproj");
 
-        Assert.Empty(ProjectLoadWarnings.GetLoadFailures(new[] { diagnostic }, Array.Empty<Project>(), []));
+        Assert.Empty(ProjectLoadChecker.GetLoadFailures(new[] { diagnostic }, Array.Empty<Project>(), []));
     }
 
     [Theory]
@@ -158,7 +158,7 @@ public sealed class ProjectLoadWarningsTests : IDisposable
 
     private string[] GetLoadFailures(params string[] messages)
     {
-        return ProjectLoadWarnings.GetLoadFailures(
+        return ProjectLoadChecker.GetLoadFailures(
             messages.Select(f => new WorkspaceDiagnostic(WorkspaceDiagnosticKind.Failure, f)),
             _workspace.CurrentSolution.Projects,
             _processedMessages)
@@ -167,7 +167,7 @@ public sealed class ProjectLoadWarningsTests : IDisposable
 
     private string GetNotRestoredMessage()
     {
-        return ProjectLoadWarnings.GetNotRestoredMessage(_workspace.CurrentSolution.Projects);
+        return ProjectLoadChecker.GetNotRestoredMessage(_workspace.CurrentSolution.Projects);
     }
 
     private Project AddProject(string name, string content)
