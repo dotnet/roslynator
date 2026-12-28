@@ -34,6 +34,18 @@ internal abstract class RulesCommand<TCommandResult> : MSBuildWorkspaceCommand<T
             : projectOrSolution.AsSolution().FilePath;
     }
 
+    /// <summary>
+    /// Gets projects to process. Project with multiple target frameworks is returned once for each of them.
+    /// </summary>
+    protected IEnumerable<Project> GetProjects(ProjectOrSolution projectOrSolution)
+    {
+        IEnumerable<Project> projects = FilterProjects(projectOrSolution);
+
+        return (projectOrSolution.IsProject)
+            ? projects.SelectMany(project => project.Solution.Projects.Where(f => f.FilePath == project.FilePath))
+            : projects;
+    }
+
     protected AnalyzerLoader CreateAnalyzerLoader(IEnumerable<string> ruleIds = null)
     {
         if (_analyzerAssemblies.IsDefault)

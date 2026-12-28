@@ -263,7 +263,7 @@ internal sealed class ConfigFile
         ConfigEntry nextEntry = siblings.FirstOrDefault() ?? severities.FirstOrDefault();
 
         return (nextEntry is not null)
-            ? nextEntry.LineIndex - 1
+            ? GetLineBeforeComments(nextEntry.LineIndex)
             : entries[entries.Count - 1].LineIndex;
     }
 
@@ -275,20 +275,25 @@ internal sealed class ConfigFile
             if (Entries.Any(f => f.Section == name
                 && (f.Key.StartsWith("roslynator_", StringComparison.Ordinal) || f.Key.StartsWith("dotnet_", StringComparison.Ordinal))))
             {
-                int index = lineIndex - 1;
-
-                // Comments above the header belong to the existing section
-                while (index >= 0
-                    && _lines[index].TrimStart().FirstOrDefault() is '#' or ';')
-                {
-                    index--;
-                }
-
-                return index;
+                return GetLineBeforeComments(lineIndex);
             }
         }
 
         return _lines.Length - 1;
+    }
+
+    // Comments above a line belong to it
+    private int GetLineBeforeComments(int lineIndex)
+    {
+        int index = lineIndex - 1;
+
+        while (index >= 0
+            && _lines[index].TrimStart().FirstOrDefault() is '#' or ';')
+        {
+            index--;
+        }
+
+        return index;
     }
 
     private string GetNewLine()

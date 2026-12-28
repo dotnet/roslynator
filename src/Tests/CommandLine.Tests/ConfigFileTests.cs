@@ -92,6 +92,25 @@ public static class ConfigFileTests
     }
 
     [Fact]
+    public static void ApplyEdits_CommentIsNotSeparatedFromEntry()
+    {
+        const string text = "[*.cs]\na = b\n# comment\ndotnet_diagnostic.RCS1001.severity = none\n";
+
+        Assert.Equal(
+            text.Replace("# comment", "dotnet_diagnostic.RCS0001.severity = none\n# comment"),
+            ConfigFile.Parse("", text).ApplyEdits([ConfigFileEdit.AddSeverity("", "*.cs", "RCS0001", "none")]));
+    }
+
+    [Theory]
+    [InlineData("error", true)]
+    [InlineData("3", false)]
+    [InlineData("", false)]
+    public static void ParseSeverity(string value, bool expected)
+    {
+        Assert.Equal(expected, ParseHelpers.TryParseOptionValueAsEnum(value, "severity", out RuleSeverity _));
+    }
+
+    [Fact]
     public static void Update_FileDoesNotExist_FileIsCreated()
     {
         string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());

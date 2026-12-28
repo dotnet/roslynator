@@ -69,7 +69,7 @@ internal sealed class RuleIssueResolver
             })
             .ToImmutableArray();
 
-        return await RemoveIneffectiveEditsAsync(newIssues);
+        return await RemoveIncorrectEditsAsync(newIssues, cancellationToken);
     }
 
     private static List<string> GetFilesWithoutOption(RuleState rule)
@@ -172,14 +172,15 @@ internal sealed class RuleIssueResolver
         return issue with { Message = $"{issue.Message}. {reason}" };
     }
 
-    // An edit does not have to be sufficient, for example if the rule is configured in a project file.
-    private async Task<ImmutableArray<RuleIssue>> RemoveIneffectiveEditsAsync(ImmutableArray<RuleIssue> issues)
+    // An edit does not have to be sufficient, for example if the rule is configured in a project file, or it can affect also other files.
+    private async Task<ImmutableArray<RuleIssue>> RemoveIncorrectEditsAsync(ImmutableArray<RuleIssue> issues, CancellationToken cancellationToken)
     {
         List<ConfigFileEdit> edits = issues.SelectMany(f => f.Edits).ToList();
 
         if (edits.Count == 0)
             return issues;
 
+        ILookup<string, string> overrides = await ProjectConfigEditor.FindOverridesAsync(_projects, _configuration, edits, cancellationToken);
         RulesConfiguration newConfiguration = await _loadConfiguration(ProjectConfigEditor.ApplyEdits(_projects, _configuration, edits));
 
         return issues
@@ -195,10 +196,22 @@ internal sealed class RuleIssueResolver
                     ? !newConfiguration.Conflicts.ContainsKey((issue.RuleId, issue.ConflictingRuleId))
                     : newConfiguration.GetRule(issue.RuleId).ProjectsWithoutRequiredOption.Count == 0;
 
-                return (isFixed)
-                    ? issue
-                    : AddReason(issue with { Edits = ImmutableArray<ConfigFileEdit>.Empty }, "It has to be done manually because the rule is configured in more places");
+                if (isFixed
+                    && !issue.Edits.Any(f => OverridesOtherFiles(issue, f, overrides)))
+                {
+                    return issue;
+                }
+
+                return AddReason(issue with { Edits = ImmutableArray<ConfigFileEdit>.Empty }, "It has to be done manually because the rule is configured in more places");
             })
             .ToImmutableArray();
+    }
+
+    // A rule can be disabled only in files where it contradicts the other rule.
+    private bool OverridesOtherFiles(RuleIssue issue, ConfigFileEdit edit, ILookup<string, string> overrides)
+    {
+        return (issue.Kind == RuleIssueKind.ConflictingRules)
+            ? overrides[_configuration.GetRuleId(edit)].Except(_configuration.Conflicts[(issue.RuleId, issue.ConflictingRuleId)].Files).Any()
+            : overrides.Contains(edit.Key);
     }
 }

@@ -11,5 +11,6 @@ internal enum RuleDecisionKind
     Conflict,
     LineEnding,
     OverridesConfiguration,
+    InvalidEntry,
     AnalyzerFailed,
 }

@@ -52,6 +52,10 @@ internal sealed class RulesConfigurator
             {
                 decisions.Add(rule.Id, new RuleDecision(rule, RuleDecisionKind.LineEnding));
             }
+            else if (_configuration.HasInvalidEntry(rule))
+            {
+                decisions.Add(rule.Id, new RuleDecision(rule, RuleDecisionKind.InvalidEntry));
+            }
             else
             {
                 rules.Add(rule);
@@ -115,12 +119,16 @@ internal sealed class RulesConfigurator
 
         foreach (RuleDecision decision in enabled)
         {
-            int count = findings[decision.Id].Count(f => decision.Rule.UnconfiguredFiles.Contains(f.FilePath));
+            RuleState rule = decision.Rule;
+            List<Finding> ruleFindings = findings[decision.Id].Where(f => rule.UnconfiguredFiles.Contains(f.FilePath)).ToList();
+
+            // Findings are tolerated only in files for which the value was selected.
+            bool isCompliant = ruleFindings.All(f => decision.OptionKey is not null && rule.FilesWithoutRequiredOption.Contains(f.FilePath));
 
             decisions[decision.Id] = decision with
             {
-                FindingCount = count,
-                Kind = (_mode == RulesConfigureMode.Suggest && decision.OptionKey is null && count > 0)
+                FindingCount = ruleFindings.Count,
+                Kind = (_mode == RulesConfigureMode.Suggest && !isCompliant)
                     ? RuleDecisionKind.HasFindings
                     : RuleDecisionKind.Enabled,
             };
@@ -218,7 +226,6 @@ internal sealed class RulesConfigurator
 
     /// <summary>
     /// Rejects rules whose new entries would change severity or option that is already configured for a source file.
-    /// It can happen if the existing entry is in .globalconfig or in a section that precedes the changed one.
     /// </summary>
     public async Task<ImmutableArray<RuleDecision>> RejectOverridesAsync(
         ImmutableArray<RuleDecision> decisions,
@@ -226,45 +233,12 @@ internal sealed class RulesConfigurator
         ImmutableArray<ConfigFileEdit> edits,
         CancellationToken cancellationToken = default)
     {
-        List<RuleDecision> enabled = decisions.Where(f => f.Kind == RuleDecisionKind.Enabled).ToList();
-        var rejectedIds = new HashSet<string>();
-        int i = 0;
-
-        foreach (Project newProject in ProjectConfigEditor.ApplyEdits(projects, _configuration, edits))
-        {
-            Project project = projects[i++];
-
-            foreach (Document document in project.Documents.Where(f => f.FilePath is not null && _configuration.IsSourceFile(f.FilePath)))
-            {
-                SyntaxTree tree = await document.GetSyntaxTreeAsync(cancellationToken);
-                SyntaxTree newTree = await newProject.GetDocument(document.Id).GetSyntaxTreeAsync(cancellationToken);
-                AnalyzerConfigOptions options = project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree);
-                AnalyzerConfigOptions newOptions = newProject.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(newTree);
-
-                foreach (RuleDecision decision in enabled)
-                {
-                    DiagnosticDescriptor descriptor = decision.Rule.Descriptor;
-
-                    bool isSeverityChanged = RulesConfiguration.IsConfigured(decision.Id, tree, project.CompilationOptions, cancellationToken)
-                        && descriptor.GetEffectiveSeverity(tree, project.CompilationOptions, cancellationToken)
-                            != descriptor.GetEffectiveSeverity(newTree, newProject.CompilationOptions, cancellationToken);
-
-                    bool isOptionChanged = decision.OptionKey is not null
-                        && options.TryGetValue(decision.OptionKey, out string value)
-                        && newOptions.TryGetValue(decision.OptionKey, out string newValue)
-                        && !string.Equals(value, newValue, StringComparison.OrdinalIgnoreCase);
-
-                    if (isSeverityChanged
-                        || isOptionChanged)
-                    {
-                        rejectedIds.Add(decision.Id);
-                    }
-                }
-            }
-        }
+        ILookup<string, string> overrides = await ProjectConfigEditor.FindOverridesAsync(projects, _configuration, edits, cancellationToken);
 
         return decisions
-            .Select(f => (rejectedIds.Contains(f.Id)) ? f with { Kind = RuleDecisionKind.OverridesConfiguration } : f)
+            .Select(f => (f.Kind == RuleDecisionKind.Enabled && (overrides.Contains(f.Id) || (f.OptionKey is not null && overrides.Contains(f.OptionKey))))
+                ? f with { Kind = RuleDecisionKind.OverridesConfiguration }
+                : f)
             .ToImmutableArray();
     }
 }

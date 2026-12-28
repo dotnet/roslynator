@@ -201,7 +201,7 @@ internal sealed class RulesAuditor
     {
         foreach (IGrouping<(string, string), ConfigEntry> grouping in GetActiveEntries(file)
             // Valid value is never removed in favor of an invalid one.
-            .Where(f => !file.IsOutsideSection(f) && !IsInvalid(f))
+            .Where(f => !file.IsOutsideSection(f) && !RoslynatorRules.IsInvalid(f))
             .GroupBy(f => (f.Section, f.Key)))
         {
             ConfigEntry last = grouping.Last();
@@ -234,7 +234,7 @@ internal sealed class RulesAuditor
                     file.Path,
                     entry.LineIndex);
             }
-            else if (!IsInvalid(entry))
+            else if (!RoslynatorRules.IsInvalid(entry))
             {
                 continue;
             }
@@ -257,15 +257,6 @@ internal sealed class RulesAuditor
                     entry.LineIndex);
             }
         }
-    }
-
-    private static bool IsInvalid(ConfigEntry entry)
-    {
-        if (entry.RuleId is not null)
-            return !RoslynatorRules.IsValidSeverity(entry.Value);
-
-        return RoslynatorRules.Options.TryGetValue(entry.Key, out AnalyzerOptionMetadata option)
-            && !RoslynatorRules.IsValidValue(option, entry.Value);
     }
 
     private IEnumerable<ConfigEntry> GetActiveEntries(ConfigFile file)
@@ -300,6 +291,9 @@ internal sealed class RulesAuditor
             {
                 ids.Add(rules[0].Rule.Descriptor.Id);
             }
+
+            // Entry with invalid value would override the new one.
+            ids.RemoveAll(id => _configuration.HasInvalidEntry(_configuration.GetRule(id)));
 
             string message = $"{key} is set but {string.Join(", ", rules.Select(f => f.Rule.Descriptor.Id))} is not enabled";
 

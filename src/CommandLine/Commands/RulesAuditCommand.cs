@@ -26,7 +26,7 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
     {
         WriteLine($"Audit '{GetFilePath(projectOrSolution)}'", ConsoleColors.Cyan, Verbosity.Minimal);
 
-        List<Project> projects = FilterProjects(projectOrSolution).ToList();
+        List<Project> projects = GetProjects(projectOrSolution).ToList();
         RulesConfiguration configuration = await LoadConfigurationAsync(projectOrSolution, projects, cancellationToken);
 
         if (configuration.Rules.Count == 0)

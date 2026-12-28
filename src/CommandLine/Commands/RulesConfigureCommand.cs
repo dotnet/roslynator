@@ -38,12 +38,18 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
     {
         WriteLine($"Configure rules in '{GetFilePath(projectOrSolution)}'", ConsoleColors.Cyan, Verbosity.Minimal);
 
-        List<Project> projects = FilterProjects(projectOrSolution).Where(f => f.Language == LanguageNames.CSharp).ToList();
+        List<Project> projects = GetProjects(projectOrSolution).Where(f => f.Language == LanguageNames.CSharp).ToList();
         RulesConfiguration configuration = await LoadConfigurationAsync(projectOrSolution, projects, cancellationToken);
 
         if (configuration.Rules.Count == 0)
         {
             WriteNoAnalyzers();
+            return new RulesConfigureCommandResult(CommandStatus.Fail, []);
+        }
+
+        if (configuration.SourceFiles.Count == 0)
+        {
+            WriteLine("No C# source files found.", Colors.Message_Warning, Verbosity.Quiet);
             return new RulesConfigureCommandResult(CommandStatus.Fail, []);
         }
 
@@ -232,7 +238,8 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             RuleDecisionKind.NoOccurrence => "Not enabled, there is no code that would show which style to use",
             RuleDecisionKind.Conflict => "Not enabled, another rule requires the opposite",
             RuleDecisionKind.LineEnding => "Not enabled, line endings can be changed by Git so choose the rule manually",
-            RuleDecisionKind.OverridesConfiguration => "Not enabled, it would change existing configuration of some files",
+            RuleDecisionKind.OverridesConfiguration => "Not enabled, it would change severity (including dotnet_analyzer_diagnostic) or option that is already configured for some files",
+            RuleDecisionKind.InvalidEntry => "Not enabled, severity or option of the rule has invalid value, run 'roslynator rules audit' to find it",
             RuleDecisionKind.AnalyzerFailed => "Not enabled, the analyzer failed",
             _ => throw new InvalidOperationException($"Unknown enum value '{kind}'."),
         };

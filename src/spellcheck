@@ -55,6 +55,7 @@ txt
 typeparam
 typeparamref
 undef
+vbproj
 vcxproj
 VSTHRD
 xvalue

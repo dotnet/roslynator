@@ -71,6 +71,18 @@ internal static class RoslynatorRules
 
     public static bool IsValidSeverity(string value) => Severities.Contains(value, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Determines whether an entry has a value that is not recognized, so the entry has no effect.
+    /// </summary>
+    public static bool IsInvalid(ConfigEntry entry)
+    {
+        if (entry.RuleId is not null)
+            return !IsValidSeverity(entry.Value);
+
+        return Options.TryGetValue(entry.Key, out AnalyzerOptionMetadata option)
+            && !IsValidValue(option, entry.Value);
+    }
+
     public static bool IsValidValue(AnalyzerOptionMetadata option, string value)
     {
         if (option.Values.Count > 0)

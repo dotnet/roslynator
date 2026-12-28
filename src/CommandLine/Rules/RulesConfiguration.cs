@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -27,7 +28,9 @@ internal sealed class RulesConfiguration
         ? StringComparer.Ordinal
         : StringComparer.OrdinalIgnoreCase;
 
-    private readonly string _rootDirectoryPath;
+    // Section for all files or for all C# files, for example [*.{cs,vb}]
+    private static readonly Regex _commonSectionRegex = new(@"^\*{1,2}(\.(cs|\{([^{}]+,)?\s*cs\s*(,[^{}]+)?\}))?$");
+
     private readonly string _repositoryDirectoryPath;
     private readonly FileSystemFilter _fileSystemFilter;
     private readonly Dictionary<string, RuleState> _rules = [];
@@ -51,7 +54,6 @@ internal sealed class RulesConfiguration
     /// <param name="fileSystemFilter">Filter of source files.</param>
     public RulesConfiguration(string rootDirectoryPath, FileSystemFilter fileSystemFilter = null)
     {
-        _rootDirectoryPath = rootDirectoryPath;
         _repositoryDirectoryPath = FindRepositoryDirectory(rootDirectoryPath) ?? rootDirectoryPath;
         _fileSystemFilter = fileSystemFilter;
     }
@@ -86,6 +88,16 @@ internal sealed class RulesConfiguration
     public RuleState GetRule(string id) => _rules[id];
 
     public bool TryGetRule(string id, out RuleState rule) => _rules.TryGetValue(id, out rule);
+
+    /// <summary>
+    /// Gets id of a rule whose severity is added or changed by an edit, or <c>null</c> if the edit is not related to severity.
+    /// </summary>
+    public string GetRuleId(ConfigFileEdit edit)
+    {
+        return (edit.LineIndex is not null)
+            ? _files[edit.FilePath].Entries.FirstOrDefault(f => f.LineIndex == edit.LineIndex)?.RuleId
+            : edit.RuleId;
+    }
 
     public string GetTitle(string id) => _rules[id].Descriptor.Title.ToString();
 
@@ -133,6 +145,16 @@ internal sealed class RulesConfiguration
             .ToList();
 
         return (paths.Count > 0) ? Join(paths) : null;
+    }
+
+    /// <summary>
+    /// Determines whether severity or a required option of a rule has a value that is not recognized. It could override a new entry.
+    /// </summary>
+    public bool HasInvalidEntry(RuleState rule)
+    {
+        return _files.Values.Any(file => file.Entries.Any(f => (f.RuleId == rule.Id || rule.RequiredOptions.Contains(f.Key))
+            && !file.IsOutsideSection(f)
+            && RoslynatorRules.IsInvalid(f)));
     }
 
     /// <summary>
@@ -184,7 +206,7 @@ internal sealed class RulesConfiguration
         List<ConfigSection> sections = _filesBySection
             .Where(f => string.Equals(f.Key.File.Path, configFilePath, _pathComparison)
                 && f.Value.Count == _sourceFiles.Count
-                && f.Key.Name.All(ch => ch != '/'))
+                && _commonSectionRegex.IsMatch(f.Key.Name))
             .Select(f => f.Key)
             .OrderBy(f => f.File.Entries.First(entry => entry.Section == f.Name).LineIndex)
             .ToList();
@@ -325,6 +347,7 @@ internal sealed class RulesConfiguration
         AnalyzerConfigOptions configOptions = project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree);
         var effectiveIds = new HashSet<string>();
         var configuredIds = new HashSet<string>();
+        var suppressedIds = new HashSet<string>();
 
         _sourceFiles.Add(tree.FilePath);
 
@@ -346,13 +369,17 @@ internal sealed class RulesConfiguration
                 configuredIds.Add(id);
                 rule.IsConfigured = true;
             }
+            else if (IsSuppressedInBulk(rule.Descriptor, configOptions))
+            {
+                suppressedIds.Add(id);
+            }
             else
             {
                 rule.UnconfiguredFiles.Add(tree.FilePath);
             }
 
             if (!rule.Descriptor.IsEffective(tree, compilationOptions, cancellationToken)
-                || (!configuredIds.Contains(id) && IsSuppressedInBulk(rule.Descriptor, configOptions)))
+                || suppressedIds.Contains(id))
             {
                 continue;
             }
@@ -389,7 +416,7 @@ internal sealed class RulesConfiguration
                     continue;
                 }
 
-                foreach (string id in context.RulesByOption[entry.Key].Select(f => f.Id).Where(f => configuredIds.Contains(f)))
+                foreach (string id in context.RulesByOption[entry.Key].Select(f => f.Id).Where(f => configuredIds.Contains(f) || suppressedIds.Contains(f)))
                 {
                     ConfigFileEdit edit = ConfigFileEdit.AddSeverity(section.File.Path, section.Name, id, "suggestion");
 
@@ -434,7 +461,20 @@ internal sealed class RulesConfiguration
         return value;
     }
 
-    public static bool IsConfigured(string id, SyntaxTree tree, CompilationOptions compilationOptions, CancellationToken cancellationToken)
+    /// <summary>
+    /// Gets severity of a rule that is decided by a user, or <c>null</c> if there is no such severity.
+    /// </summary>
+    public static ReportDiagnostic? GetConfiguredSeverity(DiagnosticDescriptor descriptor, SyntaxTree tree, Project project, CancellationToken cancellationToken)
+    {
+        if (IsConfigured(descriptor.Id, tree, project.CompilationOptions, cancellationToken))
+            return descriptor.GetEffectiveSeverity(tree, project.CompilationOptions, cancellationToken);
+
+        return (IsSuppressedInBulk(descriptor, project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree)))
+            ? ReportDiagnostic.Suppress
+            : null;
+    }
+
+    private static bool IsConfigured(string id, SyntaxTree tree, CompilationOptions compilationOptions, CancellationToken cancellationToken)
     {
         SyntaxTreeOptionsProvider provider = compilationOptions.SyntaxTreeOptionsProvider;
 
@@ -525,7 +565,7 @@ internal sealed class RulesConfiguration
     private bool IsUserDirectory(string directoryPath, string projectDirectoryPath)
     {
         return IsSameOrSubdirectory(projectDirectoryPath, directoryPath)
-            || IsSameOrSubdirectory(_rootDirectoryPath, directoryPath);
+            || IsSameOrSubdirectory(_repositoryDirectoryPath, directoryPath);
     }
 
     private static bool IsSameOrSubdirectory(string directoryPath, string otherDirectoryPath)
