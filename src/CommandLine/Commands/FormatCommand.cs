@@ -36,7 +36,9 @@ internal class FormatCommand : MSBuildWorkspaceCommand<FormatCommandResult>
         {
             Project project = projectOrSolution.AsProject();
 
-            formattedDocuments = await FormatProjectAsync(project, options, cancellationToken);
+            formattedDocuments = (IsProjectSupported(project))
+                ? await FormatProjectAsync(project, options, cancellationToken)
+                : ImmutableArray<DocumentId>.Empty;
         }
         else
         {
@@ -56,7 +58,7 @@ internal class FormatCommand : MSBuildWorkspaceCommand<FormatCommandResult>
 
         Stopwatch stopwatch = Stopwatch.StartNew();
 
-        ImmutableArray<Project> projects = FilterProjects(solution).ToImmutableArray();
+        ImmutableArray<Project> projects = FilterProjects(solution).Where(f => IsProjectSupported(f)).ToImmutableArray();
 
         var changedDocuments = new ConcurrentDictionary<DocumentId, Document>();
 

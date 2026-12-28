@@ -533,6 +533,9 @@ internal static class SymbolUtility
     // https://docs.microsoft.com/cs-cz/dotnet/csharp/programming-guide/main-and-command-args/
     public static bool CanBeEntryPoint(IMethodSymbol methodSymbol)
     {
+        if (methodSymbol.Name == WellKnownMemberNames.TopLevelStatementsEntryPointMethodName)
+            return true;
+
         if (methodSymbol.IsStatic
             && string.Equals(methodSymbol.Name, "Main", StringComparison.Ordinal)
             && methodSymbol.ContainingType?.TypeKind.Is(TypeKind.Class, TypeKind.Struct) == true

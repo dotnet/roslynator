@@ -161,8 +161,9 @@ public class DocumentationGenerator
         {
             IEnumerable<INamedTypeSymbol> typeSymbols = DocumentationModel.Types.Where(f => !Options.ShouldBeIgnored(f));
 
+            // GetContainingNamespaces does not return global namespace
             foreach (INamespaceSymbol namespaceSymbol in typeSymbols
-                .SelectMany(f => f.GetContainingNamespaces())
+                .SelectMany(f => f.GetContainingNamespaces().Prepend(f.ContainingNamespace))
                 .Distinct(MetadataNameEqualityComparer<INamespaceSymbol>.Instance))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -345,7 +346,8 @@ public class DocumentationGenerator
             writer.WriteHeading(
                 1,
                 namespaceSymbol,
-                ((Options.IgnoredTitleParts & SymbolTitleParts.ContainingNamespace) != 0)
+                ((Options.IgnoredTitleParts & SymbolTitleParts.ContainingNamespace) != 0
+                    && !namespaceSymbol.IsGlobalNamespace)
                     ? TypeSymbolDisplayFormats.Name
                     : TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces,
                 addLink: false,

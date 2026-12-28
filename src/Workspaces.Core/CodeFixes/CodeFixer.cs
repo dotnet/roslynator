@@ -96,17 +96,17 @@ internal class CodeFixer
 
     public async Task<ProjectFixResult> FixProjectAsync(Project project, CancellationToken cancellationToken = default)
     {
-        (ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<CodeFixProvider> fixers) = _analyzerLoader.GetAnalyzersAndFixers(project: project);
-
-        FixResult fixResult = await FixProjectAsync(project, analyzers, fixers, cancellationToken).ConfigureAwait(false);
-
-        project = CurrentSolution.GetProject(project.Id)!;
-
         if (!project.SupportsCompilation)
         {
             WriteLine($"  Project '{project.Name}' does not support compilation", Verbosity.Normal);
             return ProjectFixResult.Skipped;
         }
+
+        (ImmutableArray<DiagnosticAnalyzer> analyzers, ImmutableArray<CodeFixProvider> fixers) = _analyzerLoader.GetAnalyzersAndFixers(project: project);
+
+        FixResult fixResult = await FixProjectAsync(project, analyzers, fixers, cancellationToken).ConfigureAwait(false);
+
+        project = CurrentSolution.GetProject(project.Id)!;
 
         Compilation compilation = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
 
