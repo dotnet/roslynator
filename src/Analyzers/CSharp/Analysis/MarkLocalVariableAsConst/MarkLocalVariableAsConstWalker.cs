@@ -30,8 +30,11 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
 
     public override void VisitAssignedExpression(ExpressionSyntax expression)
     {
-        if (IsLocalReference(expression))
+        if (IsLocalReference(expression)
+            || IsMemberOfValueTypeLocal(expression))
+        {
             Result = true;
+        }
     }
 
     public override void VisitArgument(ArgumentSyntax node)
@@ -73,6 +76,14 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
             return symbol.ContainingType.ExtensionParameter;
 #endif
         return (symbol as IMethodSymbol)?.ReducedFrom?.Parameters.FirstOrDefault();
+    }
+
+    // Extension property can be assigned through a variable of a value type but not through a constant (CS0131).
+    private bool IsMemberOfValueTypeLocal(ExpressionSyntax expression)
+    {
+        return expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax identifierName }
+            && IsLocalReference(identifierName)
+            && Identifiers[identifierName.Identifier.ValueText].Type.IsValueType;
     }
 
     private bool IsLocalReference(SyntaxNode node)

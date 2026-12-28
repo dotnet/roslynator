@@ -283,5 +283,68 @@ public class C
 }
 """);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task TestNoDiagnostic_AssignedExtensionBlockProperty_ValueType()
+    {
+        await VerifyNoDiagnosticAsync("""
+public static class E
+{
+    extension(int s)
+    {
+        public int P { get => 0; set { } }
+    }
+}
+
+public class C
+{
+    public void M()
+    {
+        int a = 1;
+        a.P = 1;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task Test_AssignedExtensionBlockProperty_ReferenceType()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+public static class E
+{
+    extension(string s)
+    {
+        public int P { get => 0; set { } }
+    }
+}
+
+public class C
+{
+    public void M()
+    {
+        [|string|] a = "a";
+        a.P = 1;
+    }
+}
+""", """
+public static class E
+{
+    extension(string s)
+    {
+        public int P { get => 0; set { } }
+    }
+}
+
+public class C
+{
+    public void M()
+    {
+        const string a = "a";
+        a.P = 1;
+    }
+}
+""");
+    }
 #endif
 }
