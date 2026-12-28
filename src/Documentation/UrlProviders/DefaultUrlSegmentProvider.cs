@@ -39,6 +39,7 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
                 return ImmutableArray.Create(WellKnownNames.GlobalNamespaceName);
         }
 
+        // all names are joined into a single segment, e.g. 'N.C.M' instead of 'N/C/M'
         bool isSingleSegment = FilesLayout == FilesLayout.FlatNamespaces && CommonNamespaces.Count == 0;
 
         ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>();
