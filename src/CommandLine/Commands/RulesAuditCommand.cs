@@ -41,20 +41,14 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
 
         WriteLine($"Audit '{filePath}'", ConsoleColors.Cyan, Verbosity.Minimal);
 
-        // Other projects can depend on configuration which seems to be unused.
-        bool isPartial = projectOrSolution.IsProject
-            || Options.Projects.Any()
-            || Options.IgnoredProjects.Any()
-            || Options.Include.Any()
-            || Options.Exclude.Any();
-
-        var auditor = new RulesAuditor(rootDirectoryPath, isPartial, FileSystemFilter);
+        var auditor = new RulesAuditor(rootDirectoryPath, FileSystemFilter);
 
         foreach (Project project in FilterProjects(projectOrSolution))
         {
             await auditor.AddProjectAsync(
                 project,
                 analyzerLoader.GetAnalyzers(project).SelectMany(f => f.SupportedDiagnostics),
+                isComplete: ProjectLoadChecker.IsLoadedAndRestored(project),
                 cancellationToken);
         }
 
@@ -67,6 +61,7 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
         ImmutableArray<RuleIssue> issues = auditor.GetIssues();
 
         WriteIssues(issues, auditor);
+        WriteRestrictions(issues);
         WriteUnknownRules(auditor.UnknownRules);
 
         int fixedCount = 0;
@@ -115,14 +110,28 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
             RuleIssueKind.RuleWithoutAnalyzer => "Configured rules with no matching analyzer",
             RuleIssueKind.DuplicateKey => "Duplicate keys",
             RuleIssueKind.EntryOutsideSection => "Entries outside of a section",
+            RuleIssueKind.InvalidSeverity => "Invalid severities",
             RuleIssueKind.InvalidOptionValue => "Invalid option values",
             RuleIssueKind.IneffectiveOption => "Options of disabled rules",
             RuleIssueKind.MissingRequiredOption => "Missing required options",
             RuleIssueKind.ConflictingRules => "Conflicting rules",
+            RuleIssueKind.UndecidedOption => "Rules enabled by default, required option not configured",
             RuleIssueKind.PartiallyConfiguredRule => "Rules disabled by default, configured only for some files",
             RuleIssueKind.UndecidedRule => "Rules disabled by default, not configured",
             _ => throw new InvalidOperationException($"Unknown enum value '{kind}'."),
         };
+    }
+
+    private static void WriteRestrictions(ImmutableArray<RuleIssue> issues)
+    {
+        foreach (string restriction in issues
+            .Select(f => f.Restriction)
+            .Where(f => f is not null)
+            .Distinct())
+        {
+            WriteLine(Verbosity.Normal);
+            WriteLine(restriction, Colors.Message_Warning, Verbosity.Normal);
+        }
     }
 
     private static void WriteUnknownRules(IEnumerable<string> ids)
@@ -182,8 +191,8 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
 
         if (undecidedCount > 0)
         {
-            WriteLine($"{undecidedCount} {((undecidedCount == 1) ? "rule" : "rules")} disabled by default and not fully configured", ConsoleColors.Green, Verbosity.Minimal);
-            WriteLine("Enable a rule or set its severity to 'none' to exclude it from the audit.", Verbosity.Normal);
+            WriteLine($"{undecidedCount} {((undecidedCount == 1) ? "rule" : "rules")} not fully configured", ConsoleColors.Green, Verbosity.Minimal);
+            WriteLine("Configure a rule or set its severity to 'none' to exclude it from the audit.", Verbosity.Normal);
         }
     }
 }

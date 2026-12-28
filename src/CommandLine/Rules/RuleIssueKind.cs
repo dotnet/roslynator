@@ -7,10 +7,12 @@ internal enum RuleIssueKind
     RuleWithoutAnalyzer,
     DuplicateKey,
     EntryOutsideSection,
+    InvalidSeverity,
     InvalidOptionValue,
     IneffectiveOption,
     MissingRequiredOption,
     ConflictingRules,
+    UndecidedOption,
     PartiallyConfiguredRule,
     UndecidedRule,
 }

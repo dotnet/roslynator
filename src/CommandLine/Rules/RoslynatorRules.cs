@@ -36,6 +36,11 @@ internal static class RoslynatorRules
     public static ImmutableHashSet<string> SupplementaryOptions { get; } = ["roslynator_tab_length"];
 
     /// <summary>
+    /// Severities that are recognized by the compiler.
+    /// </summary>
+    public static ImmutableArray<string> Severities { get; } = ["none", "silent", "suggestion", "warning", "error", "default"];
+
+    /// <summary>
     /// Pairs of analyzers where one analyzer reports code that is required by the other one.
     /// </summary>
     public static ImmutableArray<(string Id1, string Id2)> Conflicts { get; } =
@@ -57,6 +62,8 @@ internal static class RoslynatorRules
     public static bool HasRoslynatorPrefix(string id) => _idWithAnyNumberRegex.IsMatch(id);
 
     public static bool IsRemoved(AnalyzerMetadata analyzer) => analyzer.Status != AnalyzerStatus.Enabled;
+
+    public static bool IsValidSeverity(string value) => Severities.Contains(value, StringComparer.OrdinalIgnoreCase);
 
     public static bool IsValidValue(AnalyzerOptionMetadata option, string value)
     {

@@ -160,7 +160,7 @@ internal sealed class ConfigFile
     }
 
     // Keeps severities together and sorted by id. If there are no severities in the section, the new one is placed after the option.
-    private int GetInsertionLine(ConfigFileEdit edit)
+    public int GetInsertionLine(ConfigFileEdit edit)
     {
         string section = Entries.First(f => f.LineIndex == edit.LineIndex).Section;
 
@@ -192,6 +192,18 @@ internal sealed class ConfigFile
     }
 
     public static void Update(string path, IEnumerable<ConfigFileEdit> edits)
+    {
+        try
+        {
+            UpdateCore(path, edits);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UserErrorException($"Cannot update file '{path}': {ex.Message}", ex);
+        }
+    }
+
+    private static void UpdateCore(string path, IEnumerable<ConfigFileEdit> edits)
     {
         byte[] bytes = File.ReadAllBytes(path);
         string text;

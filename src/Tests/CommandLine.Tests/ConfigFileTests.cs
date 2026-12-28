@@ -10,6 +10,27 @@ namespace Roslynator.CommandLine.Tests;
 public static class ConfigFileTests
 {
     [Fact]
+    public static void Update_ReadOnlyFile_ThrowsUserError()
+    {
+        string path = Path.GetTempFileName();
+
+        try
+        {
+            File.WriteAllText(path, "[*.cs]\na = b\n");
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+
+            UserErrorException exception = Assert.Throws<UserErrorException>(() => ConfigFile.Update(path, [new ConfigFileEdit(path, 1)]));
+
+            Assert.Contains(path, exception.Message);
+        }
+        finally
+        {
+            File.SetAttributes(path, FileAttributes.Normal);
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public static void Parse_ReadsEntries()
     {
         var file = ConfigFile.Parse(

@@ -23,7 +23,7 @@ public sealed class RulesAuditCommandLineOptions : MSBuildCommandLineOptions
 
     [Option(
         longName: "fail-on-issues",
-        HelpText = "Return non-zero exit code if there are issues that are not fixed. Rules without configured severity are not considered as issues.")]
+        HelpText = "Return non-zero exit code if there are issues that are not fixed. Rules that are not configured are not considered as issues.")]
     public bool FailOnIssues { get; set; }
 
     [Option(

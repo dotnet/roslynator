@@ -360,6 +360,161 @@ public static class RulesAuditorTests
         Assert.Equal(["RCS1999"], auditor.UnknownRules);
     }
 
+    [Theory]
+    [InlineData("A/A.csproj", true)]
+    [InlineData("A/A.csproj;B/B.csproj", false)]
+    [InlineData("A/A.csproj;B/B.vbproj", false)]
+    [InlineData("A/A.csproj;A/obj/B.csproj;.hidden/B.csproj", true)]
+    [InlineData("A/A.csproj;B/B.csproj;B/.git", true)]
+    public static async Task FileUsedByProjectThatIsNotAudited_IsNotChanged(string files, bool isFixable)
+    {
+        ImmutableArray<RuleIssue> issues = await AuditSharedConfigAsync(files);
+
+        AssertSharedConfig(issues, isFixable);
+    }
+
+    [Fact]
+    public static async Task FileNotAppliedToNestedRoot_IsChanged()
+    {
+        AssertSharedConfig(await AuditSharedConfigAsync("A/A.csproj;B/B.csproj;B/.editorconfig"), isFixable: true);
+    }
+
+    [Fact]
+    public static async Task ProjectThatIsNotRestored_FileIsNotChanged()
+    {
+        AssertSharedConfig(await AuditSharedConfigAsync("A/A.csproj", isComplete: false), isFixable: false);
+    }
+
+    [Fact]
+    public static async Task SourceFilesExcluded_RuleIsNotEnabled()
+    {
+        ImmutableArray<RuleIssue> issues = await AuditSharedConfigAsync(
+            "A/A.csproj",
+            fileSystemFilter: FileSystemFilter.CreateOrDefault([], ["**/B.cs"]));
+
+        RuleIssue issue = Assert.Single(issues, f => f.Kind == RuleIssueKind.IneffectiveOption);
+        Assert.Empty(issue.Edits);
+        Assert.NotNull(issue.Restriction);
+
+        // Removed rule does not depend on source files.
+        Assert.Single(Assert.Single(issues, f => f.Kind == RuleIssueKind.RuleWithoutAnalyzer).Edits);
+    }
+
+    [Theory]
+    [InlineData("[sub/*.cs]\ndotnet_diagnostic.RCS1078.severity = none\n[*.cs]\nroslynator_empty_string_style = literal", false)]
+    [InlineData("[*.cs]\nroslynator_empty_string_style = literal\n[sub/*.cs]\ndotnet_diagnostic.RCS1078.severity = none", true)]
+    public static async Task RuleDisabledForSomeFiles_IsNotOverridden(string config, bool isFixable)
+    {
+        ImmutableArray<RuleIssue> issues = await AuditAsync(
+            [(".editorconfig", config)],
+            ["A.cs", "sub/B.cs"],
+            noWarn: null,
+            ("RCS1078", false));
+
+        RuleIssue issue = Assert.Single(issues, f => f.Kind == RuleIssueKind.IneffectiveOption);
+        Assert.Equal(isFixable, issue.Edits.Any());
+        Assert.Equal(!isFixable, issue.Message.Contains("override"));
+    }
+
+    [Fact]
+    public static async Task RuleDisabledInNestedFile_RuleIsEnabledInParentFile()
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync(
+            [
+                (".editorconfig", "[*.cs]\nroslynator_empty_string_style = literal"),
+                ("sub/.editorconfig", "[*.cs]\ndotnet_diagnostic.RCS1078.severity = none"),
+            ],
+            ["A.cs", "sub/B.cs"],
+            noWarn: null,
+            ("RCS1078", false)));
+
+        Assert.Equal("RCS1078", Assert.Single(issue.Edits).EnabledRuleId);
+    }
+
+    [Theory]
+    [InlineData("dotnet_diagnostic.RCS1001.severity = error\ndotnet_diagnostic.RCS1001.severity = eror", RuleIssueKind.InvalidSeverity)]
+    [InlineData("roslynator_empty_string_style = literal\nroslynator_empty_string_style = litral", RuleIssueKind.InvalidOptionValue)]
+    public static async Task DuplicateKeyWithInvalidValue_ValidValueIsPreserved(string config, object kind)
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync(config, ("RCS1001", true)));
+
+        Assert.Equal((RuleIssueKind)kind, issue.Kind);
+        Assert.Equal(2, issue.LineIndex);
+        Assert.Empty(issue.Edits);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("dotnet_analyzer_diagnostic.severity = warning")]
+    public static async Task RequiredOptionOfRuleEnabledByDefault_IsUndecided(string config)
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync(config, ("RCS1254", true)));
+
+        Assert.Equal((RuleIssueKind.UndecidedOption, "RCS1254"), (issue.Kind, issue.RuleId));
+        Assert.True(issue.IsUndecided);
+    }
+
+    [Fact]
+    public static async Task OptionalOptionOfRuleThatRequiresAnotherOption_RuleIsNotEnabled()
+    {
+        ImmutableArray<RuleIssue> issues = await AuditAsync(
+            "roslynator_use_var_instead_of_implicit_object_creation = true",
+            ("RCS1250", false));
+
+        Assert.Empty(Assert.Single(issues, f => f.Kind == RuleIssueKind.IneffectiveOption).Edits);
+        Assert.Contains(issues, f => f.Kind == RuleIssueKind.UndecidedRule);
+    }
+
+    // Creates files on a disk because projects that are not audited are searched there.
+    private static async Task<ImmutableArray<RuleIssue>> AuditSharedConfigAsync(
+        string files,
+        bool isComplete = true,
+        FileSystemFilter fileSystemFilter = null)
+    {
+        string root = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, ".git"));
+
+            if (fileSystemFilter is not null)
+                fileSystemFilter.RootDirectoryPath = root;
+
+            foreach (string file in files.Split(';'))
+            {
+                string path = GetPath(file, root);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, (Path.GetFileName(path) == ".editorconfig") ? "root = true" : "");
+            }
+
+            RulesAuditor auditor = await CreateAuditorAsync(
+                root,
+                [(".editorconfig", "[*.cs]\nroslynator_empty_string_style = literal\ndotnet_diagnostic.RCS0004.severity = none\nindent_size = 4\ndotnet_diagnostic.RCS1001.severity = none\ndotnet_diagnostic.RCS1001.severity = error")],
+                ["A/A.cs", "A/B.cs"],
+                [("RCS1078", false), ("RCS1001", true)],
+                projectPath: "A/A.csproj",
+                isComplete: isComplete,
+                fileSystemFilter: fileSystemFilter);
+
+            return auditor.GetIssues();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void AssertSharedConfig(ImmutableArray<RuleIssue> issues, bool isFixable)
+    {
+        Assert.Equal(
+            [RuleIssueKind.RuleWithoutAnalyzer, RuleIssueKind.DuplicateKey, RuleIssueKind.IneffectiveOption],
+            issues.Select(f => f.Kind));
+
+        // Overridden line can be always removed.
+        Assert.Equal([isFixable, true, isFixable], issues.Select(f => f.Edits.Any()));
+        Assert.Equal([!isFixable, false, !isFixable], issues.Select(f => f.Restriction is not null));
+    }
+
     private static string Fix(string config, IEnumerable<RuleIssue> issues)
     {
         const string header = "[*.cs]\n";
@@ -387,6 +542,19 @@ public static class RulesAuditorTests
         string noWarn,
         params (string Id, bool IsEnabledByDefault)[] rules)
     {
+        return await CreateAuditorAsync(_root, configFiles, sourceFiles, rules, noWarn);
+    }
+
+    private static async Task<RulesAuditor> CreateAuditorAsync(
+        string root,
+        (string Path, string Text)[] configFiles,
+        string[] sourceFiles,
+        (string Id, bool IsEnabledByDefault)[] rules,
+        string noWarn = null,
+        string projectPath = "A.csproj",
+        bool isComplete = true,
+        FileSystemFilter fileSystemFilter = null)
+    {
         using var workspace = new AdhocWorkspace();
 
         var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
@@ -402,23 +570,24 @@ public static class RulesAuditorTests
             "A",
             "A",
             LanguageNames.CSharp,
-            filePath: GetPath("A.csproj"),
+            filePath: GetPath(projectPath, root),
             compilationOptions: compilationOptions));
 
         foreach (string path in sourceFiles)
-            solution = solution.AddDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), "class C { }", filePath: GetPath(path));
+            solution = solution.AddDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), "class C { }", filePath: GetPath(path, root));
 
         foreach ((string path, string text) in configFiles)
-            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), SourceText.From(text), filePath: GetPath(path));
+            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), SourceText.From(text), filePath: GetPath(path, root));
 
-        var auditor = new RulesAuditor(_root);
+        var auditor = new RulesAuditor(root, fileSystemFilter);
 
         await auditor.AddProjectAsync(
             solution.GetProject(projectId),
-            rules.Select(f => new DiagnosticDescriptor(f.Id, f.Id, f.Id, "Roslynator", DiagnosticSeverity.Info, f.IsEnabledByDefault)));
+            rules.Select(f => new DiagnosticDescriptor(f.Id, f.Id, f.Id, "Roslynator", DiagnosticSeverity.Info, f.IsEnabledByDefault)),
+            isComplete);
 
         return auditor;
     }
 
-    private static string GetPath(string path) => Path.GetFullPath(Path.Combine(_root, path));
+    private static string GetPath(string path, string root = null) => Path.GetFullPath(Path.Combine(root ?? _root, path));
 }
