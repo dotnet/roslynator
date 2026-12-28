@@ -31,41 +31,26 @@ public sealed class RulesConfigureCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task ConfigFileIsUsedOnlyByAnalyzedProject_FileIsUpdated()
+    public async Task FileIsUpdated()
     {
         Assert.Equal(CommandStatus.Success, await ExecuteAsync(CreateProject()));
         Assert.Contains("dotnet_diagnostic.RCS1056.severity = suggestion", ReadConfig());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ConfigFileIsUsedByOtherProject_FileIsNotUpdated(bool dryRun)
+    [Fact]
+    public async Task DryRun_FileIsNotUpdated()
+    {
+        Assert.Equal(CommandStatus.Success, await ExecuteAsync(CreateProject(), new RulesConfigureCommandLineOptions() { DryRun = true }));
+        Assert.Equal(Config, ReadConfig());
+    }
+
+    [Fact]
+    public async Task ConfigFileIsUsedByOtherProject_FileIsUpdated()
     {
         WriteFile("B/B.csproj", "");
 
-        Assert.Equal(
-            (dryRun) ? CommandStatus.Success : CommandStatus.Fail,
-            await ExecuteAsync(CreateProject(), new RulesConfigureCommandLineOptions() { DryRun = dryRun }));
-
-        Assert.Equal(Config, ReadConfig());
-    }
-
-    [Fact]
-    public async Task ProjectIsNotRestored_FileIsNotUpdated()
-    {
-        Assert.Equal(CommandStatus.Fail, await ExecuteAsync(CreateProject(isRestored: false)));
-        Assert.Equal(Config, ReadConfig());
-    }
-
-    [Fact]
-    public async Task SourceFileIsExcluded_FileIsNotUpdated()
-    {
-        FileSystemFilter filter = FileSystemFilter.CreateOrDefault([], ["**/C2.cs"]);
-        filter.RootDirectoryPath = _directoryPath;
-
-        Assert.Equal(CommandStatus.Fail, await ExecuteAsync(CreateProject(), fileSystemFilter: filter));
-        Assert.Equal(Config, ReadConfig());
+        Assert.Equal(CommandStatus.Success, await ExecuteAsync(CreateProject()));
+        Assert.Contains("dotnet_diagnostic.RCS1056.severity = suggestion", ReadConfig());
     }
 
     [Fact]
@@ -82,24 +67,22 @@ public sealed class RulesConfigureCommandTests : IDisposable
 
     private static async Task<CommandStatus> ExecuteAsync(
         Project project,
-        RulesConfigureCommandLineOptions options = null,
-        FileSystemFilter fileSystemFilter = null)
+        RulesConfigureCommandLineOptions options = null)
     {
         options ??= new RulesConfigureCommandLineOptions();
         options.AnalyzerAssemblies = new string[] { typeof(RemoveBracesAnalyzer).Assembly.Location };
         options.IgnoreAnalyzerReferences = true;
 
-        var command = new RulesConfigureCommand(options, RulesConfigureMode.Suggest, RuleSeverity.Suggestion, default, fileSystemFilter);
+        var command = new RulesConfigureCommand(options, RulesConfigureMode.Suggest, RuleSeverity.Suggestion, default, fileSystemFilter: null);
 
         return (await command.ExecuteAsync(new ProjectOrSolution(project))).Status;
     }
 
-    private Project CreateProject(bool isRestored = true)
+    private Project CreateProject()
     {
         string projectPath = WriteFile("A/A.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
 
-        if (isRestored)
-            WriteFile("A/obj/project.assets.json", "{}");
+        WriteFile("A/obj/project.assets.json", "{}");
 
         ProjectId projectId = ProjectId.CreateNewId();
 

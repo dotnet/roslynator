@@ -66,13 +66,6 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             return new RulesConfigureCommandResult(CommandStatus.Success, []);
         }
 
-        if (configFilePath is not null
-            && !VerifyNoOtherUsages(configFilePath, configuration)
-            && !Options.DryRun)
-        {
-            return new RulesConfigureCommandResult(CommandStatus.Fail, []);
-        }
-
         WriteLine($"Analyze code to decide about {FormatCount(ruleCount, "rule", "rules")} without configuration...", Verbosity.Minimal);
 
         await WriteCompilationErrorsAsync(projects, cancellationToken);
@@ -97,91 +90,36 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             edits = RulesConfigurator.GetEdits(decisions, configFilePath, section, severity);
         }
 
-        WriteDecisions(decisions, configuration);
+        List<RuleDecision> enabled = decisions.Where(f => f.Kind == RuleDecisionKind.Enabled).ToList();
+
+        bool isUpdated = !Options.DryRun && edits.Any();
+
+        if (isUpdated)
+            ConfigFile.Update(configFilePath, edits, configuration.FindConfigFile(configFilePath));
+
+        WriteEnabledRules(enabled, configuration, configFilePath, isUpdated);
+        WriteOtherRules(decisions, configuration);
         WriteUnknownRules(configuration.UnknownRules);
 
-        int enabledCount = decisions.Count(f => f.Kind == RuleDecisionKind.Enabled);
-
-        if (enabledCount > 0)
+        if (enabled.Count > 0)
         {
-            WriteBuildWarning(decisions, projects);
+            WriteBuildWarning(enabled, projects);
+
+            if (configFilePath is null)
+            {
+                WriteLine(Verbosity.Quiet);
+                WriteLine("There is no .editorconfig in the repository that is applied to all source files. Use option '--config-file' to specify a file, it will be created if it does not exist.", Colors.Message_Warning, Verbosity.Quiet);
+
+                if (!Options.DryRun)
+                    return new RulesConfigureCommandResult(CommandStatus.Fail, decisions);
+            }
+            else
+            {
+                WriteOtherProjects(configFilePath, configuration);
+            }
         }
-
-        WriteLine(Verbosity.Minimal);
-
-        if (configFilePath is null
-            && enabledCount > 0)
-        {
-            WriteLine("There is no .editorconfig in the repository that is applied to all source files. Use option '--config-file' to specify a file, it will be created if it does not exist.", Colors.Message_Warning, Verbosity.Quiet);
-
-            if (!Options.DryRun)
-                return new RulesConfigureCommandResult(CommandStatus.Fail, decisions);
-        }
-
-        string summary = $"{FormatCount(enabledCount, "rule", "rules")} {((Options.DryRun) ? "would be enabled" : "enabled")}, {decisions.Length - enabledCount} left without configuration";
-
-        if (Options.DryRun)
-        {
-            summary += " (dry run, no file was changed)";
-        }
-        else if (edits.Any())
-        {
-            ConfigFile.Update(configFilePath, edits, configuration.FindConfigFile(configFilePath));
-            summary += $", updated '{configuration.GetDisplayPath(configFilePath)}'";
-        }
-
-        WriteLine(summary, ConsoleColors.Green, Verbosity.Minimal);
-
-        if (enabledCount < decisions.Length)
-            WriteLine("Set severity of a rule to 'none' if you do not want to use it. The rule will not be offered again.", Verbosity.Normal);
 
         return new RulesConfigureCommandResult(CommandStatus.Success, decisions);
-    }
-
-    // Rules must not be enabled in code that was not analyzed.
-    private bool VerifyNoOtherUsages(string configFilePath, RulesConfiguration configuration)
-    {
-        ImmutableArray<string> projects = configuration.GetOtherProjects(configFilePath);
-        string displayPath = configuration.GetDisplayPath(configFilePath);
-        var advices = new List<string>();
-
-        if (projects.Any())
-        {
-            WriteLine(Verbosity.Quiet);
-            WriteLine($"File '{displayPath}' is also used by projects that are not analyzed:", Colors.Message_Warning, Verbosity.Quiet);
-
-            foreach (string path in projects)
-                WriteLine($"  {configuration.GetDisplayPath(path)}{((configuration.IsIncompleteProject(path)) ? " (not loaded or not restored)" : "")}", Verbosity.Quiet);
-
-            if (projects.Any(f => configuration.IsIncompleteProject(f)))
-                advices.Add("Run 'dotnet restore' and check that all projects can be loaded.");
-
-            if (projects.Any(f => !configuration.IsIncompleteProject(f)))
-                advices.Add($"Run the command on a solution that contains all these projects or use option '--{OptionNames.ConfigFile}' to specify .editorconfig that is used only by analyzed projects.");
-        }
-
-        if (configuration.HasExcludedSourceFiles(configFilePath))
-        {
-            WriteLine(Verbosity.Quiet);
-            WriteLine($"File '{displayPath}' is also used by source files that are excluded from the analysis.", Colors.Message_Warning, Verbosity.Quiet);
-
-            advices.Add($"Do not exclude source files or use option '--{OptionNames.ConfigFile}' to specify .editorconfig that is used only by analyzed source files.");
-        }
-
-        if (advices.Count == 0)
-            return true;
-
-        WriteLine(Verbosity.Quiet);
-
-        if (!Options.DryRun)
-            WriteLine("No file was changed because rules would be enabled also in code that was not analyzed.", Colors.Message_Warning, Verbosity.Quiet);
-
-        foreach (string advice in advices)
-            WriteLine(advice, Verbosity.Quiet);
-
-        WriteLine(Verbosity.Quiet);
-
-        return false;
     }
 
     private bool TryGetConfigFile(RulesConfiguration configuration, out string path)
@@ -245,47 +183,80 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             WriteLine($"Results can be inaccurate because these projects have compilation errors: {string.Join(", ", names)}", Colors.Message_Warning, Verbosity.Minimal);
     }
 
-    private static void WriteDecisions(ImmutableArray<RuleDecision> decisions, RulesConfiguration configuration)
+    private static void WriteEnabledRules(List<RuleDecision> decisions, RulesConfiguration configuration, string configFilePath, bool isUpdated)
     {
-        foreach (IGrouping<RuleDecisionKind, RuleDecision> grouping in decisions.GroupBy(f => f.Kind).OrderBy(f => f.Key))
+        WriteLine(Verbosity.Minimal);
+
+        if (decisions.Count == 0)
         {
-            WriteLine(Verbosity.Normal);
-            WriteLine($"{GetHeading(grouping.Key)} ({grouping.Count()}):", ConsoleColors.Yellow, Verbosity.Normal);
+            WriteLine("There are no rules to enable", ConsoleColors.Green, Verbosity.Minimal);
+            return;
+        }
 
-            foreach (RuleDecision decision in grouping)
-            {
-                WriteLine($"  {decision.Id} {configuration.GetTitle(decision.Id)}{GetDetails(decision)}", Verbosity.Normal);
+        string text = $"{FormatCount(decisions.Count, "rule", "rules")} {((isUpdated) ? "enabled" : "would be enabled")}";
 
-                if (decision.Kind == RuleDecisionKind.Enabled)
-                {
-                    if (decision.OptionKey is not null)
-                        WriteLine($"    {decision.OptionKey} = {decision.OptionValue}", Verbosity.Normal);
+        if (configFilePath is not null)
+            text += $" in '{configuration.GetDisplayPath(configFilePath)}'";
 
-                    if (decision.KeepsSeverity)
-                        WriteLine("    Only the option is added, severity is set by dotnet_analyzer_diagnostic", Verbosity.Normal);
+        WriteLine(text + ":", ConsoleColors.Green, Verbosity.Minimal);
 
-                    string files = configuration.GetConfiguredFiles(decision.Id);
+        foreach (RuleDecision decision in decisions)
+        {
+            WriteLine($"  {decision.Id} {configuration.GetTitle(decision.Id)}{GetDetails(decision)}", Verbosity.Normal);
 
-                    if (files is not null)
-                        WriteLine($"    Existing configuration stays in effect in {files}", Verbosity.Normal);
-                }
-            }
+            if (decision.OptionKey is not null)
+                WriteLine($"    {decision.OptionKey} = {decision.OptionValue}", Verbosity.Normal);
+
+            if (decision.KeepsSeverity)
+                WriteLine("    Only the option is added, severity is set by dotnet_analyzer_diagnostic", Verbosity.Detailed);
+
+            string files = configuration.GetConfiguredFiles(decision.Id);
+
+            if (files is not null)
+                WriteLine($"    Existing configuration stays in effect in {files}", Verbosity.Detailed);
         }
     }
 
-    private static string GetHeading(RuleDecisionKind kind)
+    private static void WriteOtherRules(ImmutableArray<RuleDecision> decisions, RulesConfiguration configuration)
+    {
+        List<RuleDecision> others = decisions.Where(f => f.Kind != RuleDecisionKind.Enabled).ToList();
+
+        if (others.Count == 0)
+            return;
+
+        string text = $"{FormatCount(others.Count, "rule was", "rules were")} not enabled";
+
+        if (!ShouldWrite(Verbosity.Detailed))
+            text += " (use '--verbosity detailed' to see why)";
+
+        WriteLine(Verbosity.Normal);
+        WriteLine(text, Verbosity.Normal);
+
+        foreach (IGrouping<RuleDecisionKind, RuleDecision> grouping in others.GroupBy(f => f.Kind).OrderBy(f => f.Key))
+        {
+            WriteLine(Verbosity.Detailed);
+            WriteLine($"{GetReason(grouping.Key)} ({grouping.Count()}):", ConsoleColors.Yellow, Verbosity.Detailed);
+
+            foreach (RuleDecision decision in grouping)
+                WriteLine($"  {decision.Id} {configuration.GetTitle(decision.Id)}{GetDetails(decision)}", Verbosity.Detailed);
+        }
+
+        WriteLine(Verbosity.Detailed);
+        WriteLine("Set severity of a rule to 'none' if you do not want to use it. The rule will not be offered again.", Verbosity.Detailed);
+    }
+
+    private static string GetReason(RuleDecisionKind kind)
     {
         return kind switch
         {
-            RuleDecisionKind.Enabled => "Rules to enable",
-            RuleDecisionKind.HasFindings => "Not enabled, existing code does not comply with the rule",
-            RuleDecisionKind.NoPrevailingValue => "Not enabled, existing code does not follow one style",
-            RuleDecisionKind.NoOccurrence => "Not enabled, there is no code that would show which style to use",
-            RuleDecisionKind.Conflict => "Not enabled, another rule requires the opposite",
-            RuleDecisionKind.LineEnding => "Not enabled, line endings can be changed by Git so choose the rule manually",
-            RuleDecisionKind.OverridesConfiguration => "Not enabled, it would change severity (including dotnet_analyzer_diagnostic) or option that is already configured for some files",
-            RuleDecisionKind.InvalidEntry => "Not enabled, severity or option of the rule has invalid value, run 'roslynator rules audit' to find it",
-            RuleDecisionKind.AnalyzerFailed => "Not enabled, the analyzer failed",
+            RuleDecisionKind.HasFindings => "Existing code does not comply with the rule",
+            RuleDecisionKind.NoPrevailingValue => "Existing code does not follow one style",
+            RuleDecisionKind.NoOccurrence => "There is no code that would show which style to use",
+            RuleDecisionKind.Conflict => "Another rule requires the opposite",
+            RuleDecisionKind.LineEnding => "Line endings can be changed by Git so choose the rule manually",
+            RuleDecisionKind.OverridesConfiguration => "It would change severity (including dotnet_analyzer_diagnostic) or option that is already configured for some files",
+            RuleDecisionKind.InvalidEntry => "Severity or option of the rule has invalid value, run 'roslynator rules audit' to find it",
+            RuleDecisionKind.AnalyzerFailed => "The analyzer failed",
             _ => throw new InvalidOperationException($"Unknown enum value '{kind}'."),
         };
     }
@@ -304,17 +275,17 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
 
     private static string GetPlaces(int count) => FormatCount(count, "place", "places");
 
-    private void WriteBuildWarning(ImmutableArray<RuleDecision> decisions, IEnumerable<Project> projects)
+    private void WriteBuildWarning(List<RuleDecision> decisions, IEnumerable<Project> projects)
     {
-        int keptCount = decisions.Where(f => f.Kind == RuleDecisionKind.Enabled && f.KeepsSeverity).Sum(f => f.FindingCount);
+        int keptCount = decisions.Where(f => f.KeepsSeverity).Sum(f => f.FindingCount);
 
         if (keptCount > 0)
         {
             WriteLine(Verbosity.Minimal);
-            WriteLine($"The rules whose severity is set by dotnet_analyzer_diagnostic report {FormatCount(keptCount, "place", "places")} in existing code. Build can fail if the severity is warning or error.", Colors.Message_Warning, Verbosity.Minimal);
+            WriteLine($"Enabled rules whose severity is set by dotnet_analyzer_diagnostic report {FormatCount(keptCount, "place", "places")} in existing code. Build can fail if the severity is warning or error.", Colors.Message_Warning, Verbosity.Minimal);
         }
 
-        int count = decisions.Where(f => f.Kind == RuleDecisionKind.Enabled && !f.KeepsSeverity).Sum(f => f.FindingCount);
+        int count = decisions.Where(f => !f.KeepsSeverity).Sum(f => f.FindingCount);
 
         if (count == 0
             || Severity == RuleSeverity.Suggestion)
@@ -322,7 +293,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             return;
         }
 
-        string text = $"The rules to enable report {FormatCount(count, Severity.ToString().ToLowerInvariant(), Severity.ToString().ToLowerInvariant() + "s")} in existing code. ";
+        string text = $"Enabled rules report {FormatCount(count, Severity.ToString().ToLowerInvariant(), Severity.ToString().ToLowerInvariant() + "s")} in existing code. ";
 
         if (Severity == RuleSeverity.Error)
         {

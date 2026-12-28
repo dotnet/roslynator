@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -116,35 +115,6 @@ internal sealed class RulesAuditor
                 Edits = ImmutableArray<ConfigFileEdit>.Empty,
                 Message = issue.Message + ". The file is outside of the repository so it has to be changed manually",
             };
-        }
-
-        // Overridden line has no effect so it can be removed regardless of who uses the file.
-        if (issue.Kind == RuleIssueKind.DuplicateKey)
-            return issue;
-
-        foreach (string path in issue.Edits.Select(f => f.FilePath).Distinct())
-        {
-            ImmutableArray<string> projects = configuration.GetOtherProjects(path);
-
-            if (projects.Any())
-            {
-                return issue with
-                {
-                    Edits = ImmutableArray<ConfigFileEdit>.Empty,
-                    Restriction = $"File '{configuration.GetDisplayPath(path)}' can be also used by projects that are not audited or not restored ({RulesConfiguration.Join(projects.Select(f => Path.GetFileNameWithoutExtension(f)).ToList())}), so rules cannot be automatically configured or removed in it.",
-                };
-            }
-
-            // Removed rule does not depend on source files.
-            if (issue.Kind != RuleIssueKind.RuleWithoutAnalyzer
-                && configuration.HasExcludedSourceFiles(path))
-            {
-                return issue with
-                {
-                    Edits = ImmutableArray<ConfigFileEdit>.Empty,
-                    Restriction = $"File '{configuration.GetDisplayPath(path)}' is also used by source files that are not audited, so rules cannot be automatically configured in it.",
-                };
-            }
         }
 
         return issue;

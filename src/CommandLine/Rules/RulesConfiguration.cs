@@ -44,7 +44,6 @@ internal sealed class RulesConfiguration
     private readonly HashSet<string> _projects = new(_pathComparer);
     private readonly HashSet<string> _incompleteProjects = new(_pathComparer);
     private readonly Dictionary<string, ImmutableArray<string>> _otherProjects = [];
-    private readonly HashSet<string> _filesWithExcludedSources = [];
     private readonly List<Project> _loadedProjects = [];
 
     /// <summary>
@@ -119,13 +118,7 @@ internal sealed class RulesConfiguration
     public bool IsInRepository(string path) => IsSameOrSubdirectory(_repositoryDirectoryPath, Path.GetDirectoryName(path));
 
     /// <summary>
-    /// Determines whether a config file is applied to a source file that is excluded by the filter.
-    /// </summary>
-    public bool HasExcludedSourceFiles(string configFilePath) => _filesWithExcludedSources.Contains(configFilePath);
-
-    /// <summary>
-    /// Gets paths to projects that can use a config file and that were not added or not restored.
-    /// They can have different version of analyzers, for example a project from another solution.
+    /// Gets paths to projects that can use a config file and that were not added or not restored, for example projects from another solution.
     /// </summary>
     public ImmutableArray<string> GetOtherProjects(string configFilePath)
     {
@@ -141,11 +134,6 @@ internal sealed class RulesConfiguration
 
         return paths;
     }
-
-    /// <summary>
-    /// Determines whether a project was added but it is not loaded or not restored.
-    /// </summary>
-    public bool IsIncompleteProject(string projectPath) => _incompleteProjects.Contains(projectPath);
 
     /// <summary>
     /// Gets text with paths of config files that contain severity of a rule, or <c>null</c> if there is no such file.
@@ -341,13 +329,7 @@ internal sealed class RulesConfiguration
                 continue;
 
             if (_fileSystemFilter?.IsMatch(document.FilePath) == false)
-            {
-                _filesWithExcludedSources.UnionWith(projectFiles
-                    .Where(f => f.IsGlobal || IsSameOrSubdirectory(Path.GetDirectoryName(f.Path), Path.GetDirectoryName(document.FilePath)))
-                    .Select(f => f.Path));
-
                 continue;
-            }
 
             SyntaxTree tree = await document.GetSyntaxTreeAsync(cancellationToken);
 

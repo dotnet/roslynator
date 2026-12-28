@@ -386,43 +386,28 @@ public static class RulesAuditorTests
     }
 
     [Theory]
-    [InlineData("A/A.csproj", true)]
-    [InlineData("A/A.csproj;B/B.csproj", false)]
-    [InlineData("A/A.csproj;B/B.vbproj", false)]
-    [InlineData("A/A.csproj;A/obj/B.csproj;.hidden/B.csproj", true)]
-    [InlineData("A/A.csproj;B/B.csproj;B/.git", true)]
-    public static async Task FileUsedByProjectThatIsNotAudited_IsNotChanged(string files, bool isFixable)
+    [InlineData("A/A.csproj", "")]
+    [InlineData("A/A.csproj;B/B.csproj;C/C.vbproj", "B,C")]
+    [InlineData("A/A.csproj;A/obj/B.csproj;.hidden/B.csproj", "")]
+    [InlineData("A/A.csproj;B/B.csproj;B/.git", "")]
+    [InlineData("A/A.csproj;B/B.csproj;B/.editorconfig", "")]
+    [InlineData("A/A.csproj", "A", false)]
+    public static async Task FileUsedByProjectThatIsNotAudited_IsChanged(string files, string otherProjects, bool isComplete = true)
     {
-        ImmutableArray<RuleIssue> issues = await AuditSharedConfigAsync(files);
+        ImmutableArray<string> paths = default;
 
-        AssertSharedConfig(issues, isFixable);
-    }
-
-    [Fact]
-    public static async Task FileNotAppliedToNestedRoot_IsChanged()
-    {
-        AssertSharedConfig(await AuditSharedConfigAsync("A/A.csproj;B/B.csproj;B/.editorconfig"), isFixable: true);
-    }
-
-    [Fact]
-    public static async Task ProjectThatIsNotRestored_FileIsNotChanged()
-    {
-        AssertSharedConfig(await AuditSharedConfigAsync("A/A.csproj", isComplete: false), isFixable: false);
-    }
-
-    [Fact]
-    public static async Task SourceFilesExcluded_RuleIsNotEnabled()
-    {
         ImmutableArray<RuleIssue> issues = await AuditSharedConfigAsync(
-            "A/A.csproj",
-            fileSystemFilter: FileSystemFilter.CreateOrDefault([], ["**/B.cs"]));
+            files,
+            isComplete: isComplete,
+            onLoaded: configuration => paths = configuration.GetOtherProjects(Assert.Single(configuration.Files).Path));
 
-        RuleIssue issue = Assert.Single(issues, f => f.Kind == RuleIssueKind.IneffectiveOption);
-        Assert.Empty(issue.Edits);
-        Assert.NotNull(issue.Restriction);
+        Assert.Equal(otherProjects, string.Join(",", paths.Select(f => Path.GetFileNameWithoutExtension(f))));
 
-        // Removed rule does not depend on source files.
-        Assert.Single(Assert.Single(issues, f => f.Kind == RuleIssueKind.RuleWithoutAnalyzer).Edits);
+        Assert.Equal(
+            [RuleIssueKind.RuleWithoutAnalyzer, RuleIssueKind.DuplicateKey, RuleIssueKind.IneffectiveOption],
+            issues.Select(f => f.Kind));
+
+        Assert.All(issues, f => Assert.Single(f.Edits));
     }
 
     [Theory]
@@ -490,30 +475,6 @@ public static class RulesAuditorTests
         Assert.Contains(issues, f => f.Kind == RuleIssueKind.UndecidedRule);
     }
 
-    [Theory]
-    [InlineData("A/A.csproj", null, true)]
-    [InlineData("A/A.csproj;B/B.csproj", null, false)]
-    [InlineData("A/A.csproj", "**/B.cs", false)]
-    public static async Task FileWithOtherUsages_OptionIsNotAdded(string files, string exclude, bool isFixable)
-    {
-        ImmutableArray<RuleIssue> issues = await AuditSharedConfigAsync(
-            files,
-            fileSystemFilter: (exclude is not null) ? FileSystemFilter.CreateOrDefault([], [exclude]) : null,
-            getIssues: configuration =>
-            {
-                var issue = new RuleIssue(RuleIssueKind.MissingRequiredOption, "RCS1078", "")
-                {
-                    Edits = ImmutableArray.Create(ConfigFileEdit.AddEntry(Assert.Single(configuration.Files).Path, "*.cs", "roslynator_empty_string_style", "literal")),
-                };
-
-                return [RulesAuditor.RemoveForbiddenEdits(issue, configuration)];
-            });
-
-        RuleIssue issue = Assert.Single(issues);
-        Assert.Equal(isFixable, issue.Edits.Any());
-        Assert.Equal(!isFixable, issue.Restriction is not null);
-    }
-
     [Fact]
     public static async Task LinkedFileOutsideProjectDirectory_IsNotIgnored()
     {
@@ -528,18 +489,14 @@ public static class RulesAuditorTests
     private static async Task<ImmutableArray<RuleIssue>> AuditSharedConfigAsync(
         string files,
         bool isComplete = true,
-        FileSystemFilter fileSystemFilter = null,
         string linkedFile = null,
-        Func<RulesConfiguration, ImmutableArray<RuleIssue>> getIssues = null)
+        Action<RulesConfiguration> onLoaded = null)
     {
         string root = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
 
         try
         {
             Directory.CreateDirectory(Path.Combine(root, ".git"));
-
-            if (fileSystemFilter is not null)
-                fileSystemFilter.RootDirectoryPath = root;
 
             foreach (string file in files.Split(';'))
             {
@@ -556,26 +513,16 @@ public static class RulesAuditorTests
                 (linkedFile is not null) ? ["A/A.cs", linkedFile] : ["A/A.cs", "A/B.cs"],
                 [("RCS1078", false), ("RCS1001", true)],
                 projectPath: "A/A.csproj",
-                isComplete: isComplete,
-                fileSystemFilter: fileSystemFilter);
+                isComplete: isComplete);
 
-            return getIssues?.Invoke(configuration) ?? await new RulesAuditor(configuration).GetIssuesAsync();
+            onLoaded?.Invoke(configuration);
+
+            return await new RulesAuditor(configuration).GetIssuesAsync();
         }
         finally
         {
             Directory.Delete(root, recursive: true);
         }
-    }
-
-    private static void AssertSharedConfig(ImmutableArray<RuleIssue> issues, bool isFixable)
-    {
-        Assert.Equal(
-            [RuleIssueKind.RuleWithoutAnalyzer, RuleIssueKind.DuplicateKey, RuleIssueKind.IneffectiveOption],
-            issues.Select(f => f.Kind));
-
-        // Overridden line can be always removed.
-        Assert.Equal([isFixable, true, isFixable], issues.Select(f => f.Edits.Any()));
-        Assert.Equal([!isFixable, false, !isFixable], issues.Select(f => f.Restriction is not null));
     }
 
     private static string Fix(string config, IEnumerable<RuleIssue> issues)
@@ -615,14 +562,13 @@ public static class RulesAuditorTests
         (string Id, bool IsEnabledByDefault)[] rules,
         string noWarn = null,
         string projectPath = "A.csproj",
-        bool isComplete = true,
-        FileSystemFilter fileSystemFilter = null)
+        bool isComplete = true)
     {
         using var workspace = new AdhocWorkspace();
 
         Project project = CreateProject(workspace, configFiles, sourceFiles.Select(f => (f, "class C { }")), noWarn, root, projectPath);
 
-        var configuration = new RulesConfiguration(Path.GetDirectoryName(GetPath(projectPath, root)), fileSystemFilter);
+        var configuration = new RulesConfiguration(Path.GetDirectoryName(GetPath(projectPath, root)));
 
         await configuration.AddProjectAsync(
             project,

@@ -52,7 +52,6 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
         }
 
         WriteIssues(issues, configuration);
-        WriteRestrictions(issues);
         WriteUnknownRules(configuration.UnknownRules);
 
         int fixedCount = 0;
@@ -64,6 +63,12 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
         }
 
         WriteSummary(issues, fixedCount);
+
+        if (Options.Fix)
+        {
+            foreach (string path in issues.SelectMany(f => f.Edits).Select(f => f.FilePath).Distinct())
+                WriteOtherProjects(path, configuration);
+        }
 
         CommandStatus status = (Options.FailOnIssues && issues.Any(f => !f.IsUndecided && (!Options.Fix || f.Edits.IsEmpty)))
             ? CommandStatus.NotSuccess
@@ -111,18 +116,6 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
             RuleIssueKind.UndecidedRule => "Rules disabled by default, not configured",
             _ => throw new InvalidOperationException($"Unknown enum value '{kind}'."),
         };
-    }
-
-    private static void WriteRestrictions(ImmutableArray<RuleIssue> issues)
-    {
-        foreach (string restriction in issues
-            .Select(f => f.Restriction)
-            .Where(f => f is not null)
-            .Distinct())
-        {
-            WriteLine(Verbosity.Normal);
-            WriteLine(restriction, Colors.Message_Warning, Verbosity.Normal);
-        }
     }
 
     private static void FixIssues(ImmutableArray<RuleIssue> issues, RulesConfiguration configuration)

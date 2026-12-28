@@ -85,6 +85,23 @@ internal abstract class RulesCommand<TCommandResult> : MSBuildWorkspaceCommand<T
         WriteLine("No Roslynator analyzers found. Reference them as NuGet packages or use option '--analyzer-assemblies'.", Colors.Message_Warning, Verbosity.Quiet);
     }
 
+    /// <summary>
+    /// Informs a user that a changed config file is used also by projects that were not checked.
+    /// </summary>
+    protected static void WriteOtherProjects(string configFilePath, RulesConfiguration configuration)
+    {
+        ImmutableArray<string> projects = configuration.GetOtherProjects(configFilePath);
+
+        if (projects.IsEmpty)
+            return;
+
+        WriteLine(Verbosity.Normal);
+        WriteLine($"Note: '{configuration.GetDisplayPath(configFilePath)}' also applies to {FormatCount(projects.Length, "project that was", "projects that were")} not checked", Verbosity.Normal);
+
+        foreach (string path in projects)
+            WriteLine($"  {configuration.GetDisplayPath(path)}", Verbosity.Detailed);
+    }
+
     protected static void WriteUnknownRules(IEnumerable<string> ids)
     {
         if (ids.Any())
