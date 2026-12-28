@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [5.2.0] - 2026-12-28
+## [5.2.0] - 2026-12-29
 
 ### Added
 
@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [CLI] Display a warning when a project is not loaded properly, for example when it does not exist or its SDK is not found ([PR](https://github.com/dotnet/roslynator/pull/1959))
 - [CLI] Display a warning when NuGet packages of a project are not restored ([PR](https://github.com/dotnet/roslynator/pull/1959))
 - [CLI] Add members of extension blocks (C# 14) to the output of commands `list-symbols` and `generate-doc` ([PR](https://github.com/dotnet/roslynator/pull/1961))
+- [CLI] Add command `rules audit` to find problems in the configuration of Roslynator analyzers ([PR](https://github.com/dotnet/roslynator/pull/1907))
+  - It finds rules that are disabled by default and have no configured severity, missing required options, invalid severities and option values, options of disabled rules, configured rules with no matching analyzer, duplicate keys and conflicting rules.
+  - Use option `--fix` to fix issues. Missing required options and conflicting rules are fixed according to existing code.
+  - Use option `--fail-on-issues` to return a non-zero exit code, for example in CI. Rules that are not configured are not considered as issues.
+- Add analyzer "Compared type does not implement IComparable" ([RCS1269](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1269)) ([PR](https://github.com/dotnet/roslynator/pull/1957) by @farisbasha)
+- [CLI] Add command `rules configure` to enable Roslynator analyzers that are disabled by default according to existing code ([PR](https://github.com/dotnet/roslynator/pull/1986))
+  - It adds rules that existing code already complies with to `.editorconfig`, together with values of their options. Rules that are already configured are not changed.
+  - Use option `--config-file` to specify which `.editorconfig` should be changed if there are more of them.
+  - Use option `--mode all` to enable all rules that can be enabled.
+  - Use option `--severity` to change severity of enabled rules. Default is `suggestion`.
+  - Use option `--dry-run` to show the result without changing any file.
 
 ### Breaking
 
@@ -33,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [CLI] Command `analyze` with option `--output` writes an empty report when no diagnostics are found, in all formats (`xml`, `gitlab`, `sarif`) ([PR](https://github.com/dotnet/roslynator/pull/1948))
   - Previously, no file was written and an existing file kept the diagnostics from an earlier run.
   - The file is still not written when a project or solution fails to load and no diagnostics are found.
+- [CLI] Rename commands `find-symbol`, `list-symbols` and `rename-symbol` to `symbol find`, `symbol list` and `symbol rename` ([PR](https://github.com/dotnet/roslynator/pull/1984))
+  - The original names are still supported.
 
 ### Fixed
 
@@ -130,6 +143,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [CLI] Fix command `fix` to not fix diagnostics suppressed by a `DiagnosticSuppressor` ([PR](https://github.com/dotnet/roslynator/pull/1981))
 - [CLI] Fix commands `analyze` and `fix` to not ignore a `DiagnosticSuppressor` when option `--supported-diagnostics` or `--ignored-diagnostics` is used ([PR](https://github.com/dotnet/roslynator/pull/1981))
 - Fix analyzers [RCS1163](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1163), [RCS1164](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1164) and [RCS1213](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1213) to analyze members of extension blocks (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1982))
+- Fix analyzer [RCS1250](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1250) to not suggest replacing `new ImmutableArray<T>()` with `[]`, which changes an uninitialized array to an empty one ([PR](https://github.com/dotnet/roslynator/pull/1985))
+  - The same applies to any other struct with `CollectionBuilderAttribute`.
 
 ## [5.1.1] - 2026-12-26
 
