@@ -316,21 +316,14 @@ internal sealed class ConfigFile
     /// </summary>
     /// <param name="path">Path to the file.</param>
     /// <param name="edits">Edits to apply.</param>
-    /// <param name="original">Content the edits are based on, or <c>null</c> if the file did not exist.</param>
+    /// <param name="original">Content the edits are based on.</param>
     public static void Update(string path, IEnumerable<ConfigFileEdit> edits, ConfigFile original)
     {
         try
         {
             ConfigFile file = ReadUnchanged(path, original, out Encoding encoding);
 
-            if (file is null)
-            {
-                File.WriteAllText(path, Parse(path, "").ApplyEdits(edits));
-            }
-            else
-            {
-                File.WriteAllText(path, file.ApplyEdits(edits), encoding);
-            }
+            File.WriteAllText(path, file.ApplyEdits(edits), encoding);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -356,11 +349,9 @@ internal sealed class ConfigFile
     // Edits refer to lines of the original file and they were verified against its content.
     private static ConfigFile ReadUnchanged(string path, ConfigFile original, out Encoding encoding)
     {
-        encoding = null;
-        ConfigFile file = (File.Exists(path)) ? Parse(path, ReadText(path, out encoding)) : null;
+        ConfigFile file = Parse(path, ReadText(path, out encoding));
 
-        if ((file is null) != (original is null)
-            || file?.HasSameContent(original) == false)
+        if (!file.HasSameContent(original))
         {
             throw new UserErrorException($"File '{path}' was changed while the command was running so it was not updated. Run the command again.");
         }

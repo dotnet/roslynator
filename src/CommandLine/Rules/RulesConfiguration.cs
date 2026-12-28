@@ -177,24 +177,20 @@ internal sealed class RulesConfiguration
     /// </summary>
     public ImmutableArray<string> FindCommonConfigFiles()
     {
-        return _filesByConfigFile
-            .Where(f => f.Value.Count == _sourceFiles.Count && IsInRepository(f.Key.Path))
-            .Select(f => f.Key.Path)
+        return _filesByConfigFile.Keys
+            .Where(f => IsCommonConfigFile(f) && IsInRepository(f.Path))
+            .Select(f => f.Path)
             .OrderBy(f => f.Length)
             .ToImmutableArray();
     }
 
     /// <summary>
-    /// Determines whether .editorconfig, which does not have to exist, is applied to all source files.
+    /// Determines whether .editorconfig is applied to all source files.
     /// </summary>
-    public bool IsCommonConfigFile(string path)
+    public bool IsCommonConfigFile(ConfigFile file)
     {
-        string directoryPath = Path.GetDirectoryName(path);
-
-        return _sourceFiles.All(f => IsSameOrSubdirectory(directoryPath, Path.GetDirectoryName(f)))
-            && !_filesByConfigFile.Keys.Any(f => f.IsRoot
-                && !string.Equals(f.Path, path, _pathComparison)
-                && IsSameOrSubdirectory(directoryPath, Path.GetDirectoryName(f.Path)));
+        return _filesByConfigFile.TryGetValue(file, out HashSet<string> sourceFiles)
+            && sourceFiles.Count == _sourceFiles.Count;
     }
 
     /// <summary>

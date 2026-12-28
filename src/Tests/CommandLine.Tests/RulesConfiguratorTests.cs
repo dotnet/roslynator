@@ -193,19 +193,6 @@ public static class RulesConfiguratorTests
         RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
 
         Assert.Empty(configuration.FindCommonConfigFiles());
-        Assert.False(configuration.IsCommonConfigFile(GetPath(".editorconfig")));
-    }
-
-    [Fact]
-    public static async Task NewConfigFile_HasToBeInParentDirectory()
-    {
-        using var workspace = new AdhocWorkspace();
-        Project project = CreateProject(workspace, [], [("A.cs", EmptyClass), ("sub/B.cs", "class B { }")]);
-        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
-
-        Assert.Empty(configuration.FindCommonConfigFiles());
-        Assert.True(configuration.IsCommonConfigFile(GetPath(".editorconfig")));
-        Assert.False(configuration.IsCommonConfigFile(GetPath("sub/.editorconfig")));
     }
 
     [Fact]

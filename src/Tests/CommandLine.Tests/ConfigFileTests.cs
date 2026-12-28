@@ -19,7 +19,7 @@ public static class ConfigFileTests
             File.WriteAllText(path, "[*.cs]\na = b\n");
             File.SetAttributes(path, FileAttributes.ReadOnly);
 
-            UserErrorException exception = Assert.Throws<UserErrorException>(() => ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)], original: null));
+            UserErrorException exception = Assert.Throws<UserErrorException>(() => ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)], ConfigFile.Parse(path, "[*.cs]\na = b\n")));
 
             Assert.Contains(path, exception.Message);
         }
@@ -111,26 +111,7 @@ public static class ConfigFileTests
     }
 
     [Fact]
-    public static void Update_FileDoesNotExist_FileIsCreated()
-    {
-        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-
-        try
-        {
-            ConfigFile.Update(path, [ConfigFileEdit.AddSeverity(path, "*.cs", "RCS0001", "none")], original: null);
-
-            Assert.Equal<string>(["[*.cs]", "dotnet_diagnostic.RCS0001.severity = none"], File.ReadAllLines(path));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Theory]
-    [InlineData("[*.cs]\na = b\n")]
-    [InlineData(null)]
-    public static void Update_FileWasChanged_FileIsNotUpdated(string original)
+    public static void Update_FileWasChanged_FileIsNotUpdated()
     {
         const string text = "[*.cs]\nx = y\na = b\n";
         string path = Path.GetTempFileName();
@@ -138,7 +119,7 @@ public static class ConfigFileTests
         try
         {
             File.WriteAllText(path, text);
-            ConfigFile originalFile = (original is not null) ? ConfigFile.Parse(path, original) : null;
+            var originalFile = ConfigFile.Parse(path, "[*.cs]\na = b\n");
 
             Assert.Throws<UserErrorException>(() => ConfigFile.VerifyNotChanged(path, originalFile));
             Assert.Throws<UserErrorException>(() => ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)], originalFile));

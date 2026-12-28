@@ -29,31 +29,23 @@ internal static class ProjectConfigEditor
     }
 
     /// <summary>
-    /// Applies edits to projects that use changed files. A file that does not exist is added to all projects.
+    /// Applies edits to projects that use changed files.
     /// </summary>
     public static IEnumerable<Project> ApplyEdits(IEnumerable<Project> projects, RulesConfiguration configuration, IEnumerable<ConfigFileEdit> edits)
     {
-        List<(string Path, string Content, bool Exists)> files = edits
+        List<(string Path, string Content)> files = edits
             .GroupBy(f => f.FilePath)
-            .Select(f =>
-            {
-                ConfigFile file = configuration.Files.FirstOrDefault(file => file.Path == f.Key);
-
-                return (f.Key, (file ?? ConfigFile.Parse(f.Key, "")).ApplyEdits(f), file is not null);
-            })
+            .Select(f => (f.Key, configuration.FindConfigFile(f.Key).ApplyEdits(f)))
             .ToList();
 
         foreach (Project project in projects)
         {
             Project newProject = project;
 
-            foreach ((string path, string content, bool exists) in files)
+            foreach ((string path, string content) in files)
             {
-                if (!exists
-                    || project.AnalyzerConfigDocuments.Any(f => f.FilePath == path))
-                {
+                if (project.AnalyzerConfigDocuments.Any(f => f.FilePath == path))
                     newProject = WithConfigFile(newProject, path, content);
-                }
             }
 
             yield return newProject;

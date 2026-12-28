@@ -60,10 +60,8 @@ public sealed class RulesConfigureCommandTests : IDisposable
         File.Delete(path);
 
         Assert.Equal(CommandStatus.Fail, await ExecuteAsync(CreateProject(hasConfig: false)));
+        Assert.Equal(CommandStatus.Fail, await ExecuteAsync(CreateProject(hasConfig: false), new RulesConfigureCommandLineOptions() { ConfigFile = path }));
         Assert.False(File.Exists(path));
-
-        Assert.Equal(CommandStatus.Success, await ExecuteAsync(CreateProject(hasConfig: false), new RulesConfigureCommandLineOptions() { ConfigFile = path }));
-        Assert.Contains("dotnet_diagnostic.RCS1056.severity = suggestion", ReadConfig());
     }
 
     [Theory]
@@ -91,15 +89,20 @@ public sealed class RulesConfigureCommandTests : IDisposable
         Assert.NotEqual(Config, ReadConfig());
     }
 
-    [Fact]
-    public async Task ConfigFileOfProject_IsCreated()
+    [Theory]
+    [InlineData("A/.editorconfig", null)]
+    [InlineData("B/.editorconfig", "B/.editorconfig")]
+    public async Task ConfigFileIsNotUsed_NothingIsChanged(string configFile, string existingFile)
     {
-        WriteFile("B/B.csproj", "");
         Project project = CreateProject();
-        string path = Path.Combine(_directoryPath, "A", ".editorconfig");
 
-        Assert.Equal(CommandStatus.Success, await ExecuteAsync(project, new RulesConfigureCommandLineOptions() { ConfigFile = path }));
-        Assert.Contains("dotnet_diagnostic.RCS1056.severity = suggestion", File.ReadAllText(path));
+        if (existingFile is not null)
+            WriteFile(existingFile, Config);
+
+        string path = Path.Combine(_directoryPath, configFile);
+
+        Assert.Equal(CommandStatus.Fail, await ExecuteAsync(project, new RulesConfigureCommandLineOptions() { ConfigFile = path }));
+        Assert.Equal(existingFile is not null, File.Exists(path));
         Assert.Equal(Config, ReadConfig());
     }
 

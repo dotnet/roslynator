@@ -115,7 +115,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
 
             if (paths.IsEmpty)
             {
-                WriteLine($"There is no .editorconfig that applies to all source files. Use option '--{OptionNames.ConfigFile}' to specify it, the file will be created if it does not exist.", Colors.Message_Warning, Verbosity.Quiet);
+                WriteLine("There is no .editorconfig that applies to all source files. Create it, for example with 'dotnet new editorconfig --empty', in a directory that contains all analyzed projects.", Colors.Message_Warning, Verbosity.Quiet);
             }
             else if (path is null)
             {
@@ -130,37 +130,28 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
 
         path = Path.GetFullPath(Options.ConfigFile);
 
-        if (Path.GetFileName(path) != ".editorconfig")
+        if (!File.Exists(path))
         {
-            WriteLine($"Name of the config file has to be '.editorconfig': '{path}'", Colors.Message_Warning, Verbosity.Quiet);
-            return false;
-        }
-
-        if (!Directory.Exists(Path.GetDirectoryName(path)))
-        {
-            WriteLine($"Directory of the config file does not exist: '{path}'", Colors.Message_Warning, Verbosity.Quiet);
-            return false;
-        }
-
-        if (!configuration.IsCommonConfigFile(path))
-        {
-            WriteLine($"Config file '{path}' is not applied to all source files. Use a file in a parent directory or limit analyzed files with '--{OptionNames.Projects}' or '--include'.", Colors.Message_Warning, Verbosity.Quiet);
+            WriteLine($"Config file '{path}' does not exist.", Colors.Message_Warning, Verbosity.Quiet);
             return false;
         }
 
         ConfigFile file = configuration.FindConfigFile(path);
 
-        if (file is not null)
-        {
-            // Path specified by a user can differ in casing.
-            path = file.Path;
-        }
-        else if (File.Exists(path))
+        if (file is null)
         {
             WriteLine($"Config file '{path}' is not used by analyzed projects.", Colors.Message_Warning, Verbosity.Quiet);
             return false;
         }
 
+        if (!configuration.IsCommonConfigFile(file))
+        {
+            WriteLine($"Config file '{path}' is not applied to all source files. Use a file in a parent directory or limit analyzed files with '--{OptionNames.Projects}' or '--include'.", Colors.Message_Warning, Verbosity.Quiet);
+            return false;
+        }
+
+        // Path specified by a user can differ in casing.
+        path = file.Path;
         return true;
     }
 
@@ -192,9 +183,6 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         }
 
         string text = $"{FormatCount(decisions.Count, "rule", "rules")} {((isUpdated) ? "enabled" : "would be enabled")} in '{configuration.GetDisplayPath(configFilePath)}'";
-
-        if (configuration.FindConfigFile(configFilePath) is null)
-            text += " (new file)";
 
         WriteLine(text + ":", ConsoleColors.Green, Verbosity.Minimal);
 
