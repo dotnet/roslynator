@@ -2021,6 +2021,99 @@ class C
 ", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Explicit));
     }
 
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    [InlineData("IEnumerable<string>", "[\"a\"]")]
+    [InlineData("IList<string>", "[]")]
+    [InlineData("ImmutableArray<string>", "[]")]
+    [InlineData("scoped Span<string>", "[\"a\"]")]
+    [InlineData("List<string>", "[..items]")]
+    [InlineData("List<List<string>>", "[[\"a\"]]")]
+    [InlineData("List<string>", "[s = \"a\"]")]
+    public async Task TestNoDiagnostic_CollectionExpressionToExplicit_CannotConvert(string type, string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+
+class C
+{
+    void M({{type}} x, List<string> items, string s)
+    {
+        x = {{expression}};
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Explicit));
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    [InlineData("IEnumerable<string>", "[\"a\"]")]
+    [InlineData("List<string>", "[..items]")]
+    public async Task TestNoDiagnostic_CollectionExpressionToImplicit_CannotConvert(string type, string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+
+class C
+{
+    void M({{type}} x, List<string> items, string s)
+    {
+        x = {{expression}};
+    }
+}
+""", options: Options
+            .AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Implicit)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, false));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task Test_CollectionExpressionToExplicit_CustomCollection()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+using System.Collections;
+using System.Collections.Generic;
+
+class C : IEnumerable<string>
+{
+    public C(int capacity = 0) { }
+
+    public void Add(string value) { }
+
+    public IEnumerator<string> GetEnumerator() => throw new System.NotImplementedException();
+
+    IEnumerator IEnumerable.GetEnumerator() => throw new System.NotImplementedException();
+
+    void M(C x, Dictionary<string, string> y)
+    {
+        x = [|["a"]|];
+        y = [|[]|];
+    }
+}
+""", """
+using System.Collections;
+using System.Collections.Generic;
+
+class C : IEnumerable<string>
+{
+    public C(int capacity = 0) { }
+
+    public void Add(string value) { }
+
+    public IEnumerator<string> GetEnumerator() => throw new System.NotImplementedException();
+
+    IEnumerator IEnumerable.GetEnumerator() => throw new System.NotImplementedException();
+
+    void M(C x, Dictionary<string, string> y)
+    {
+        x = new C() { "a" };
+        y = new Dictionary<string, string>();
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Explicit));
+    }
+
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
     public async Task TestNoDiagnostic_ObjectInitializerWithPropertySet()
     {
@@ -2095,5 +2188,153 @@ class C : IEnumerable<KeyValuePair<int, int>>
 }
 """, options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Implicit)
             .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task TestNoDiagnostic_CollectionExpression_ImplicitWhenObviousStyle_PreferCollectionExpression()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Collections.Generic;
+
+class C
+{
+    private string _f = "";
+
+    List<string> P { get; set; }
+
+    void M1(C x)
+    {
+        x.P = [_f];
+    }
+
+    C M2()
+    {
+        var x = new C { P = [] };
+        return x;
+    }
+
+    List<string> M3()
+    {
+        string s = _f;
+        return [_f];
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_ImplicitWhenTypeIsObvious)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task Test_CollectionExpressionToExplicit_ImplicitWhenObviousStyle_DoNotPreferCollectionExpression()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+using System.Collections.Generic;
+
+class C
+{
+    private string _f = "";
+
+    void M(List<string> items)
+    {
+        items = [|[_f]|];
+    }
+}
+""", """
+using System.Collections.Generic;
+
+class C
+{
+    private string _f = "";
+
+    void M(List<string> items)
+    {
+        items = new List<string>() { _f };
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_ImplicitWhenTypeIsObvious)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, false));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task Test_CollectionExpressionToExplicit_ExplicitStyle_PreferCollectionExpression()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+using System.Collections.Generic;
+
+class C
+{
+    private string _f = "";
+
+    void M(List<string> items)
+    {
+        items = [|[_f]|];
+    }
+}
+""", """
+using System.Collections.Generic;
+
+class C
+{
+    private string _f = "";
+
+    void M(List<string> items)
+    {
+        items = new List<string>() { _f };
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Explicit)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task TestNoDiagnostic_CollectionExpression_ImplicitStyle_PreferCollectionExpression_UseVar()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Collections.Generic;
+
+class C
+{
+    void M()
+    {
+        List<string> items = [""];
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_Implicit)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true)
+            .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task TestNoDiagnostic_CollectionExpression_StyleNotSet_PreferCollectionExpression_UseVar()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Collections.Generic;
+
+class C
+{
+    void M()
+    {
+        List<string> items = [""];
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true)
+            .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseImplicitOrExplicitObjectCreation)]
+    public async Task TestNoDiagnostic_CollectionExpression_ImplicitWhenObviousStyle_PreferCollectionExpression_UseVar()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Collections.Generic;
+
+class C
+{
+    void M()
+    {
+        List<string> items = [""];
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.ObjectCreationTypeStyle, ConfigOptionValues.ObjectCreationTypeStyle_ImplicitWhenTypeIsObvious)
+            .AddConfigOption(ConfigOptionKeys.UseCollectionExpression, true)
+            .AddConfigOption(ConfigOptionKeys.UseVarInsteadOfImplicitObjectCreation, true));
     }
 }

@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,6 +13,9 @@ namespace Roslynator.CSharp.Spelling;
 
 internal sealed class CSharpSpellingWalker : CSharpSyntaxWalker
 {
+    private static readonly Regex _escapeSequenceRegex = new(
+        @"\\(?:(?<code>u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{1,4})|.)");
+
     private readonly SpellingAnalysisContext _analysisContext;
     private readonly Stack<SyntaxNode> _stack = [];
 
@@ -569,8 +573,15 @@ internal sealed class CSharpSpellingWalker : CSharpSyntaxWalker
             && ShouldVisit(SpellingScopeFilter.Literal))
         {
             SyntaxToken token = node.Token;
+            string text = token.Text;
 
-            AnalyzeText(token.Text, node.SyntaxTree, token.Span);
+            if (token.IsKind(SyntaxKind.StringLiteralToken)
+                && !token.IsVerbatimStringLiteral())
+            {
+                text = MaskEscapeSequences(text);
+            }
+
+            AnalyzeText(text, node.SyntaxTree, token.Span);
         }
 
         base.VisitLiteralExpression(node);
@@ -581,11 +592,30 @@ internal sealed class CSharpSpellingWalker : CSharpSyntaxWalker
         if (ShouldVisit(SpellingScopeFilter.Literal))
         {
             SyntaxToken token = node.TextToken;
+            string text = token.Text;
 
-            AnalyzeText(token.Text, node.SyntaxTree, token.Span);
+            if (node.Parent is InterpolatedStringExpressionSyntax interpolatedString
+                && interpolatedString.StringStartToken.IsKind(SyntaxKind.InterpolatedStringStartToken))
+            {
+                text = MaskEscapeSequences(text);
+            }
+
+            AnalyzeText(text, node.SyntaxTree, token.Span);
         }
 
         base.VisitInterpolatedStringText(node);
+    }
+
+    // Length of the text is preserved so that positions of words do not change.
+    // A character code can represent a letter so it is replaced with '_', which prevents parts of the word from being analyzed.
+    private static string MaskEscapeSequences(string text)
+    {
+        if (text.IndexOf('\\') == -1)
+            return text;
+
+        return _escapeSequenceRegex.Replace(
+            text,
+            match => new string((match.Groups["code"].Success) ? '_' : ' ', match.Length));
     }
 
     private bool ShouldVisit(SpellingScopeFilter filter)

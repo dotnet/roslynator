@@ -3030,6 +3030,13 @@ public static class SyntaxExtensions
                 case SyntaxKind.VariableDeclarator:
                 case SyntaxKind.QueryBody:
                 case SyntaxKind.AnonymousObjectMemberDeclarator:
+                case SyntaxKind.QueryContinuation:
+                case SyntaxKind.PrimaryConstructorBaseType:
+                case SyntaxKind.BaseList:
+#if ROSLYN_4_7
+                case SyntaxKind.ExpressionElement:
+                case SyntaxKind.SpreadElement:
+#endif
                 {
                     break;
                 }

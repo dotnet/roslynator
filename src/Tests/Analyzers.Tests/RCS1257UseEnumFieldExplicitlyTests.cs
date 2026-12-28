@@ -142,4 +142,46 @@ enum E
 }
 ");
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseEnumFieldExplicitly)]
+    [InlineData("[|(E)0|]", "E.None")]
+    [InlineData("[|(E)5|]", "E.AC")]
+    [InlineData("[|(E)3|] & e", "(E.A | E.B) & e")]
+    [InlineData("~[|(E)3|]", "~(E.A | E.B)")]
+    [InlineData("[|(E)3|]", "E.A | E.B")]
+    [InlineData("[|(E)3|] | e", "E.A | E.B | e")]
+    public async Task Test_Flags_Expression(string expression, string expectedExpression)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+class C
+{
+    object M(E e) => {{expression}};
+}
+
+[System.Flags]
+enum E
+{
+    All = -1,
+    None = 0,
+    A = 1,
+    B = 2,
+    AC = 5,
+}
+""", $$"""
+class C
+{
+    object M(E e) => {{expectedExpression}};
+}
+
+[System.Flags]
+enum E
+{
+    All = -1,
+    None = 0,
+    A = 1,
+    B = 2,
+    AC = 5,
+}
+""");
+    }
 }

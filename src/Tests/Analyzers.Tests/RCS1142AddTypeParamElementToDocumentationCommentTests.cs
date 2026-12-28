@@ -60,4 +60,29 @@ public class WrapperCollection<TItem>
 }
 """);
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddTypeParamElementToDocumentationComment)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+///[| <summary>x</summary>
+/// <param name="a">x</param>
+|]{{keyword}} C<T>(int a)
+{
+    public int B { get; } = a;
+}
+""", $$"""
+/// <summary>x</summary>
+/// <typeparam name="T"></typeparam>
+/// <param name="a">x</param>
+{{keyword}} C<T>(int a)
+{
+    public int B { get; } = a;
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
 }

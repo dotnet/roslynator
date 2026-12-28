@@ -84,4 +84,64 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.ReturnCompletedTaskInsteadOfNull)]
+    public async Task Test_NullableTask()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+#nullable enable
+
+using System.Threading.Tasks;
+
+class C
+{
+    Task? GetAsync()
+    {
+        return [|null|];
+    }
+}
+", @"
+#nullable enable
+
+using System.Threading.Tasks;
+
+class C
+{
+    Task? GetAsync()
+    {
+        return Task.CompletedTask;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.ReturnCompletedTaskInsteadOfNull)]
+    public async Task Test_NullableTaskOfT()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+#nullable enable
+
+using System.Threading.Tasks;
+
+class C
+{
+    Task<string?>? GetAsync()
+    {
+        return [|null|];
+    }
+}
+", @"
+#nullable enable
+
+using System.Threading.Tasks;
+
+class C
+{
+    Task<string?>? GetAsync()
+    {
+        return Task.FromResult<string?>(null);
+    }
+}
+");
+    }
 }

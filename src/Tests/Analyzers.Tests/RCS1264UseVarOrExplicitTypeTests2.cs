@@ -231,4 +231,176 @@ class C
 }
 ", options: Options.AddConfigOption(ConfigOptionKeys.UseVar, ConfigOptionValues.UseVar_Never));
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseVarOrExplicitType)]
+    public async Task Test_ForEach_Deconstruct()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Collections.Generic;
+
+class C
+{
+    void M(Dictionary<string, List<int>> items)
+    {
+        foreach ([|var|] (key, value) in items)
+        {
+        }
+    }
+}
+", @"
+using System.Collections.Generic;
+
+class C
+{
+    void M(Dictionary<string, List<int>> items)
+    {
+        foreach ((string key, List<int> value) in items)
+        {
+        }
+    }
+}
+", options: Options.AddConfigOption(ConfigOptionKeys.UseVar, ConfigOptionValues.UseVar_Never));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseVarOrExplicitType)]
+    public async Task Test_Deconstruct()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Collections.Generic;
+
+class C
+{
+    void M(R r)
+    {
+        [|var|] (a, b) = r;
+    }
+}
+
+class R
+{
+    public void Deconstruct(out string x, out C y) => (x, y) = (null, null);
+}
+", @"
+using System.Collections.Generic;
+
+class C
+{
+    void M(R r)
+    {
+        (string a, C b) = r;
+    }
+}
+
+class R
+{
+    public void Deconstruct(out string x, out C y) => (x, y) = (null, null);
+}
+", options: Options.AddConfigOption(ConfigOptionKeys.UseVar, ConfigOptionValues.UseVar_Never));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseVarOrExplicitType)]
+    public async Task Test_Deconstruct_ExtensionMethod()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Collections.Generic;
+
+class C
+{
+    void M(R r)
+    {
+        [|var|] (a, b) = r;
+    }
+}
+
+class R
+{
+}
+
+static class E
+{
+    public static void Deconstruct(this R r, out string x, out int y) => (x, y) = (null, 0);
+}
+", @"
+using System.Collections.Generic;
+
+class C
+{
+    void M(R r)
+    {
+        (string a, int b) = r;
+    }
+}
+
+class R
+{
+}
+
+static class E
+{
+    public static void Deconstruct(this R r, out string x, out int y) => (x, y) = (null, 0);
+}
+", options: Options.AddConfigOption(ConfigOptionKeys.UseVar, ConfigOptionValues.UseVar_Never));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseVarOrExplicitType)]
+    public async Task Test_Deconstruct_NestedInTuple()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Collections.Generic;
+
+class C
+{
+    void M((int, R) r)
+    {
+        [|var|] (a, (b, c)) = r;
+    }
+}
+
+class R
+{
+    public void Deconstruct(out string x, out C y) => (x, y) = (null, null);
+}
+", @"
+using System.Collections.Generic;
+
+class C
+{
+    void M((int, R) r)
+    {
+        (int a, (string b, C c)) = r;
+    }
+}
+
+class R
+{
+    public void Deconstruct(out string x, out C y) => (x, y) = (null, null);
+}
+", options: Options.AddConfigOption(ConfigOptionKeys.UseVar, ConfigOptionValues.UseVar_Never));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseVarOrExplicitType)]
+    public async Task Test_Deconstruct_NestedTuple()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System.Collections.Generic;
+
+class C
+{
+    void M(KeyValuePair<string, (int, bool)> item)
+    {
+        [|var|] (a, (b, c)) = item;
+    }
+}
+", @"
+using System.Collections.Generic;
+
+class C
+{
+    void M(KeyValuePair<string, (int, bool)> item)
+    {
+        (string a, (int b, bool c)) = item;
+    }
+}
+", options: Options.AddConfigOption(ConfigOptionKeys.UseVar, ConfigOptionValues.UseVar_Never));
+    }
 }

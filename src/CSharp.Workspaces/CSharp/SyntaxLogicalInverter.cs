@@ -256,6 +256,13 @@ public class SyntaxLogicalInverter
         ExpressionSyntax left = binaryExpression.Left;
         ExpressionSyntax right = binaryExpression.Right;
 
+        // !(x > y) is not equal to x <= y if x or y is NaN
+        if (IsFloatingPoint(left)
+            || IsFloatingPoint(right))
+        {
+            return DefaultInvert(binaryExpression);
+        }
+
         if (IsConstructedFromNullableOfT(left))
         {
             if (!IsConstructedFromNullableOfT(right))
@@ -288,6 +295,20 @@ public class SyntaxLogicalInverter
                 && semanticModel
                     .GetTypeSymbol(expression, cancellationToken)?
                     .IsNullableType() == true;
+        }
+
+        bool IsFloatingPoint(ExpressionSyntax expression)
+        {
+            if (expression?.IsMissing != false)
+                return false;
+
+            ITypeSymbol? typeSymbol = semanticModel.GetTypeInfo(expression, cancellationToken).ConvertedType;
+
+            if (typeSymbol?.IsNullableType() == true)
+                typeSymbol = ((INamedTypeSymbol)typeSymbol).TypeArguments[0];
+
+            return typeSymbol?.SpecialType is SpecialType.System_Single or SpecialType.System_Double
+                || typeSymbol?.HasMetadataName(MetadataNames.System_Half) == true;
         }
     }
 

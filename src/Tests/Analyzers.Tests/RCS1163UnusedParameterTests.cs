@@ -272,4 +272,94 @@ class C
 }
  ");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedParameter)]
+    public async Task Test_ExtensionBlock()
+    {
+        await VerifyDiagnosticAsync("""
+using System.Collections.Generic;
+
+public static class E
+{
+    extension(string s)
+    {
+        public int M([|int p|]) => s.Length;
+
+        public static int S([|int p|]) => 0;
+    }
+
+    extension<T>(IEnumerable<T> items)
+    {
+        public IEnumerable<T> M2([|T item|], int p)
+        {
+            for (int i = 0; i < p; i++)
+            {
+                foreach (T x in items)
+                    yield return x;
+            }
+        }
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedParameter)]
+    public async Task TestNoDiagnostic_ExtensionBlock()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System;
+using System.Collections.Generic;
+
+public static class E
+{
+    extension(string s)
+    {
+        public int M(int p) => s.Length + p;
+
+        public int NotImplemented(int p) => throw new NotImplementedException();
+    }
+
+    extension<T>(IEnumerable<T> items)
+    {
+        public T M2(T item) => item;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedParameter)]
+    public async Task TestNoDiagnostic_ExtensionBlock_MethodGroup()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System;
+using System.Collections.Generic;
+
+public static class E
+{
+    extension(string s)
+    {
+        public int InsideBlock(int p) => s.Length;
+
+        public Func<int, int> M() => s.InsideBlock;
+
+        public int OutsideBlock(int p) => s.Length;
+
+        public int Implementation(int p) => s.Length;
+    }
+
+    extension<T>(IEnumerable<T> items)
+    {
+        public int Generic(int p) => 0;
+    }
+
+    public static Func<int, int> M1(string s) => s.OutsideBlock;
+
+    public static Func<string, int, int> M2() => E.Implementation;
+
+    public static Func<int, int> M3(List<string> items) => items.Generic;
+}
+""");
+    }
+#endif
 }

@@ -16,6 +16,7 @@ public class SphinxDocumentationWriter : MarkdownDocumentationWriter
 
     public override void WriteLinkTarget(string name)
     {
+        WriteLine();
         WriteRaw($"({name})=");
     }
 }

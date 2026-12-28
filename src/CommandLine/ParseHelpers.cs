@@ -37,7 +37,7 @@ internal static class ParseHelpers
                 return false;
             }
 
-            if (!TryReadAllText(filePath, out filePath, ex => WriteCriticalError(ex)))
+            if (!TryReadAllText(filePath, out filePath, ex => throw new UserErrorException(ex.Message, ex)))
                 return false;
 
             return DelegateFactory.TryCreateFromSourceText(filePath, returnType, parameterType, out func);

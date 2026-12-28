@@ -164,8 +164,8 @@ internal static class Program
 #else
                         tfm = ".NET Core";
 #endif
-                        WriteLine($"Roslynator Version: {typeof(Program).GetTypeInfo().Assembly.GetName().Version}", Verbosity.Diagnostic);
-                        WriteLine($"Roslynator Target Framework: {tfm}", Verbosity.Diagnostic);
+                        WriteLine($"Roslynator Command Line Tool Version: {typeof(Program).GetTypeInfo().Assembly.GetName().Version}", Verbosity.Diagnostic);
+                        WriteLine($"Roslynator Command Line Tool Target Framework: {tfm}", Verbosity.Diagnostic);
                         WriteLine($"Roslyn Version: {typeof(Accessibility).GetTypeInfo().Assembly.GetName().Version}", Verbosity.Diagnostic);
                     }
                     else
@@ -222,6 +222,14 @@ internal static class Program
                 },
                 _ => ExitCodes.Error);
         }
+        catch (UserErrorException ex)
+        {
+            WriteUserError(ex);
+        }
+        catch (AggregateException ex) when (ex.InnerException is UserErrorException userError)
+        {
+            WriteUserError(userError);
+        }
         catch (Exception ex) when (ex is AggregateException
             || ex is FileNotFoundException
             || ex is InvalidOperationException)
@@ -236,6 +244,15 @@ internal static class Program
         }
 
         return ExitCodes.Error;
+    }
+
+    private static void WriteUserError(UserErrorException exception)
+    {
+        ConsoleError.WriteLine(
+            (ConsoleOut.ShouldWrite(Verbosity.Diagnostic)) ? exception.ToString() : exception.Message,
+            new ConsoleColors(ConsoleColor.Red));
+
+        Out?.WriteLine((Out.ShouldWrite(Verbosity.Diagnostic)) ? exception.ToString() : exception.Message);
     }
 
     private static Parser CreateParser(bool? ignoreUnknownArguments = null)
@@ -280,7 +297,19 @@ internal static class Program
 
             if (baseOptions.FileLog is not null)
             {
-                var fs = new FileStream(baseOptions.FileLog, FileMode.Create, FileAccess.Write, FileShare.Read);
+                FileStream fs;
+                try
+                {
+                    fs = new FileStream(baseOptions.FileLog, FileMode.Create, FileAccess.Write, FileShare.Read);
+                }
+                catch (Exception ex) when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is ArgumentException
+                    || ex is NotSupportedException)
+                {
+                    throw new UserErrorException($"Cannot create log file '{baseOptions.FileLog}': {ex.Message}", ex);
+                }
+
                 var sw = new StreamWriter(fs, Encoding.UTF8, bufferSize: 4096, leaveOpen: false);
                 Out = new TextWriterWithVerbosity(sw) { Verbosity = fileLogVerbosity };
             }
@@ -308,6 +337,8 @@ internal static class Program
     {
         if (!options.TryParseDiagnosticSeverity(CodeFixerOptions.Default.SeverityLevel, out DiagnosticSeverity severityLevel))
             return ExitCodes.Error;
+
+        options.ValidateDiagnosticIds();
 
         if (!TryParseKeyValuePairs(options.DiagnosticFixMap, out List<KeyValuePair<string, string>> diagnosticFixMap))
             return ExitCodes.Error;
@@ -343,6 +374,8 @@ internal static class Program
         if (!options.TryParseDiagnosticSeverity(CodeAnalyzerOptions.Default.SeverityLevel, out DiagnosticSeverity severityLevel))
             return ExitCodes.Error;
 
+        options.ValidateDiagnosticIds();
+
         if (!options.TryGetProjectFilter(out ProjectFilter projectFilter))
             return ExitCodes.Error;
 
@@ -351,6 +384,9 @@ internal static class Program
 
         if (!options.ValidateOutputFormat())
             return ExitCodes.Error;
+
+        if (options.Output is not null)
+            CommandLineHelpers.EnsureOutputDirectoryExists(options.Output);
 
         var command = new AnalyzeCommand(options, severityLevel, projectFilter, CreateFileSystemFilter(options));
 
@@ -528,6 +564,9 @@ internal static class Program
 
         if (!TryParsePaths(options.Paths, out ImmutableArray<PathInfo> paths))
             return ExitCodes.Error;
+
+        foreach (string path in options.Output)
+            CommandLineHelpers.EnsureOutputDirectoryExists(path);
 
         ImmutableArray<SymbolFilterRule> rules = (ignoredSymbols.Any())
             ? ImmutableArray.Create<SymbolFilterRule>(new IgnoredNameSymbolFilterRule(ignoredSymbols))

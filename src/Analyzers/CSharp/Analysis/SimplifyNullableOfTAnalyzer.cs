@@ -35,6 +35,9 @@ public sealed class SimplifyNullableOfTAnalyzer : BaseDiagnosticAnalyzer
 
     private static void AnalyzeGenericName(SyntaxNodeAnalysisContext context)
     {
+        if (context.IsDocumentationCommentAnalyzedWithContainingType())
+            return;
+
         var genericName = (GenericNameSyntax)context.Node;
 
         if (genericName.IsParentKind(
@@ -69,6 +72,9 @@ public sealed class SimplifyNullableOfTAnalyzer : BaseDiagnosticAnalyzer
 
     private static void AnalyzeQualifiedName(SyntaxNodeAnalysisContext context)
     {
+        if (context.IsDocumentationCommentAnalyzedWithContainingType())
+            return;
+
         var qualifiedName = (QualifiedNameSyntax)context.Node;
 
         if (qualifiedName.IsParentKind(SyntaxKind.UsingDirective, SyntaxKind.QualifiedCref))

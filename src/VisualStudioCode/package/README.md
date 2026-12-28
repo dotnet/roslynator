@@ -2,7 +2,7 @@
 
 A collection of [refactorings](https://josefpihrt.github.io/docs/roslynator/refactorings), and [fixes](https://josefpihrt.github.io/docs/roslynator/fixes) for C#, powered by [Roslyn](https://github.com/dotnet/roslyn).
 
-Analyzers are not included in this extension. Add [Roslynator.Analyzers](https://www.nuget.org/packages/roslynator.analyzers) to your projects for diagnostics in the editor and `dotnet build`.
+Analyzers are not included in this extension. Add [Roslynator.Analyzers](https://www.nuget.org/packages/roslynator.analyzers) and [Roslynator.Formatting.Analyzers](https://www.nuget.org/packages/roslynator.formatting.analyzers) to your projects for diagnostics in the editor and `dotnet build`.
 
 ## Prerequisites
 

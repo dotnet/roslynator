@@ -36,9 +36,21 @@ internal class MethodReferencedAsMethodGroupWalker : BaseCSharpSyntaxWalker
 
         if (string.Equals(Symbol.Name, node.Identifier.ValueText, StringComparison.Ordinal)
             && !IsInvoked(node)
-            && SymbolEqualityComparer.Default.Equals(SemanticModel.GetSymbol(node, CancellationToken), Symbol))
+            && IsMatch(SemanticModel.GetSymbol(node, CancellationToken)))
         {
             Result = true;
+        }
+
+        bool IsMatch(ISymbol? symbol)
+        {
+            if (SymbolEqualityComparer.Default.Equals(symbol, Symbol))
+                return true;
+
+#if ROSLYN_5_0
+            if (Symbol.ContainingType?.TypeKind == TypeKind.Extension)
+                return Symbol.IsExtensionBlockMethodOrImplementation(symbol?.OriginalDefinition);
+#endif
+            return false;
         }
 
         static bool IsInvoked(IdentifierNameSyntax identifierName)
@@ -72,6 +84,14 @@ internal class MethodReferencedAsMethodGroupWalker : BaseCSharpSyntaxWalker
         CancellationToken cancellationToken = default)
     {
         var typeDeclaration = (TypeDeclarationSyntax)methodDeclaration.Parent!;
+
+#if ROSLYN_5_0
+        if (typeDeclaration.IsKind(SyntaxKind.ExtensionBlockDeclaration)
+            && typeDeclaration.Parent is TypeDeclarationSyntax containingType)
+        {
+            typeDeclaration = containingType;
+        }
+#endif
 
         return IsReferencedAsMethodGroup(typeDeclaration, methodSymbol, semanticModel, cancellationToken);
     }

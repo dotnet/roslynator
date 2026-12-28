@@ -45,18 +45,29 @@ internal static class SimplifyNullCheckRefactoring
             newNode = nullCheck.Expression;
             coalesce = true;
 
-            // If the types are polymorphic then the LHS of the null coalesce must be cast to the base type.
             ITypeSymbol newNodeType = semanticModel.GetTypeSymbol(newNode, cancellationToken);
-            ITypeSymbol whenNullType = semanticModel.GetTypeSymbol(whenNull, cancellationToken);
-            ITypeSymbol overallType = semanticModel.GetTypeInfo(conditionalExpression, cancellationToken).ConvertedType;
+            TypeInfo typeInfo = semanticModel.GetTypeInfo(conditionalExpression, cancellationToken);
+            ITypeSymbol overallType = typeInfo.ConvertedType;
 
-            if (overallType?.SupportsExplicitDeclaration() == true
-                && !SymbolEqualityComparer.Default.Equals(newNodeType, whenNullType))
+            if (SymbolEqualityComparer.Default.Equals(newNodeType, typeInfo.Type))
             {
+                // 'x ?? default' would return default value of the underlying type instead of null.
+                if (newNodeType.IsNullableType()
+                    && whenNull.IsKind(SyntaxKind.DefaultLiteralExpression))
+                {
+                    whenNull = DefaultExpression(newNodeType.ToTypeSyntax().WithSimplifierAnnotation()).WithTriviaFrom(whenNull);
+                }
+            }
+            else if (overallType?.SupportsExplicitDeclaration() == true)
+            {
+                // If the types are polymorphic then the LHS of the null coalesce must be cast to the base type.
                 TypeSyntax castType = overallType.ToTypeSyntax().WithSimplifierAnnotation();
 
-                if ((semanticModel.GetNullableContext(conditionalExpression.SpanStart) & NullableContext.AnnotationsEnabled) != 0)
+                if (!castType.IsKind(SyntaxKind.NullableType)
+                    && (semanticModel.GetNullableContext(conditionalExpression.SpanStart) & NullableContext.AnnotationsEnabled) != 0)
+                {
                     castType = NullableType(castType);
+                }
 
                 newNode = CastExpression(
                     castType,

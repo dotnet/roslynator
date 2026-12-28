@@ -74,6 +74,9 @@ public sealed class UsePredefinedTypeAnalyzer : BaseDiagnosticAnalyzer
 
     private static void AnalyzeXmlCrefAttribute(SyntaxNodeAnalysisContext context)
     {
+        if (context.IsDocumentationCommentAnalyzedWithContainingType())
+            return;
+
         var xmlCrefAttribute = (XmlCrefAttributeSyntax)context.Node;
 
         CrefSyntax cref = xmlCrefAttribute.Cref;
@@ -161,6 +164,9 @@ public sealed class UsePredefinedTypeAnalyzer : BaseDiagnosticAnalyzer
 
     private static void AnalyzeQualifiedName(SyntaxNodeAnalysisContext context)
     {
+        if (context.IsDocumentationCommentAnalyzedWithContainingType())
+            return;
+
         var qualifiedName = (QualifiedNameSyntax)context.Node;
 
         if (qualifiedName.IsParentKind(SyntaxKind.UsingDirective))

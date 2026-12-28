@@ -288,4 +288,27 @@ public union Result<T>(T, string)
 """, options: Options.AddAllowedCompilerDiagnosticIds(["CS0518", "CS0656"]));
     }
 #endif
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.InvalidReferenceInDocumentationComment)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+/// <summary>x</summary>
+/// <param name="[|b|]">x</param>
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", $$"""
+/// <summary>x</summary>
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
 }

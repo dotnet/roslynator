@@ -68,6 +68,9 @@ public sealed class MakeClassStaticAnalyzer : BaseDiagnosticAnalyzer
         if (!AnalyzeMembers(members))
             return;
 
+        if (IsContainerOfNonStaticTypes(members))
+            return;
+
         var walker = new MakeClassStaticWalker(symbol, context.SemanticModel, context.CancellationToken);
 
         walker.Visit(classDeclaration);
@@ -151,6 +154,28 @@ public sealed class MakeClassStaticAnalyzer : BaseDiagnosticAnalyzer
         }
 
         return !areAllImplicitlyDeclared;
+    }
+
+    private static bool IsContainerOfNonStaticTypes(ImmutableArray<ISymbol> members)
+    {
+        var containsNonStaticType = false;
+
+        foreach (ISymbol memberSymbol in members)
+        {
+            if (memberSymbol.IsImplicitlyDeclared)
+                continue;
+
+            if (memberSymbol is not INamedTypeSymbol namedTypeSymbol)
+                return false;
+
+            if (!namedTypeSymbol.IsStatic
+                && namedTypeSymbol.TypeKind.Is(TypeKind.Class, TypeKind.Struct))
+            {
+                containsNonStaticType = true;
+            }
+        }
+
+        return containsNonStaticType;
     }
 
     private class MakeClassStaticWalker : TypeSyntaxWalker

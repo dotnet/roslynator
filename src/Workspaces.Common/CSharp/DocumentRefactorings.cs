@@ -1,9 +1,10 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -54,7 +55,14 @@ internal static class DocumentRefactorings
                 }
             }
 #endif
-            TupleExpressionSyntax tupleExpression = CreateTupleExpression(typeSymbol, designation, GetSymbolDisplayFormat(semanticModel, type.SpanStart))
+            DeconstructionInfo deconstructionInfo = declarationExpression.Parent switch
+            {
+                AssignmentExpressionSyntax assignmentExpression => semanticModel.GetDeconstructionInfo(assignmentExpression),
+                ForEachVariableStatementSyntax forEachStatement => semanticModel.GetDeconstructionInfo(forEachStatement),
+                _ => default,
+            };
+
+            TupleExpressionSyntax tupleExpression = CreateTupleExpression(typeSymbol, deconstructionInfo, designation, GetSymbolDisplayFormat(semanticModel, type.SpanStart))
                 .WithTriviaFrom(declarationExpression)
                 .WithFormatterAnnotation();
 
@@ -102,103 +110,59 @@ internal static class DocumentRefactorings
 
     private static TupleExpressionSyntax CreateTupleExpression(
         ITypeSymbol typeSymbol,
+        DeconstructionInfo deconstructionInfo,
         ParenthesizedVariableDesignationSyntax designation,
         SymbolDisplayFormat format)
     {
         if (!typeSymbol.SupportsExplicitDeclaration())
             throw new ArgumentException($"Type '{typeSymbol.ToDisplayString()}' does not support explicit declaration.", nameof(typeSymbol));
 
-        var tupleType = (TupleTypeSyntax)ParseTypeName(typeSymbol.ToDisplayString(format));
-        var sb = new StringBuilder();
+        SeparatedSyntaxList<VariableDesignationSyntax> variables = designation.Variables;
+        ImmutableArray<ITypeSymbol> types = GetDeconstructedTypes(typeSymbol, deconstructionInfo, variables.Count);
+        var arguments = new List<ArgumentSyntax>(variables.Count);
 
-        ConstructTupleExpression(sb, tupleType, designation);
-
-        var tupleExpression = (TupleExpressionSyntax)ParseExpression(sb.ToString());
-
-        static void ConstructTupleExpression(
-            StringBuilder sb,
-            TupleTypeSyntax tupleType,
-            ParenthesizedVariableDesignationSyntax designation)
+        for (int i = 0; i < variables.Count; i++)
         {
-            sb.Append('(');
+            ExpressionSyntax expression;
 
-            var isFirst = true;
-            for (int i = 0; i < tupleType.Elements.Count; i++)
+            if (variables[i] is ParenthesizedVariableDesignationSyntax nestedDesignation)
             {
-                if (isFirst)
-                {
-                    isFirst = false;
-                }
-                else
-                {
-                    sb.Append(", ");
-                }
+                DeconstructionInfo nestedInfo = (i < deconstructionInfo.Nested.Length)
+                    ? deconstructionInfo.Nested[i]
+                    : default;
 
-                VariableDesignationSyntax variable = designation.Variables[i];
-                TupleElementSyntax element = tupleType.Elements[i];
-
-                if (element.Type is TupleTypeSyntax tupleType2
-                    && variable is ParenthesizedVariableDesignationSyntax designation2)
-                {
-                    ConstructTupleExpression(sb, tupleType2, designation2);
-                }
-                else
-                {
-                    sb.Append(element.Type);
-
-                    if (variable is SingleVariableDesignationSyntax singleDesignation)
-                    {
-                        sb.Append(' ');
-                        sb.Append(singleDesignation.Identifier);
-                    }
-                    else if (variable is DiscardDesignationSyntax)
-                    {
-                        sb.Append(" _");
-                    }
-                    else
-                    {
-                        SyntaxDebug.Fail(variable);
-                        sb.Append(" _");
-                    }
-                }
+                expression = CreateTupleExpression(types[i], nestedInfo, nestedDesignation, format);
+            }
+            else
+            {
+                expression = DeclarationExpression(
+                    types[i].ToTypeSyntax(format).WithSimplifierAnnotation(),
+                    variables[i].WithoutTrivia());
             }
 
-            sb.Append(')');
+            arguments.Add(Argument(expression));
         }
 
-        SeparatedSyntaxList<VariableDesignationSyntax> variables = designation.Variables;
-        SeparatedSyntaxList<ArgumentSyntax> arguments = tupleExpression.Arguments;
+        return TupleExpression(arguments.ToSeparatedSyntaxList());
+    }
 
-        tupleExpression = tupleExpression.ReplaceNodes(
-            tupleExpression
-                .DescendantNodes()
-                .Where(f => f is ArgumentSyntax argument && !argument.Expression.IsKind(SyntaxKind.TupleExpression)),
-            (node, _) =>
-            {
-                var argument = (ArgumentSyntax)node;
+    private static ImmutableArray<ITypeSymbol> GetDeconstructedTypes(
+        ITypeSymbol typeSymbol,
+        DeconstructionInfo deconstructionInfo,
+        int count)
+    {
+        // 'Deconstruct' method can be an extension method whose first parameter is the deconstructed value
+        if (deconstructionInfo.Method is IMethodSymbol method)
+        {
+            return method.Parameters
+                .Skip(method.Parameters.Length - count)
+                .Select(f => f.Type)
+                .ToImmutableArray();
+        }
 
-                if (argument.Expression is DeclarationExpressionSyntax declarationExpression)
-                {
-                    return argument.WithExpression(
-                        declarationExpression.WithType(
-                            declarationExpression.Type.WithSimplifierAnnotation()));
-                }
-
-                if (argument.Expression is PredefinedTypeSyntax or MemberAccessExpressionSyntax)
-                {
-                    VariableDesignationSyntax variableDesignation = variables[arguments.IndexOf(argument)];
-
-                    return argument.WithExpression(
-                        DeclarationExpression(
-                            ParseTypeName(argument.Expression.ToString()).WithSimplifierAnnotation(),
-                            variableDesignation));
-                }
-
-                SyntaxDebug.Fail(tupleExpression);
-                return node;
-            });
-
-        return tupleExpression;
+        return ((INamedTypeSymbol)typeSymbol).TupleElements
+            .Select(f => f.Type)
+            .ToImmutableArray();
     }
 
     public static Task<Document> ChangeTypeToVarAsync(

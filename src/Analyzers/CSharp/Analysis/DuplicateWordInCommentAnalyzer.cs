@@ -36,6 +36,9 @@ public sealed class DuplicateWordInCommentAnalyzer : BaseDiagnosticAnalyzer
 
     private static void AnalyzeXmlText(SyntaxNodeAnalysisContext context)
     {
+        if (context.IsDocumentationCommentAnalyzedWithContainingType())
+            return;
+
         var xmlText = (XmlTextSyntax)context.Node;
 
         string s;

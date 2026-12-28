@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -54,6 +55,9 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
 
     private static void AnalyzeSingleLineDocumentationCommentTrivia(SyntaxNodeAnalysisContext context)
     {
+        if (context.IsDocumentationCommentAnalyzedWithContainingType())
+            return;
+
         var documentationComment = (DocumentationCommentTriviaSyntax)context.Node;
 
         if (!documentationComment.IsPartOfDeclaration())
@@ -192,9 +196,10 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
 #if ROSLYN_5_0
             && parent?.IsKind(SyntaxKind.ExtensionBlockDeclaration) != true
 #endif
-            )
+            && DiagnosticRules.AddSummaryElementToDocumentationComment.IsEffective(context)
+            && !IsSummaryProvidedByOtherPart(context, (parent is MemberDeclarationSyntax) ? parent : parent?.Parent))
         {
-            ReportDiagnosticIfEffective(context, DiagnosticRules.AddSummaryElementToDocumentationComment, documentationComment);
+            ReportDiagnostic(context, DiagnosticRules.AddSummaryElementToDocumentationComment, documentationComment);
         }
 
         bool invalidReference = DiagnosticRules.InvalidReferenceInDocumentationComment.IsEffective(context);
@@ -252,6 +257,37 @@ public sealed class SingleLineDocumentationCommentTriviaAnalyzer : BaseDiagnosti
             {
                 Analyze(context, documentationComment.Content, typeParameters, XmlTag.TypeParam, (nodes, name) => nodes.IndexOf(name));
             }
+        }
+    }
+
+    private static bool IsSummaryProvidedByOtherPart(SyntaxNodeAnalysisContext context, SyntaxNode declaration)
+    {
+        if (declaration is not MemberDeclarationSyntax memberDeclaration
+            || !memberDeclaration.Modifiers.Contains(SyntaxKind.PartialKeyword))
+        {
+            return false;
+        }
+
+        ISymbol symbol = context.SemanticModel.GetDeclaredSymbol(memberDeclaration, context.CancellationToken);
+
+        symbol = symbol switch
+        {
+            IMethodSymbol methodSymbol => methodSymbol.PartialImplementationPart,
+#if ROSLYN_5_0
+            IPropertySymbol propertySymbol => propertySymbol.PartialImplementationPart,
+#endif
+            _ => symbol,
+        };
+
+        return symbol?.DeclaringSyntaxReferences.Any(f => HasSummary(f.GetSyntax(context.CancellationToken))) == true;
+
+        static bool HasSummary(SyntaxNode node)
+        {
+            return (node as MemberDeclarationSyntax)?
+                .GetDocumentationComment()?
+                .Content
+                .Any(f => SyntaxInfo.XmlElementInfo(f) is { Success: true } info
+                    && (info.GetTag() is XmlTag.Summary or XmlTag.InheritDoc or XmlTag.Include)) == true;
         }
     }
 

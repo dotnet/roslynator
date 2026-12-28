@@ -49,6 +49,12 @@ internal sealed class RequiredConfigOptionNotSetAnalyzer : AbstractRequiredConfi
                 Validate(ref context, compilationOptions, configOptions, Flags.PlaceNewLineAfterOrBeforeConditionalOperator, ref flags, DiagnosticRules.PlaceNewLineAfterOrBeforeConditionalOperator, ConfigOptions.ConditionalOperatorNewLine);
                 Validate(ref context, compilationOptions, configOptions, Flags.PlaceNewLineAfterOrBeforeBinaryOperator, ref flags, DiagnosticRules.PlaceNewLineAfterOrBeforeBinaryOperator, ConfigOptions.BinaryOperatorNewLine);
                 Validate(ref context, compilationOptions, configOptions, Flags.PlaceNewLineAfterOrBeforeEqualsToken, ref flags, DiagnosticRules.PlaceNewLineAfterOrBeforeEqualsToken, ConfigOptions.EqualsTokenNewLine);
+                Validate(ref context, compilationOptions, configOptions, Flags.FormatAccessorBraces, ref flags, DiagnosticRules.FormatAccessorBraces, ConfigOptions.AccessorBracesStyle);
+                Validate(ref context, compilationOptions, configOptions, Flags.FormatBlockBraces, ref flags, DiagnosticRules.FormatBlockBraces, ConfigOptions.BlockBracesStyle);
+                Validate(ref context, compilationOptions, configOptions, Flags.NormalizeWhitespaceAtEndOfFile, ref flags, DiagnosticRules.NormalizeWhitespaceAtEndOfFile, ConfigOptions.NewLineAtEndOfFile);
+                Validate(ref context, compilationOptions, configOptions, Flags.PlaceNewLineAfterOrBeforeNullConditionalOperator, ref flags, DiagnosticRules.PlaceNewLineAfterOrBeforeNullConditionalOperator, ConfigOptions.NullConditionalOperatorNewLine);
+                Validate(ref context, compilationOptions, configOptions, Flags.BlankLineAfterFileScopedNamespaceDeclaration, ref flags, DiagnosticRules.BlankLineAfterFileScopedNamespaceDeclaration, ConfigOptions.BlankLineAfterFileScopedNamespaceDeclaration);
+                Validate(ref context, compilationOptions, configOptions, Flags.BlankLineBetweenSwitchSections, ref flags, DiagnosticRules.BlankLineBetweenSwitchSections, ConfigOptions.BlankLineBetweenSwitchSections);
             });
         });
     }
@@ -73,13 +79,19 @@ internal sealed class RequiredConfigOptionNotSetAnalyzer : AbstractRequiredConfi
     [Flags]
     private enum Flags
     {
-        None,
-        AddOrRemoveNewLineBeforeWhileInDoStatement,
-        BlankLineBetweenSingleLineAccessors,
-        BlankLineBetweenUsingDirectiveGroups,
-        PlaceNewLineAfterOrBeforeArrowToken,
-        PlaceNewLineAfterOrBeforeBinaryOperator,
-        PlaceNewLineAfterOrBeforeConditionalOperator,
-        PlaceNewLineAfterOrBeforeEqualsToken,
+        None = 0,
+        AddOrRemoveNewLineBeforeWhileInDoStatement = 1,
+        BlankLineAfterFileScopedNamespaceDeclaration = 1 << 1,
+        BlankLineBetweenSingleLineAccessors = 1 << 2,
+        BlankLineBetweenSwitchSections = 1 << 3,
+        BlankLineBetweenUsingDirectiveGroups = 1 << 4,
+        FormatAccessorBraces = 1 << 5,
+        FormatBlockBraces = 1 << 6,
+        NormalizeWhitespaceAtEndOfFile = 1 << 7,
+        PlaceNewLineAfterOrBeforeArrowToken = 1 << 8,
+        PlaceNewLineAfterOrBeforeBinaryOperator = 1 << 9,
+        PlaceNewLineAfterOrBeforeConditionalOperator = 1 << 10,
+        PlaceNewLineAfterOrBeforeEqualsToken = 1 << 11,
+        PlaceNewLineAfterOrBeforeNullConditionalOperator = 1 << 12,
     }
 }

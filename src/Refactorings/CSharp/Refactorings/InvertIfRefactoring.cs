@@ -169,8 +169,9 @@ internal static class InvertIfRefactoring
             SyntaxList<StatementSyntax> nextStatements = newStatements
                 .Skip(ifStatementIndex + 1)
                 .Take(lastStatementIndex - ifStatementIndex)
-                .ToSyntaxList()
-                .TrimTrivia();
+                .ToSyntaxList();
+
+            nextStatements = nextStatements.ReplaceAt(0, nextStatements[0].TrimLeadingTrivia());
 
             BlockSyntax newStatement;
             SyntaxList<StatementSyntax> newNextStatements;

@@ -139,6 +139,9 @@ internal class AnalyzerLoader
 
     private bool ShouldIncludeAnalyzer(DiagnosticAnalyzer analyzer)
     {
+        if (analyzer is DiagnosticSuppressor)
+            return true;
+
         if (Options.SupportedDiagnosticIds.Count > 0)
         {
             foreach (DiagnosticDescriptor supportedDiagnostic in analyzer.SupportedDiagnostics)
