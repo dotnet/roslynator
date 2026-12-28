@@ -18,6 +18,8 @@ namespace Roslynator.CommandLine;
 
 internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandResult : CommandResult
 {
+    private readonly HashSet<string> _processedLoadFailures = [];
+
     protected MSBuildWorkspaceCommand(in ProjectFilter projectFilter, FileSystemFilter fileSystemFilter)
     {
         ProjectFilter = projectFilter;
@@ -153,6 +155,8 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
 
         ProjectOrSolution projectOrSolution = await OpenProjectOrSolutionAsync(path, workspace, ConsoleProgressReporter.Default, cancellationToken);
 
+        WriteLoadWarnings(projectOrSolution, workspace);
+
         Solution solution = projectOrSolution.AsSolution();
 
         if (solution is not null
@@ -165,6 +169,31 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
             FileSystemFilter.RootDirectoryPath = Path.GetDirectoryName(path);
 
         return await ExecuteAsync(projectOrSolution, cancellationToken);
+    }
+
+    private void WriteLoadWarnings(ProjectOrSolution projectOrSolution, MSBuildWorkspace workspace)
+    {
+        foreach (string message in ProjectLoadChecker.GetLoadFailures(
+            workspace.Diagnostics,
+            workspace.CurrentSolution.Projects,
+            _processedLoadFailures))
+        {
+            WriteWarning(message);
+        }
+
+        IEnumerable<Project> projects = (projectOrSolution.IsProject)
+            ? new[] { projectOrSolution.AsProject() }
+            : projectOrSolution.AsSolution().Projects.Where(f => IsMatch(f));
+
+        string notRestoredMessage = ProjectLoadChecker.GetNotRestoredMessage(projects);
+
+        if (notRestoredMessage is not null)
+            WriteWarning(notRestoredMessage);
+
+        static void WriteWarning(string message)
+        {
+            WriteLine($"  warning: {message}", Colors.Message_Warning, Verbosity.Minimal);
+        }
     }
 
     private bool VerifyProjectNames(Solution solution)
