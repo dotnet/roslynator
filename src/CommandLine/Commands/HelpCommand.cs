@@ -34,7 +34,7 @@ internal class HelpCommand
                 Command command = CommandLoader.LoadCommand(typeof(HelpCommand).Assembly, Options.Command);
 
                 if (command is null)
-                    throw new InvalidOperationException($"Command '{Options.Command}' does not exist.");
+                    throw new UserErrorException($"Command '{Options.Command}' does not exist.");
 
                 OpenHelpInBrowser(Options.Command);
             }
@@ -168,7 +168,7 @@ internal class HelpCommand
     internal static string GetHeadingText()
     {
         return $"Roslynator Command Line Tool version {typeof(Program).GetTypeInfo().Assembly.GetName().Version} "
-            + $"(Roslyn version {typeof(Microsoft.CodeAnalysis.Accessibility).GetTypeInfo().Assembly.GetName().Version})";
+            + $"(uses Roslyn version {typeof(Microsoft.CodeAnalysis.Accessibility).GetTypeInfo().Assembly.GetName().Version})";
     }
 
     internal static string GetFooterText(string command = null)

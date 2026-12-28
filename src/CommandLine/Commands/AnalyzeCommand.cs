@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -81,13 +82,13 @@ internal class AnalyzeCommand : MSBuildWorkspaceCommand<AnalyzeCommandResult>
             results = await codeAnalyzer.AnalyzeSolutionAsync(solution, f => IsMatch(f), cancellationToken);
         }
 
-        return new AnalyzeCommandResult(GetCommandStatus(Options, results), results, FileSystemFilter?.RootDirectoryPath);
+        return new AnalyzeCommandResult(GetCommandStatus(Options, results), results, Path.GetDirectoryName(projectOrSolution.FilePath));
     }
 
     private static CommandStatus GetCommandStatus(AnalyzeCommandLineOptions options, ImmutableArray<ProjectAnalysisResult> results)
         => (options.ReturnSuccessOnDiagnostics || !results.Any(f => f.Diagnostics.Length > 0 || f.CompilerDiagnostics.Length > 0)) ? CommandStatus.Success : CommandStatus.NotSuccess;
 
-    protected override void ProcessResults(IList<AnalyzeCommandResult> results)
+    protected override void ProcessResults(IList<AnalyzeCommandResult> results, CommandStatus status)
     {
         IEnumerable<ProjectAnalysisResult> analysisResults = results.SelectMany(f => f.AnalysisResults);
 
@@ -95,7 +96,8 @@ internal class AnalyzeCommand : MSBuildWorkspaceCommand<AnalyzeCommandResult>
             WriteAnalysisResults(analysisResults);
 
         if (Options.Output is not null
-            && analysisResults.Any(f => f.Diagnostics.Any() || f.CompilerDiagnostics.Any()))
+            && (status != CommandStatus.Fail
+                || analysisResults.Any(f => f.Diagnostics.Any() || f.CompilerDiagnostics.Any())))
         {
             CultureInfo culture = (Options.Culture is not null) ? CultureInfo.GetCultureInfo(Options.Culture) : null;
 

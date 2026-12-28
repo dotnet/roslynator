@@ -14,6 +14,7 @@ internal static class OptionNames
     public const string Help = "help";
     public const string Host = "host";
     public const string IgnoredCompilerDiagnostics = "ignored-compiler-diagnostics";
+    public const string IgnoredDiagnostics = "ignored-diagnostics";
     public const string IgnoredMemberParts = "ignored-member-parts";
     public const string IgnoredNamespaceParts = "ignored-namespace-parts";
     public const string IgnoredParts = "ignored-parts";
@@ -42,6 +43,7 @@ internal static class OptionNames
     public const string Scope = "scope";
     public const string Severity = "severity";
     public const string SeverityLevel = "severity-level";
+    public const string SupportedDiagnostics = "supported-diagnostics";
     public const string SymbolKind = "symbol-kind";
     public const string TargetVersion = "target-version";
     public const string Type = "type";

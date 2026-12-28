@@ -108,8 +108,8 @@ internal class UnusedMemberWalker : TypeSyntaxWalker
 
                     symbol = symbol.OriginalDefinition;
 
-                    if (SymbolEqualityComparer.Default.Equals(info.Symbol, symbol)
-                        && !SymbolEqualityComparer.Default.Equals(_containingMethodSymbol, symbol))
+                    if (IsMatch(info.Symbol, symbol)
+                        && !IsMatch(_containingMethodSymbol, symbol))
                     {
                         RemoveNodeAt(i);
                     }
@@ -127,15 +127,25 @@ internal class UnusedMemberWalker : TypeSyntaxWalker
                     {
                         ISymbol symbol = candidateSymbols[j].OriginalDefinition;
 
-                        if (SymbolEqualityComparer.Default.Equals(info.Symbol, symbol)
-                            && !SymbolEqualityComparer.Default.Equals(_containingMethodSymbol, symbol))
+                        if (IsMatch(info.Symbol, symbol)
+                            && !IsMatch(_containingMethodSymbol, symbol))
                         {
                             RemoveNodeAt(i);
+                            break;
                         }
                     }
                 }
             }
         }
+    }
+
+    private static bool IsMatch(ISymbol declaredSymbol, ISymbol symbol)
+    {
+#if ROSLYN_5_0
+        if (declaredSymbol is IMethodSymbol methodSymbol)
+            return methodSymbol.IsExtensionBlockMethodOrImplementation(symbol);
+#endif
+        return SymbolEqualityComparer.Default.Equals(declaredSymbol, symbol);
     }
 
     public override void VisitGenericName(GenericNameSyntax node)
@@ -256,6 +266,15 @@ internal class UnusedMemberWalker : TypeSyntaxWalker
         VisitBaseList(node.BaseList);
         VisitMembers(node.Members);
     }
+
+#if ROSLYN_5_0
+    public override void VisitExtensionBlockDeclaration(ExtensionBlockDeclarationSyntax node)
+    {
+        VisitAttributeLists(node.AttributeLists);
+        VisitParameterList(node.ParameterList);
+        VisitMembers(node.Members);
+    }
+#endif
 
     public override void VisitDelegateDeclaration(DelegateDeclarationSyntax node)
     {
@@ -538,6 +557,11 @@ internal class UnusedMemberWalker : TypeSyntaxWalker
             case SyntaxKind.FieldDeclaration:
                 VisitFieldDeclaration((FieldDeclarationSyntax)node);
                 break;
+#if ROSLYN_5_0
+            case SyntaxKind.ExtensionBlockDeclaration:
+                VisitExtensionBlockDeclaration((ExtensionBlockDeclarationSyntax)node);
+                break;
+#endif
 #if ROSLYN_4_0
             case SyntaxKind.FileScopedNamespaceDeclaration:
                 VisitFileScopedNamespaceDeclaration((FileScopedNamespaceDeclarationSyntax)node);

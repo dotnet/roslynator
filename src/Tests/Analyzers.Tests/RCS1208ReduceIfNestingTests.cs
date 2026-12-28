@@ -742,4 +742,42 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.ReduceIfNesting)]
+    public async Task Test_FloatingPointComparison()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+    void M(double x)
+    {
+        [|if|] (x > 1)
+        {
+            M2();
+        }
+    }
+
+    void M2()
+    {
+    }
+}
+", @"
+class C
+{
+    void M(double x)
+    {
+        if (!(x > 1))
+        {
+            return;
+        }
+
+        M2();
+    }
+
+    void M2()
+    {
+    }
+}
+");
+    }
 }

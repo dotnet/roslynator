@@ -512,4 +512,30 @@ class C
 }
 """, options: Options.AddConfigOption(ConfigOptionKeys.BlankLineBetweenClosingBraceAndSwitchSection, false));
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnnecessaryBlankLine)]
+    public async Task Test_ExtensionBlock()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+static class E
+{
+    extension(string s)
+    {
+[|
+|]        public int P => 1;
+[|
+|]    }
+}
+", @"
+static class E
+{
+    extension(string s)
+    {
+        public int P => 1;
+    }
+}
+");
+    }
+#endif
 }

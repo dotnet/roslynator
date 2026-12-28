@@ -132,6 +132,14 @@ public static class WorkspaceExtensions
 
                 return document.ReplaceNodeAsync(recordDeclaration, SyntaxRefactorings.RemoveMember(recordDeclaration, member), cancellationToken);
             }
+#if ROSLYN_5_0
+            case SyntaxKind.ExtensionBlockDeclaration:
+            {
+                var extensionBlock = (TypeDeclarationSyntax)parent;
+
+                return document.ReplaceNodeAsync(extensionBlock, SyntaxRefactorings.RemoveMember(extensionBlock, member), cancellationToken);
+            }
+#endif
             case SyntaxKind.EnumDeclaration:
             {
                 var enumDeclaration = (EnumDeclarationSyntax)parent;

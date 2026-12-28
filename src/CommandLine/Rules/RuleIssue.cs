@@ -22,7 +22,12 @@ internal sealed record RuleIssue(
     public ImmutableArray<ConfigFileEdit> Edits { get; init; } = [];
 
     /// <summary>
-    /// Indicates that a severity of a rule has not been decided. It is not a problem in the existing configuration.
+    /// Reason why the issue cannot be fixed automatically even though it is known how to fix it.
     /// </summary>
-    public bool IsUndecided => Kind is RuleIssueKind.PartiallyConfiguredRule or RuleIssueKind.UndecidedRule;
+    public string Restriction { get; init; }
+
+    /// <summary>
+    /// Indicates that a severity or a required option of a rule has not been decided. It is not a problem in the existing configuration.
+    /// </summary>
+    public bool IsUndecided => Kind is RuleIssueKind.UndecidedOption or RuleIssueKind.PartiallyConfiguredRule or RuleIssueKind.UndecidedRule;
 }

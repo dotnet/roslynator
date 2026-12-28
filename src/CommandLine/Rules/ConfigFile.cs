@@ -237,7 +237,7 @@ internal sealed class ConfigFile
     }
 
     // Returns index of a line after which the entry is placed. Severities are kept together and sorted by id, the same applies to options.
-    private int GetInsertionLine(ConfigFileEdit edit)
+    public int GetInsertionLine(ConfigFileEdit edit)
     {
         List<ConfigEntry> entries = Entries.Where(f => f.Section == edit.Section).ToList();
 
@@ -307,6 +307,18 @@ internal sealed class ConfigFile
     }
 
     public static void Update(string path, IEnumerable<ConfigFileEdit> edits)
+    {
+        try
+        {
+            UpdateCore(path, edits);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UserErrorException($"Cannot update file '{path}': {ex.Message}", ex);
+        }
+    }
+
+    private static void UpdateCore(string path, IEnumerable<ConfigFileEdit> edits)
     {
         if (!File.Exists(path))
         {

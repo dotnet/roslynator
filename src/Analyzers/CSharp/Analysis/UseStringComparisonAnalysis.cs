@@ -276,6 +276,9 @@ internal static class UseStringComparisonAnalysis
 
     private static void ReportDiagnostic(SyntaxNodeAnalysisContext context, SyntaxNode node)
     {
+        if (node.IsInExpressionTree(context.SemanticModel, context.CancellationToken))
+            return;
+
         DiagnosticHelpers.ReportDiagnostic(context, DiagnosticRules.UseStringComparison, node);
     }
 }

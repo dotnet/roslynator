@@ -103,17 +103,6 @@ public sealed class OptimizeLinqMethodCallCodeFixProvider : BaseCodeFixProvider
                     context.RegisterCodeFix(codeAction, diagnostic);
                     return;
                 }
-                case "ToList":
-                case "ToImmutableArray":
-                {
-                    CodeAction codeAction = CodeAction.Create(
-                        "Call 'ConvertAll'",
-                        ct => CallConvertAllInsteadOfSelectAsync(document, invocationInfo, ct),
-                        GetEquivalenceKey(diagnostic, "CallConvertAllInsteadOfSelect"));
-
-                    context.RegisterCodeFix(codeAction, diagnostic);
-                    return;
-                }
                 case "OfType":
                 {
                     TypeSyntax typeArgument = ((GenericNameSyntax)invocationInfo.Name).TypeArgumentList.Arguments.Single();
@@ -580,31 +569,6 @@ public sealed class OptimizeLinqMethodCallCodeFixProvider : BaseCodeFixProvider
         var textChange2 = new TextChange(span2, invocationInfo.InvocationExpression.ToString(span1));
 
         return document.WithTextChangesAsync(new TextChange[] { textChange1, textChange2 }, cancellationToken);
-    }
-
-    private static Task<Document> CallConvertAllInsteadOfSelectAsync(
-        Document document,
-        in SimpleMemberInvocationExpressionInfo invocationInfo,
-        CancellationToken cancellationToken)
-    {
-        InvocationExpressionSyntax toListInvocation = invocationInfo.InvocationExpression;
-
-        InvocationExpressionSyntax selectInvocation = SimpleMemberInvocationExpressionInfo(invocationInfo.Expression).InvocationExpression;
-
-        InvocationExpressionSyntax newInvocationExpression = ChangeInvokedMethodName(selectInvocation, "ConvertAll");
-
-        List<SyntaxTrivia> removedTrivia = toListInvocation
-            .DescendantTrivia(TextSpan.FromBounds(selectInvocation.Span.End, toListInvocation.Span.End))
-            .ToList();
-
-        // Single-line comment must stay terminated by a new line, otherwise it would comment out the code that follows
-        if (!removedTrivia.Any(f => f.IsKind(SyntaxKind.SingleLineCommentTrivia)))
-            removedTrivia.RemoveAll(f => f.IsWhitespaceOrEndOfLineTrivia());
-
-        newInvocationExpression = newInvocationExpression.WithTrailingTrivia(
-            removedTrivia.Concat(toListInvocation.GetTrailingTrivia()));
-
-        return document.ReplaceNodeAsync(toListInvocation, newInvocationExpression, cancellationToken);
     }
 
     private static Task<Document> CallSumInsteadOfSelectManyAndCountAsync(

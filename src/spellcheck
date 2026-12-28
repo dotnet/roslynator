@@ -13,6 +13,7 @@ CorLibReference
 configurator
 cref
 csproj
+dotnet
 elif
 endif
 endregion
@@ -41,8 +42,10 @@ ROS
 roslynatorconfig
 sarif
 seealso
+shproj
 singleline
 Sln
+sqlproj
 Stackalloc
 tmember
 tnode
@@ -52,6 +55,7 @@ txt
 typeparam
 typeparamref
 undef
+vcxproj
 VSTHRD
 xvalue
 yvalue

@@ -90,4 +90,27 @@ public static class C
 """);
     }
 #endif
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddParamElementToDocumentationComment)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+///[| <summary>x</summary>
+|]{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", $$"""
+/// <summary>x</summary>
+/// <param name="a"></param>
+{{keyword}} C(int a)
+{
+    public int B { get; } = a;
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
 }

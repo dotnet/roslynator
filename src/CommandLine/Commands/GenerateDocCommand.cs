@@ -89,6 +89,19 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
 
     public override async Task<CommandResult> ExecuteAsync(ProjectOrSolution projectOrSolution, CancellationToken cancellationToken = default)
     {
+        if (!Options.NoDelete
+            && Directory.Exists(Options.Output)
+            && Directory.EnumerateFileSystemEntries(Options.Output).Any())
+        {
+            WriteLine(
+                $"Output directory '{Path.GetFullPath(Options.Output)}' is not empty. "
+                    + "Delete its content, specify a different directory or use option '--no-delete' to keep existing files.",
+                Colors.Message_Warning,
+                Verbosity.Quiet);
+
+            return CommandResults.Fail;
+        }
+
         var documentationOptions = new DocumentationOptions()
         {
             RootFileHeading = Options.Heading,
@@ -129,7 +142,10 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
 
         ImmutableArray<Compilation> compilations = await GetCompilationsAsync(projectOrSolution, cancellationToken);
 
-        var documentationModel = new DocumentationModel(compilations, DocumentationFilterOptions.Instance, Options.AdditionalXmlDocumentation);
+        var documentationModel = new DocumentationModel(compilations, DocumentationFilterOptions.Instance, Options.AdditionalXmlDocumentation)
+        {
+            FileSystemFilter = FileSystemFilter,
+        };
 
         List<INamespaceSymbol> commonNamespaces = null;
 
@@ -202,23 +218,9 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
 
         var generator = new DocumentationGenerator(context);
 
-        GenerateRootFile(generator);
-
         string directoryPath = Options.Output;
 
-        if (!Options.NoDelete
-            && Directory.Exists(directoryPath))
-        {
-            try
-            {
-                Directory.Delete(directoryPath, recursive: true);
-            }
-            catch (IOException ex)
-            {
-                WriteCriticalError(ex);
-                return CommandResults.Fail;
-            }
-        }
+        GenerateRootFile(generator);
 
         WriteLine($"Generate documentation to '{Options.Output}'", Verbosity.Minimal);
 

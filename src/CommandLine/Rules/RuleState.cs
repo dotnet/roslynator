@@ -64,7 +64,12 @@ internal sealed class RuleState
     public HashSet<string> FilesWithoutRequiredOption { get; } = [];
 
     /// <summary>
-    /// Projects where the rule is enabled but none of required options is set.
+    /// Projects where the rule has configured severity but none of its required options is set.
     /// </summary>
     public HashSet<string> ProjectsWithoutRequiredOption { get; } = [];
+
+    /// <summary>
+    /// Projects where the rule is only enabled by default and none of its required options is set.
+    /// </summary>
+    public HashSet<string> ProjectsWithUndecidedOption { get; } = [];
 }

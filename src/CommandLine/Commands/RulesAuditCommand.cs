@@ -35,7 +35,7 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
             return new RulesAuditCommandResult(CommandStatus.Fail, []);
         }
 
-        ImmutableArray<RuleIssue> issues = new RulesAuditor(configuration, IsPartial(projectOrSolution)).GetIssues();
+        ImmutableArray<RuleIssue> issues = new RulesAuditor(configuration).GetIssues();
 
         if (Options.Fix
             && issues.Any(f => RuleIssueResolver.RequiresAnalysis(f)))
@@ -52,6 +52,7 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
         }
 
         WriteIssues(issues, configuration);
+        WriteRestrictions(issues);
         WriteUnknownRules(configuration.UnknownRules);
 
         int fixedCount = 0;
@@ -100,14 +101,28 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
             RuleIssueKind.RuleWithoutAnalyzer => "Configured rules with no matching analyzer",
             RuleIssueKind.DuplicateKey => "Duplicate keys",
             RuleIssueKind.EntryOutsideSection => "Entries outside of a section",
+            RuleIssueKind.InvalidSeverity => "Invalid severities",
             RuleIssueKind.InvalidOptionValue => "Invalid option values",
             RuleIssueKind.IneffectiveOption => "Options of disabled rules",
             RuleIssueKind.MissingRequiredOption => "Missing required options",
             RuleIssueKind.ConflictingRules => "Conflicting rules",
+            RuleIssueKind.UndecidedOption => "Rules enabled by default, required option not configured",
             RuleIssueKind.PartiallyConfiguredRule => "Rules disabled by default, configured only for some files",
             RuleIssueKind.UndecidedRule => "Rules disabled by default, not configured",
             _ => throw new InvalidOperationException($"Unknown enum value '{kind}'."),
         };
+    }
+
+    private static void WriteRestrictions(ImmutableArray<RuleIssue> issues)
+    {
+        foreach (string restriction in issues
+            .Select(f => f.Restriction)
+            .Where(f => f is not null)
+            .Distinct())
+        {
+            WriteLine(Verbosity.Normal);
+            WriteLine(restriction, Colors.Message_Warning, Verbosity.Normal);
+        }
     }
 
     private static void FixIssues(ImmutableArray<RuleIssue> issues, RulesConfiguration configuration)
@@ -179,9 +194,9 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
 
         if (undecidedCount > 0)
         {
-            WriteLine($"{FormatCount(undecidedCount, "rule", "rules")} disabled by default and not fully configured", ConsoleColors.Green, Verbosity.Minimal);
+            WriteLine($"{FormatCount(undecidedCount, "rule", "rules")} not fully configured", ConsoleColors.Green, Verbosity.Minimal);
             WriteLine("Run 'roslynator rules configure' to enable rules that existing code complies with.", Verbosity.Normal);
-            WriteLine("Enable a rule or set its severity to 'none' to exclude it from the audit.", Verbosity.Normal);
+            WriteLine("Configure a rule or set its severity to 'none' to exclude it from the audit.", Verbosity.Normal);
         }
     }
 }

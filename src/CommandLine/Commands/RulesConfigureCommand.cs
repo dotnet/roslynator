@@ -93,12 +93,8 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         {
             WriteBuildWarning(decisions, projects);
 
-            if (configFilePath is not null
-                && IsPartial(projectOrSolution))
-            {
-                WriteLine(Verbosity.Normal);
-                WriteLine("Only a part of the code was analyzed but the config file can be used also by other projects.", Colors.Message_Warning, Verbosity.Normal);
-            }
+            if (configFilePath is not null)
+                WriteOtherUsages(configFilePath, configuration);
         }
 
         WriteLine(Verbosity.Minimal);
@@ -130,6 +126,27 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             WriteLine("Set severity of a rule to 'none' if you do not want to use it. The rule will not be offered again.", Verbosity.Normal);
 
         return new RulesConfigureCommandResult(CommandStatus.Success, decisions);
+    }
+
+    private static void WriteOtherUsages(string configFilePath, RulesConfiguration configuration)
+    {
+        ImmutableArray<string> projects = configuration.GetOtherProjects(configFilePath);
+        string text = null;
+
+        if (projects.Any())
+        {
+            text = $"projects that were not analyzed or not restored ({RulesConfiguration.Join(projects)})";
+        }
+        else if (configuration.HasExcludedSourceFiles(configFilePath))
+        {
+            text = "source files that were not analyzed";
+        }
+
+        if (text is not null)
+        {
+            WriteLine(Verbosity.Normal);
+            WriteLine($"File '{configuration.GetDisplayPath(configFilePath)}' can be also used by {text}. The rules will be enabled there as well.", Colors.Message_Warning, Verbosity.Normal);
+        }
     }
 
     private bool TryGetConfigFile(RulesConfiguration configuration, out string path)

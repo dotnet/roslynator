@@ -190,4 +190,26 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.SimplifyBooleanComparison)]
+    public async Task Test_FloatingPointComparison()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+    bool M(double x)
+    {
+        return [|x > 1 == false|];
+    }
+}
+", @"
+class C
+{
+    bool M(double x)
+    {
+        return !(x > 1);
+    }
+}
+");
+    }
 }

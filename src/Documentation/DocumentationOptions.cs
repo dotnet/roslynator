@@ -123,17 +123,14 @@ public class DocumentationOptions
                     n = n.ContainingNamespace;
                 }
             }
-
-            if (ShouldBeIgnoredByLocation(typeSymbol))
-                return true;
         }
 
-        return false;
+        return ShouldBeIgnoredByLocation(typeSymbol);
     }
 
     internal bool ShouldBeIgnoredByLocation(ISymbol symbol)
     {
-        return FileSystemFilter?.IsMatch(symbol) == false;
+        return FileSystemFilter?.ExcludesAllLocations(symbol) == true;
     }
 
     internal static class DefaultValues

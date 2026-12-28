@@ -53,6 +53,15 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
             WriteLine($"Analyze '{project.Name}'", Verbosity.Minimal);
 
             allSymbols = await AnalyzeProject(project, SymbolFinderOptions, cancellationToken);
+
+            if (Options.Remove
+                && allSymbols.Any())
+            {
+                Project newProject = await RemoveSymbolsAsync(allSymbols, project, cancellationToken);
+
+                if (!project.Solution.Workspace.TryApplyChanges(newProject.Solution))
+                    WriteLine("Cannot remove symbols from a project", ConsoleColors.Yellow, Verbosity.Detailed);
+            }
         }
         else
         {
@@ -170,8 +179,12 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
         Project project,
         CancellationToken cancellationToken)
     {
+        ImmutableHashSet<ISymbol> symbolSet = symbols.ToImmutableHashSet<ISymbol>(SymbolEqualityComparer.Default);
+
         foreach (IGrouping<DocumentId, (ISymbol Symbol, SyntaxReference Reference)> grouping in symbols
+            .Where(s => !IsContainingTypeRemoved(s))
             .SelectMany(s => s.DeclaringSyntaxReferences.Select(r => (Symbol: s, Reference: r)))
+            .Where(f => IsOwnDeclaration(f.Symbol, f.Reference))
             .GroupBy(f => project.GetDocument(f.Reference.SyntaxTree)!.Id))
         {
             foreach ((ISymbol symbol, SyntaxReference reference) in grouping.OrderByDescending(f => f.Reference.Span.Start))
@@ -210,6 +223,29 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
         }
 
         return project;
+
+        // Member is removed together with its type. Removing it separately would invalidate the span of the type.
+        bool IsContainingTypeRemoved(ISymbol symbol)
+        {
+            for (INamedTypeSymbol type = symbol.ContainingType; type is not null; type = type.ContainingType)
+            {
+                if (symbolSet.Contains(type))
+                    return true;
+            }
+
+            return false;
+        }
+
+        // Primary constructor is declared by its type and class with top-level statements is declared by the whole file.
+        bool IsOwnDeclaration(ISymbol symbol, SyntaxReference reference)
+        {
+            return reference.GetSyntax(cancellationToken) switch
+            {
+                CompilationUnitSyntax => false,
+                TypeDeclarationSyntax => symbol.IsKind(SymbolKind.NamedType),
+                _ => true,
+            };
+        }
     }
 
     private static void WriteSymbol(

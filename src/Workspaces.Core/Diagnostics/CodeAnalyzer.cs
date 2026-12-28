@@ -1,6 +1,7 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -150,21 +151,24 @@ internal class CodeAnalyzer
         if (!MefWorkspaceServices.Default.SupportedLanguages.Contains(project.Language))
         {
             WriteLine($"  Language '{project.Language}' is not supported.", ConsoleColors.DarkGray, Verbosity.Normal);
-            ProjectAnalysisResult.Create(project);
+            return ProjectAnalysisResult.Create(project);
         }
 
         if (!project.SupportsCompilation)
         {
             WriteLine("  Project does not support compilation", ConsoleColors.DarkGray, Verbosity.Normal);
-            ProjectAnalysisResult.Create(project);
+            return ProjectAnalysisResult.Create(project);
         }
 
         ImmutableArray<DiagnosticAnalyzer> analyzers = _analyzerLoader.GetAnalyzers(project: project);
 
-        if (!analyzers.Any())
+        // Suppressors do not report diagnostics on their own
+        bool hasAnalyzers = analyzers.Any(f => f is not DiagnosticSuppressor);
+
+        if (!hasAnalyzers)
             WriteLine($"  No analyzers found to analyze '{project.Name}'", ConsoleColors.DarkGray, Verbosity.Normal);
 
-        if (analyzers.Any()
+        if (hasAnalyzers
             || !Options.IgnoreCompilerDiagnostics)
         {
             return await AnalyzeProjectCoreAsync(project, analyzers, cancellationToken).ConfigureAwait(false);
@@ -181,9 +185,18 @@ internal class CodeAnalyzer
 
         Compilation compilation = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
 
+        var suppressorExceptions = new ConcurrentQueue<Diagnostic>();
+
         ImmutableArray<Diagnostic> compilerDiagnostics = (Options.IgnoreCompilerDiagnostics)
             ? ImmutableArray<Diagnostic>.Empty
-            : compilation.GetDiagnostics(cancellationToken);
+            : await compilation.GetCompilerDiagnosticsAsync(
+                // Compilation.GetDiagnostics does not apply suppressors, so its result already contains diagnostics that would be suppressed.
+                (Options.ReportSuppressedDiagnostics) ? ImmutableArray<DiagnosticAnalyzer>.Empty : analyzers,
+                project.AnalyzerOptions,
+                Options.ConcurrentAnalysis,
+                f => suppressorExceptions.Enqueue(f),
+                cancellationToken)
+                .ConfigureAwait(false);
 
         compilerDiagnostics = FilterDiagnostics(compilerDiagnostics, project, cancellationToken).ToImmutableArray();
 
@@ -208,6 +221,14 @@ internal class CodeAnalyzer
             }
         }
 
+        if (!suppressorExceptions.IsEmpty)
+        {
+            // The same exception can be also reported by the analysis above
+            var messages = new HashSet<string>(diagnostics.Where(f => f.IsAnalyzerExceptionDiagnostic()).Select(f => f.GetMessage(FormatProvider)));
+
+            diagnostics = diagnostics.AddRange(suppressorExceptions.Where(f => messages.Add(f.GetMessage(FormatProvider))));
+        }
+
         string projectDirectoryPath = Path.GetDirectoryName(project.FilePath);
 
         LogHelpers.WriteDiagnostics(FilterDiagnostics(diagnostics.Where(f => f.IsAnalyzerExceptionDiagnostic()), project, cancellationToken).ToImmutableArray(), baseDirectoryPath: projectDirectoryPath, formatProvider: FormatProvider, indentation: "  ", verbosity: Verbosity.Detailed);
@@ -227,7 +248,7 @@ internal class CodeAnalyzer
 
         LogHelpers.WriteDiagnostics(diagnostics, baseDirectoryPath: projectDirectoryPath, formatProvider: FormatProvider, indentation: "  ", verbosity: Verbosity.Normal);
 
-        return ProjectAnalysisResult.Create(project, compilerDiagnostics, diagnostics, telemetry);
+        return ProjectAnalysisResult.Create(project, compilerDiagnostics, diagnostics, telemetry, FormatProvider);
     }
 
     private IEnumerable<Diagnostic> FilterDiagnostics(IEnumerable<Diagnostic> diagnostics, Project project, CancellationToken cancellationToken = default)

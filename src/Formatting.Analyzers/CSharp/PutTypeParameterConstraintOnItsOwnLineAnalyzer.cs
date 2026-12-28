@@ -36,6 +36,9 @@ public sealed class PutTypeParameterConstraintOnItsOwnLineAnalyzer : BaseDiagnos
 #if ROSLYN_4_0
             SyntaxKind.RecordStructDeclaration,
 #endif
+#if ROSLYN_5_0
+            SyntaxKind.ExtensionBlockDeclaration,
+#endif
             SyntaxKind.InterfaceDeclaration);
 
         context.RegisterSyntaxNodeAction(f => AnalyzeDelegateDeclaration(f), SyntaxKind.DelegateDeclaration);

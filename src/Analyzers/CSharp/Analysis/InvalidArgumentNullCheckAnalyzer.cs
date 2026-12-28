@@ -35,6 +35,13 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
     private static void AnalyzeMethodDeclaration(SyntaxNodeAnalysisContext context)
     {
         var methodDeclaration = (MethodDeclarationSyntax)context.Node;
+
+        if (methodDeclaration.Modifiers.Contains(SyntaxKind.OverrideKeyword)
+            || methodDeclaration.ExplicitInterfaceSpecifier is not null)
+        {
+            return;
+        }
+
         AnalyzeParameterList(context, methodDeclaration.ParameterList, methodDeclaration.Body);
     }
 
@@ -93,6 +100,9 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
                         SyntaxKind.DefaultExpression) == true
                         || IsNullableReferenceType(context, parameter))
                     {
+                        if (IsInterfaceImplementation(context))
+                            return;
+
                         if (statement is IfStatementSyntax ifStatement)
                         {
                             context.ReportDiagnostic(DiagnosticRules.InvalidArgumentNullCheck, ifStatement.IfKeyword);
@@ -104,6 +114,18 @@ public sealed class InvalidArgumentNullCheckAnalyzer : BaseDiagnosticAnalyzer
                     }
                 }
             }
+        }
+
+        static bool IsInterfaceImplementation(SyntaxNodeAnalysisContext context)
+        {
+            if (context.Node is not MethodDeclarationSyntax methodDeclaration)
+                return false;
+
+            IMethodSymbol methodSymbol = context.SemanticModel.GetDeclaredSymbol(methodDeclaration, context.CancellationToken);
+
+            methodSymbol = methodSymbol?.PartialDefinitionPart ?? methodSymbol;
+
+            return methodSymbol?.ImplementsInterfaceMember(allInterfaces: true) == true;
         }
 
         bool IsNullableReferenceType(SyntaxNodeAnalysisContext context, ParameterSyntax parameter)

@@ -37,6 +37,9 @@ public sealed class UnnecessarySemicolonAtEndOfDeclarationAnalyzer : BaseDiagnos
 #else
         context.RegisterSyntaxNodeAction(f => AnalyzeRecordDeclaration(f), SyntaxKind.RecordDeclaration);
 #endif
+#if ROSLYN_5_0
+        context.RegisterSyntaxNodeAction(f => AnalyzeExtensionBlockDeclaration(f), SyntaxKind.ExtensionBlockDeclaration);
+#endif
         context.RegisterSyntaxNodeAction(f => AnalyzeEnumDeclaration(f), SyntaxKind.EnumDeclaration);
     }
 
@@ -117,6 +120,24 @@ public sealed class UnnecessarySemicolonAtEndOfDeclarationAnalyzer : BaseDiagnos
         }
     }
 
+#if ROSLYN_5_0
+    private static void AnalyzeExtensionBlockDeclaration(SyntaxNodeAnalysisContext context)
+    {
+        var declaration = (ExtensionBlockDeclarationSyntax)context.Node;
+
+        if (declaration.CloseBraceToken.IsKind(SyntaxKind.CloseBraceToken))
+        {
+            SyntaxToken semicolon = declaration.SemicolonToken;
+
+            if (semicolon.Parent is not null
+                && !semicolon.IsMissing)
+            {
+                DiagnosticHelpers.ReportDiagnostic(context, DiagnosticRules.UnnecessarySemicolonAtEndOfDeclaration, semicolon);
+            }
+        }
+    }
+
+#endif
     private static void AnalyzeEnumDeclaration(SyntaxNodeAnalysisContext context)
     {
         var declaration = (EnumDeclarationSyntax)context.Node;

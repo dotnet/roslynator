@@ -105,7 +105,7 @@ public class GenerateDocCommandLineOptions : AbstractGenerateDocCommandLineOptio
 
     [Option(
         longName: "no-delete",
-        HelpText = "Indicates whether output directory should not be deleted at the beginning of the process.")]
+        HelpText = "Indicates whether documentation can be generated to a directory that is not empty. Existing files are not deleted.")]
     public bool NoDelete { get; set; }
 
     [Option(

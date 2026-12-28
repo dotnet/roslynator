@@ -74,7 +74,7 @@ internal sealed class RuleIssueResolver
 
     private static List<string> GetFilesWithoutOption(RuleState rule)
     {
-        return rule.EffectiveFiles.Where(f => rule.FilesWithoutRequiredOption.Contains(f)).ToList();
+        return rule.EffectiveFiles.Where(f => rule.FilesWithoutRequiredOption.Contains(f) && !rule.UnconfiguredFiles.Contains(f)).ToList();
     }
 
     private RuleIssue ResolveMissingOption(RuleIssue issue, OptionValueFindings findings)
@@ -100,7 +100,7 @@ internal sealed class RuleIssueResolver
             .Select(f => ConfigFileEdit.AddEntry(f.File.Path, f.Name, findings.OptionKey, value))
             .ToList();
 
-        // The rule is enabled by default and it has no entry.
+        // The rule is configured elsewhere, for example in a project file.
         if (files.Except(sections.SelectMany(f => f.Value)).Any())
         {
             string path = _configuration.FindCommonConfigFile();

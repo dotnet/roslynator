@@ -229,4 +229,72 @@ class C
 #endif
 ", options: Options.AddConfigOption(ConfigOptionKeys.NewLineAtEndOfFile, true));
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.NormalizeWhitespaceAtEndOfFile)]
+    public async Task Test_NoNewLineAtEndOfFile_CommentsSeparatedWithEmptyLine()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+}
+// a
+
+// b
+[||]", @"
+class C
+{
+}
+// a
+
+// b", options: Options.AddConfigOption(ConfigOptionKeys.NewLineAtEndOfFile, false));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.NormalizeWhitespaceAtEndOfFile)]
+    public async Task Test_NoNewLineAtEndOfFile_DirectiveBeforeComment()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+}
+#if DEBUG
+
+#endif
+
+// x
+[||]", @"
+class C
+{
+}
+#if DEBUG
+
+#endif
+
+// x", options: Options.AddConfigOption(ConfigOptionKeys.NewLineAtEndOfFile, false));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.NormalizeWhitespaceAtEndOfFile)]
+    public async Task Test_NoNewLineAtEndOfFile_DisabledText()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+}
+
+#if FOO
+class D
+{
+}
+#endif
+
+[||]", @"
+class C
+{
+}
+
+#if FOO
+class D
+{
+}
+#endif", options: Options.AddConfigOption(ConfigOptionKeys.NewLineAtEndOfFile, false));
+    }
 }

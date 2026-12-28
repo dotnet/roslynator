@@ -118,17 +118,6 @@ internal static class OptimizeLinqMethodCallAnalysis
             Properties.SimplifyLinqMethodChain);
     }
 
-    // list.Select(selector).ToList() >>> list.ConvertAll(selector)
-    public static void AnalyzeSelectAndToList(
-        SyntaxNodeAnalysisContext context,
-        in SimpleMemberInvocationExpressionInfo invocationInfo)
-    {
-        SimplifyLinqMethodChain(
-            context,
-            invocationInfo,
-            "Select");
-    }
-
     private static void SimplifyLinqMethodChain(
         SyntaxNodeAnalysisContext context,
         in SimpleMemberInvocationExpressionInfo invocationInfo,
@@ -177,15 +166,6 @@ internal static class OptimizeLinqMethodCallAnalysis
             {
                 if (!SymbolUtility.IsLinqSelect(methodSymbol2, allowImmutableArrayExtension: true))
                     return;
-
-                if (invocationInfo.NameText == "ToList"
-                    && semanticModel
-                        .GetTypeSymbol(invocationInfo2.Expression, cancellationToken)?
-                        .OriginalDefinition
-                        .HasMetadataName(MetadataNames.System_Collections_Generic_List_T) != true)
-                {
-                    return;
-                }
 
                 break;
             }
@@ -600,7 +580,7 @@ internal static class OptimizeLinqMethodCallAnalysis
             return;
 
         if (invocationInfo2.Arguments.Count < 1
-            && invocationInfo2.Arguments.Count > 2)
+            || invocationInfo2.Arguments.Count > 2)
         {
             return;
         }
@@ -623,7 +603,7 @@ internal static class OptimizeLinqMethodCallAnalysis
         if (methodSymbol is null)
             return;
 
-        if (!SymbolUtility.IsLinqExtensionOfIEnumerableOfT(methodSymbol, "Where", parameterCount: 2))
+        if (!SymbolUtility.IsLinqWhere(methodSymbol))
             return;
 
         IMethodSymbol methodSymbol2 = semanticModel.GetReducedExtensionMethodInfo(invocationInfo2.InvocationExpression, cancellationToken).Symbol;

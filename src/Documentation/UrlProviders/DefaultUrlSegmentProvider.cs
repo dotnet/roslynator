@@ -5,8 +5,8 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
-using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 
 namespace Roslynator.Documentation;
@@ -30,6 +30,10 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
 
     public override ImmutableArray<string> GetSegments(ISymbol symbol)
     {
+        // extension block does not have its own file
+        if (symbol.IsExtensionBlock())
+            symbol = symbol.ContainingType;
+
         if (symbol is INamespaceSymbol namespaceSymbol)
         {
             if (!DocumentationUtility.ShouldGenerateNamespaceFile(namespaceSymbol, CommonNamespaces))
@@ -39,68 +43,19 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
                 return ImmutableArray.Create(WellKnownNames.GlobalNamespaceName);
         }
 
-        if (FilesLayout == FilesLayout.FlatNamespaces
-            && CommonNamespaces.Count == 0)
-        {
-            return ImmutableArray.Create(symbol.ToDisplayString(TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces));
-        }
+        // all names are joined into a single segment, e.g. 'N.C.M' instead of 'N/C/M'
+        bool isSingleSegment = FilesLayout == FilesLayout.FlatNamespaces && CommonNamespaces.Count == 0;
 
         ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>();
 
-        if (symbol.Kind == SymbolKind.Method
-            && ((IMethodSymbol)symbol).MethodKind == MethodKind.Constructor)
-        {
-            builder.Add(WellKnownNames.ConstructorName);
-        }
-        else if (symbol.Kind == SymbolKind.Field)
-        {
-            builder.Add(symbol.Name);
-        }
-        else if (symbol.IsKind(SymbolKind.Method, SymbolKind.Property, SymbolKind.Event))
-        {
-            ISymbol explicitImplementation = symbol.GetFirstExplicitInterfaceImplementation();
+        if (symbol.Kind != SymbolKind.Namespace)
+            builder.Add(GetName(symbol, isSingleSegment));
 
-            if (explicitImplementation is not null)
-            {
-                string name = explicitImplementation
-                    .ToDisplayParts(DocumentationDisplayFormats.ExplicitImplementationFullName, SymbolDisplayAdditionalMemberOptions.UseItemPropertyName)
-                    .Where(part => part.Kind != SymbolDisplayPartKind.Space)
-                    .Select(part => (part.IsPunctuation()) ? part.WithText("-") : part)
-                    .ToImmutableArray()
-                    .ToDisplayString();
-
-                builder.Add(name);
-            }
-            else if (symbol is IPropertySymbol { IsIndexer: true })
-            {
-                builder.Add("Item");
-            }
-            else
-            {
-                builder.Add(symbol.Name);
-            }
-        }
-        else if (symbol.IsKind(SymbolKind.NamedType))
-        {
-            int arity = symbol.GetArity();
-
-            if (arity > 0)
-            {
-                builder.Add(symbol.Name + "-" + arity.ToString(CultureInfo.InvariantCulture));
-            }
-            else
-            {
-                builder.Add(symbol.Name);
-            }
-        }
-
-        INamedTypeSymbol containingType = symbol.ContainingType;
+        INamedTypeSymbol containingType = symbol.GetContainingTypeOutsideExtensionBlock();
 
         while (containingType is not null)
         {
-            int arity = containingType.Arity;
-
-            builder.Add((arity > 0) ? containingType.Name + "-" + arity.ToString(CultureInfo.InvariantCulture) : containingType.Name);
+            builder.Add(GetName(containingType, isSingleSegment));
 
             containingType = containingType.ContainingType;
         }
@@ -113,8 +68,15 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
         {
             if (namespaceSymbol.IsGlobalNamespace)
             {
-                if (symbol.Kind != SymbolKind.Namespace)
+                if (symbol.Kind != SymbolKind.Namespace
+                    && !isSingleSegment)
+                {
                     builder.Add(WellKnownNames.GlobalNamespaceName);
+                }
+            }
+            else if (isSingleSegment)
+            {
+                builder.Add(namespaceSymbol.ToDisplayString(TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces));
             }
             else if (FilesLayout == FilesLayout.Hierarchical)
             {
@@ -168,6 +130,28 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
 
         builder.Reverse();
 
+        if (isSingleSegment)
+            return ImmutableArray.Create(string.Join(".", builder));
+
         return builder.ToImmutableArray();
+    }
+
+    private static string GetName(ISymbol symbol, bool isSingleSegment)
+    {
+        if (symbol is INamedTypeSymbol { Arity: > 0 } typeSymbol)
+            return typeSymbol.Name + "-" + typeSymbol.Arity.ToString(CultureInfo.InvariantCulture);
+
+        if (symbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
+            return (isSingleSegment) ? symbol.ContainingType.Name : WellKnownNames.ConstructorName;
+
+        string name = symbol.Name;
+
+        // name of an explicit implementation contains name of the interface, e.g. 'N.I<System.Int32>.M'
+        int index = name.LastIndexOf('.');
+
+        if (symbol is IPropertySymbol { IsIndexer: true, Language: LanguageNames.CSharp })
+            name = name.Substring(0, index + 1) + ((isSingleSegment && index == -1) ? "this" : "Item");
+
+        return (index >= 0) ? Regex.Replace(name, @"\W", "-") : name;
     }
 }

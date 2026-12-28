@@ -14,17 +14,14 @@ namespace Roslynator.CommandLine.Rules;
 internal sealed class RulesAuditor
 {
     private readonly RulesConfiguration _configuration;
-    private readonly bool _isPartial;
 
     /// <summary>
     /// Initializes a new instance of <see cref="RulesAuditor"/>.
     /// </summary>
     /// <param name="configuration">Configuration of rules in audited projects.</param>
-    /// <param name="isPartial">Indicates that only a part of a solution is audited.</param>
-    public RulesAuditor(RulesConfiguration configuration, bool isPartial = false)
+    public RulesAuditor(RulesConfiguration configuration)
     {
         _configuration = configuration;
-        _isPartial = isPartial;
     }
 
     public ImmutableArray<RuleIssue> GetIssues()
@@ -40,14 +37,18 @@ internal sealed class RulesAuditor
 
         issues.AddRange(GetIneffectiveOptions());
 
-        foreach (RuleState rule in _configuration.Rules.Where(f => f.ProjectsWithoutRequiredOption.Count > 0))
+        foreach (RuleState rule in _configuration.Rules.Where(f => f.ProjectsWithoutRequiredOption.Count > 0 || f.ProjectsWithUndecidedOption.Count > 0))
         {
+            // The rule can be enabled by default, which is not a decision of a user.
+            bool isUndecided = rule.ProjectsWithoutRequiredOption.Count == 0;
+            HashSet<string> projects = (isUndecided) ? rule.ProjectsWithUndecidedOption : rule.ProjectsWithoutRequiredOption;
+
             IEnumerable<string> options = rule.RequiredOptions.Select(f => $"{f} = {RoslynatorRules.Options[f].DefaultValuePlaceholder}");
 
             issues.Add(new RuleIssue(
-                RuleIssueKind.MissingRequiredOption,
+                (isUndecided) ? RuleIssueKind.UndecidedOption : RuleIssueKind.MissingRequiredOption,
                 rule.Descriptor.Id,
-                $"Rule is enabled but it does nothing without option {string.Join(" or ", options)} ({JoinProjects(rule.ProjectsWithoutRequiredOption)})"));
+                $"Rule is enabled but it does nothing without option {string.Join(" or ", options)} ({JoinProjects(projects)})"));
         }
 
         foreach (KeyValuePair<(string Id1, string Id2), RuleConflict> kvp in _configuration.Conflicts)
@@ -101,22 +102,62 @@ internal sealed class RulesAuditor
 
     internal static RuleIssue RemoveForbiddenEdits(RuleIssue issue, RulesConfiguration configuration)
     {
-        if (issue.Edits.All(f => configuration.IsInRepository(f.FilePath)))
+        if (issue.Edits.IsEmpty)
             return issue;
 
-        return issue with
+        if (!issue.Edits.All(f => configuration.IsInRepository(f.FilePath)))
         {
-            Edits = ImmutableArray<ConfigFileEdit>.Empty,
-            Message = issue.Message + ". The file is outside of the repository so it has to be changed manually",
-        };
+            return issue with
+            {
+                Edits = ImmutableArray<ConfigFileEdit>.Empty,
+                Message = issue.Message + ". The file is outside of the repository so it has to be changed manually",
+            };
+        }
+
+        // Overridden line has no effect so it can be removed regardless of who uses the file.
+        if (issue.Kind == RuleIssueKind.DuplicateKey)
+            return issue;
+
+        foreach (string path in issue.Edits.Select(f => f.FilePath).Distinct())
+        {
+            ImmutableArray<string> projects = configuration.GetOtherProjects(path);
+
+            if (projects.Any())
+            {
+                return issue with
+                {
+                    Edits = ImmutableArray<ConfigFileEdit>.Empty,
+                    Restriction = $"File '{configuration.GetDisplayPath(path)}' can be also used by projects that are not audited or not restored ({RulesConfiguration.Join(projects)}), so rules cannot be automatically configured or removed in it.",
+                };
+            }
+
+            // Removed rule does not depend on source files.
+            if (issue.Kind != RuleIssueKind.RuleWithoutAnalyzer
+                && configuration.HasExcludedSourceFiles(path))
+            {
+                return issue with
+                {
+                    Edits = ImmutableArray<ConfigFileEdit>.Empty,
+                    Restriction = $"File '{configuration.GetDisplayPath(path)}' is also used by source files that are not audited, so rules cannot be automatically configured in it.",
+                };
+            }
+        }
+
+        if (issue.Kind == RuleIssueKind.IneffectiveOption
+            && issue.Edits.Any(f => configuration.IsOverriding(f)))
+        {
+            return issue with
+            {
+                Edits = issue.Edits.RemoveAll(f => configuration.IsOverriding(f)),
+                Message = issue.Message + ". Enabling it here would override its severity that is already configured for some files",
+            };
+        }
+
+        return issue;
     }
 
     private IEnumerable<RuleIssue> GetRulesWithoutAnalyzer(ConfigFile file)
     {
-        // The file can be used by a project that is not audited and that uses older version of analyzers.
-        bool isShared = _isPartial
-            && !_configuration.IsInRootDirectory(file.Path);
-
         foreach (ConfigEntry entry in file.Entries.Where(f => IsRuleWithoutAnalyzer(f)))
         {
             string message;
@@ -131,10 +172,7 @@ internal sealed class RulesAuditor
                 if (!string.IsNullOrEmpty(metadata.ObsoleteMessage))
                     message += $" ({metadata.ObsoleteMessage})";
 
-                if (isShared)
-                    message += ". Audit the whole solution to remove it";
-
-                canRemove = !isShared;
+                canRemove = true;
             }
             else
             {
@@ -162,7 +200,8 @@ internal sealed class RulesAuditor
     private IEnumerable<RuleIssue> GetDuplicateKeys(ConfigFile file)
     {
         foreach (IGrouping<(string, string), ConfigEntry> grouping in GetActiveEntries(file)
-            .Where(f => !file.IsOutsideSection(f))
+            // Valid value is never removed in favor of an invalid one.
+            .Where(f => !file.IsOutsideSection(f) && !IsInvalid(f))
             .GroupBy(f => (f.Section, f.Key)))
         {
             ConfigEntry last = grouping.Last();
@@ -195,17 +234,38 @@ internal sealed class RulesAuditor
                     file.Path,
                     entry.LineIndex);
             }
-            else if (RoslynatorRules.Options.TryGetValue(entry.Key, out AnalyzerOptionMetadata option)
-                && !RoslynatorRules.IsValidValue(option, entry.Value))
+            else if (!IsInvalid(entry))
+            {
+                continue;
+            }
+            else if (entry.RuleId is not null)
+            {
+                yield return new RuleIssue(
+                    RuleIssueKind.InvalidSeverity,
+                    null,
+                    $"{entry.Key} has invalid value '{entry.Value}'. Allowed values are {string.Join("|", RoslynatorRules.Severities)}",
+                    file.Path,
+                    entry.LineIndex);
+            }
+            else
             {
                 yield return new RuleIssue(
                     RuleIssueKind.InvalidOptionValue,
                     null,
-                    $"{entry.Key} has invalid value '{entry.Value}'. Allowed values are {option.DefaultValuePlaceholder}",
+                    $"{entry.Key} has invalid value '{entry.Value}'. Allowed values are {RoslynatorRules.Options[entry.Key].DefaultValuePlaceholder}",
                     file.Path,
                     entry.LineIndex);
             }
         }
+    }
+
+    private static bool IsInvalid(ConfigEntry entry)
+    {
+        if (entry.RuleId is not null)
+            return !RoslynatorRules.IsValidSeverity(entry.Value);
+
+        return RoslynatorRules.Options.TryGetValue(entry.Key, out AnalyzerOptionMetadata option)
+            && !RoslynatorRules.IsValidValue(option, entry.Value);
     }
 
     private IEnumerable<ConfigEntry> GetActiveEntries(ConfigFile file)
@@ -233,8 +293,10 @@ internal sealed class RulesAuditor
 
             List<string> ids = rules.Where(f => f.IsRequired).Select(f => f.Rule.Descriptor.Id).ToList();
 
+            // Rule that requires another option would do nothing.
             if (ids.Count == 0
-                && rules.Count == 1)
+                && rules.Count == 1
+                && rules[0].Rule.RequiredOptions.IsEmpty)
             {
                 ids.Add(rules[0].Rule.Descriptor.Id);
             }

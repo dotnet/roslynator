@@ -127,4 +127,21 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnnecessaryElse)]
+    public async Task TestNoDiagnostic_TopLevelStatement()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System;
+
+if (args.Length == 0)
+{
+    return;
+}
+else
+{
+    Console.WriteLine();
+}
+""", options: Options.WithCompilationOptions(Options.CompilationOptions.WithOutputKind(OutputKind.ConsoleApplication)));
+    }
 }

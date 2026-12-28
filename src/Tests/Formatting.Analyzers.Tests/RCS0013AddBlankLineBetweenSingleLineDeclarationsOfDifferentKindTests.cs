@@ -93,4 +93,31 @@ class C
 }
 ");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddBlankLineBetweenSingleLineDeclarationsOfDifferentKind)]
+    public async Task Test_ExtensionBlock()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+static class E
+{
+    extension(string s)
+    {
+        public int P => 1;[|
+|]        public int M() => 1;
+    }
+}
+", @"
+static class E
+{
+    extension(string s)
+    {
+        public int P => 1;
+
+        public int M() => 1;
+    }
+}
+");
+    }
+#endif
 }

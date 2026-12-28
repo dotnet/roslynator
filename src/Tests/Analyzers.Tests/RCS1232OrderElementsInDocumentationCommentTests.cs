@@ -183,4 +183,30 @@ class C
 }
 """);
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.OrderElementsInDocumentationComment)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+/// <summary>x</summary>
+/// [|<param name="b">b</param>|]
+/// <param name="a">a</param>
+{{keyword}} C(int a, int b)
+{
+    public int B { get; } = a + b;
+}
+""", $$"""
+/// <summary>x</summary>
+/// <param name="a">a</param>
+/// <param name="b">b</param>
+{{keyword}} C(int a, int b)
+{
+    public int B { get; } = a + b;
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
 }

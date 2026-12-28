@@ -198,7 +198,7 @@ public sealed class RefReadOnlyParameterAnalyzer : BaseDiagnosticAnalyzer
                 {
                     var isAssigned = false;
 
-                    foreach (ISymbol assignedSymbol in analysis.AlwaysAssigned)
+                    foreach (ISymbol assignedSymbol in analysis.WrittenInside)
                     {
                         if (SymbolEqualityComparer.Default.Equals(assignedSymbol, kvp.Value))
                         {
@@ -268,13 +268,24 @@ public sealed class RefReadOnlyParameterAnalyzer : BaseDiagnosticAnalyzer
             {
                 if (_localFunctionDepth > 0
                     || _anonymousFunctionDepth > 0
-                    || node.IsInExpressionTree(SemanticModel, CancellationToken))
+                    || node.IsInExpressionTree(SemanticModel, CancellationToken)
+                    || IsRefReceiverOfExtensionMember(node))
                 {
                     Parameters.Remove(name);
                 }
             }
 
             base.VisitIdentifierName(node);
+        }
+
+        // DataFlowAnalysis.WrittenInside does not contain a variable passed as 'ref' receiver of a method or property declared in an extension block.
+        private bool IsRefReceiverOfExtensionMember(IdentifierNameSyntax node)
+        {
+            ExpressionSyntax expression = node.WalkUpParentheses();
+
+            return expression.Parent is MemberAccessExpressionSyntax memberAccess
+                && memberAccess.Expression == expression
+                && SemanticModel.GetSymbol(memberAccess, CancellationToken).GetExtensionReceiverParameter()?.RefKind == RefKind.Ref;
         }
 
         public override void VisitYieldStatement(YieldStatementSyntax node)

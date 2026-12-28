@@ -34,4 +34,62 @@ public record IntPointWithValue<T>(T value, int X, int Y) : IntPoint(X, Y)
 }
 """);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantOverridingMember)]
+    public async Task Test_GetHashCode()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+class C
+{
+    public int P { get; set; }
+
+    public bool Equals(C other) => other?.P == P;
+
+    [|public override int GetHashCode() => base.GetHashCode();|]
+}
+""", """
+class C
+{
+    public int P { get; set; }
+
+    public bool Equals(C other) => other?.P == P;
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantOverridingMember)]
+    public async Task TestNoDiagnostic_GetHashCode_EqualsIsOverridden()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    public int P { get; set; }
+
+    public override bool Equals(object obj) => obj is C other && other.P == P;
+
+    public override int GetHashCode() => base.GetHashCode();
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveRedundantOverridingMember)]
+    public async Task TestNoDiagnostic_GetHashCode_EqualsIsOverridden_PartialClass()
+    {
+        await VerifyNoDiagnosticAsync("""
+partial class C
+{
+    public int P { get; set; }
+
+    public override bool Equals(object obj) => obj is C other && other.P == P;
+}
+
+partial class C
+{
+    public override int GetHashCode()
+    {
+        return base.GetHashCode();
+    }
+}
+""");
+    }
 }

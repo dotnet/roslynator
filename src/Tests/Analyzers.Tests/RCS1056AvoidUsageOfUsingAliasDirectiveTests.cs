@@ -123,4 +123,13 @@ namespace BlockNamespace
 }
 ");
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidUsageOfUsingAliasDirective)]
+    [InlineData("using X = (int, int);")]
+    [InlineData("using X = int[];")]
+    [InlineData("using unsafe X = int*;")]
+    public async Task TestNoDiagnostic_TypeWithoutName(string usingDirective)
+    {
+        await VerifyNoDiagnosticAsync(usingDirective, options: Options.WithAllowUnsafe(true));
+    }
 }

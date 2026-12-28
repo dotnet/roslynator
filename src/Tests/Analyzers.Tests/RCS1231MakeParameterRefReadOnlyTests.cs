@@ -280,4 +280,281 @@ readonly struct C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_AssignedConditionally()
+    {
+        await VerifyNoDiagnosticAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, bool b)
+    {
+        if (b)
+        {
+            p = default;
+        }
+
+        return p.A;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_PassedConditionallyByRef()
+    {
+        await VerifyNoDiagnosticAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, bool b)
+    {
+        if (b)
+        {
+            M2(ref p);
+        }
+
+        return p.A;
+    }
+
+    void M2(ref S p)
+    {
+        p = default;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_AssignedConditionally_ExpressionBody()
+    {
+        await VerifyNoDiagnosticAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, bool b) => (b) ? (p = default).A : p.A;
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task Test_OtherParameterIsAssigned()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, S [|q|], bool b)
+    {
+        if (b)
+        {
+            p = q;
+        }
+
+        return p.A;
+    }
+}
+", @"
+readonly struct S
+{
+    public readonly long A;
+}
+
+class C
+{
+    long M(S p, in S q, bool b)
+    {
+        if (b)
+        {
+            p = q;
+        }
+
+        return p.A;
+    }
+}
+");
+    }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_ExtensionBlock_RefReceiver_Method()
+    {
+        await VerifyNoDiagnosticAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+static class E
+{
+    extension(ref S s)
+    {
+        public void Inc() { s = default; }
+    }
+}
+
+class C
+{
+    long M(S p)
+    {
+        p.Inc();
+        return p.A;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task TestNoDiagnostic_ExtensionBlock_RefReceiver_Property()
+    {
+        await VerifyNoDiagnosticAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+static class E
+{
+    extension(ref S s)
+    {
+        public long P { get { s = default; return 0; } }
+    }
+}
+
+class C
+{
+    long M(S p)
+    {
+        long x = p.P;
+        return p.A;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task Test_ExtensionBlock_ByValueReceiver()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+static class E
+{
+    extension(S s)
+    {
+        public long P => s.A;
+
+        public long M2() => s.A;
+    }
+}
+
+class C
+{
+    long M(S [|p|])
+    {
+        long x = p.P + p.M2();
+        return p.A;
+    }
+}
+", @"
+readonly struct S
+{
+    public readonly long A;
+}
+
+static class E
+{
+    extension(S s)
+    {
+        public long P => s.A;
+
+        public long M2() => s.A;
+    }
+}
+
+class C
+{
+    long M(in S p)
+    {
+        long x = p.P + p.M2();
+        return p.A;
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeParameterRefReadOnly)]
+    public async Task Test_ExtensionBlock_InReceiver()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+readonly struct S
+{
+    public readonly long A;
+}
+
+static class E
+{
+    extension(in S s)
+    {
+        public long P => s.A;
+
+        public long M2() => s.A;
+    }
+}
+
+class C
+{
+    long M(S [|p|])
+    {
+        long x = p.P + p.M2();
+        return p.A;
+    }
+}
+", @"
+readonly struct S
+{
+    public readonly long A;
+}
+
+static class E
+{
+    extension(in S s)
+    {
+        public long P => s.A;
+
+        public long M2() => s.A;
+    }
+}
+
+class C
+{
+    long M(in S p)
+    {
+        long x = p.P + p.M2();
+        return p.A;
+    }
+}
+");
+    }
+#endif
 }

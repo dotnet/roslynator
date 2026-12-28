@@ -163,13 +163,6 @@ public sealed class InvocationExpressionAnalyzer : BaseDiagnosticAnalyzer
 
                         break;
                     }
-                    case "ToList":
-                    {
-                        if (DiagnosticRules.OptimizeLinqMethodCall.IsEffective(context))
-                            OptimizeLinqMethodCallAnalysis.AnalyzeSelectAndToList(context, invocationInfo);
-
-                        break;
-                    }
                     case "ToLower":
                     case "ToLowerInvariant":
                     case "ToUpper":

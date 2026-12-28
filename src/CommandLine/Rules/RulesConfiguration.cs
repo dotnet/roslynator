@@ -23,6 +23,10 @@ internal sealed class RulesConfiguration
         ? StringComparison.Ordinal
         : StringComparison.OrdinalIgnoreCase;
 
+    private static readonly StringComparer _pathComparer = (FileSystemHelpers.IsCaseSensitive)
+        ? StringComparer.Ordinal
+        : StringComparer.OrdinalIgnoreCase;
+
     private readonly string _rootDirectoryPath;
     private readonly string _repositoryDirectoryPath;
     private readonly FileSystemFilter _fileSystemFilter;
@@ -33,6 +37,12 @@ internal sealed class RulesConfiguration
     private readonly Dictionary<ConfigSection, HashSet<string>> _filesBySection = [];
     private readonly Dictionary<(string Id1, string Id2), RuleConflict> _conflicts = [];
     private readonly Dictionary<string, Dictionary<ConfigSection, HashSet<string>>> _ineffectiveOptions = [];
+
+    private readonly HashSet<string> _projects = new(_pathComparer);
+    private readonly HashSet<string> _incompleteProjects = new(_pathComparer);
+    private readonly Dictionary<string, ImmutableArray<string>> _otherProjects = [];
+    private readonly HashSet<string> _filesWithExcludedSources = [];
+    private readonly HashSet<ConfigFileEdit> _overridingEdits = [];
 
     /// <summary>
     /// Initializes a new instance of <see cref="RulesConfiguration"/>.
@@ -83,7 +93,34 @@ internal sealed class RulesConfiguration
 
     public bool IsInRepository(string path) => IsSameOrSubdirectory(_repositoryDirectoryPath, Path.GetDirectoryName(path));
 
-    public bool IsInRootDirectory(string path) => IsSameOrSubdirectory(_rootDirectoryPath, Path.GetDirectoryName(path));
+    /// <summary>
+    /// Determines whether a config file is applied to a source file that is excluded by the filter.
+    /// </summary>
+    public bool HasExcludedSourceFiles(string configFilePath) => _filesWithExcludedSources.Contains(configFilePath);
+
+    /// <summary>
+    /// Determines whether severity, added next to an option of a rule, would override severity that is already configured for a source file.
+    /// </summary>
+    public bool IsOverriding(ConfigFileEdit edit) => _overridingEdits.Contains(edit);
+
+    /// <summary>
+    /// Gets names of projects that can use a config file and that were not added or not restored.
+    /// They can have different version of analyzers, for example a project from another solution.
+    /// </summary>
+    public ImmutableArray<string> GetOtherProjects(string configFilePath)
+    {
+        if (!_otherProjects.TryGetValue(configFilePath, out ImmutableArray<string> names))
+        {
+            names = ProjectFinder.FindProjects(configFilePath)
+                .Where(f => !_projects.Contains(f) || _incompleteProjects.Contains(f))
+                .Select(f => Path.GetFileNameWithoutExtension(f))
+                .ToImmutableArray();
+
+            _otherProjects.Add(configFilePath, names);
+        }
+
+        return names;
+    }
 
     /// <summary>
     /// Gets text with paths of config files that contain severity of a rule, or <c>null</c> if there is no such file.
@@ -205,8 +242,22 @@ internal sealed class RulesConfiguration
         }
     }
 
-    public async Task AddProjectAsync(Project project, IEnumerable<DiagnosticDescriptor> descriptors, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Adds configuration of a project.
+    /// </summary>
+    /// <param name="project">Project whose configuration is added.</param>
+    /// <param name="descriptors">Rules that are available in the project.</param>
+    /// <param name="isComplete">Indicates that the project is loaded and restored, so all its analyzers are known.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public async Task AddProjectAsync(
+        Project project,
+        IEnumerable<DiagnosticDescriptor> descriptors,
+        bool isComplete = true,
+        CancellationToken cancellationToken = default)
     {
+        // Project with multiple target frameworks is added multiple times.
+        ((isComplete) ? _projects : _incompleteProjects).Add(project.FilePath);
+
         ImmutableArray<RuleState> projectRules = descriptors
             .Where(f => RoslynatorRules.IsRoslynatorId(f.Id))
             .GroupBy(f => f.Id)
@@ -249,9 +300,15 @@ internal sealed class RulesConfiguration
             cancellationToken.ThrowIfCancellationRequested();
 
             // Files generated during a build and files from packages are not affected by configuration of a repository.
-            if (!IsUserSourceFile(document.FilePath, project, projectDirectoryPath)
-                || _fileSystemFilter?.IsMatch(document.FilePath) == false)
+            if (!IsUserSourceFile(document.FilePath, project, projectDirectoryPath))
+                continue;
+
+            if (_fileSystemFilter?.IsMatch(document.FilePath) == false)
             {
+                _filesWithExcludedSources.UnionWith(projectFiles
+                    .Where(f => f.IsGlobal || IsSameOrSubdirectory(Path.GetDirectoryName(f.Path), Path.GetDirectoryName(document.FilePath)))
+                    .Select(f => f.Path));
+
                 continue;
             }
 
@@ -304,7 +361,7 @@ internal sealed class RulesConfiguration
             effectiveIds.Add(id);
 
             if (isRequiredOptionMissing)
-                rule.ProjectsWithoutRequiredOption.Add(project.Name);
+                ((configuredIds.Contains(id)) ? rule.ProjectsWithoutRequiredOption : rule.ProjectsWithUndecidedOption).Add(project.Name);
         }
 
         foreach ((string id1, string id2) in RoslynatorRules.Conflicts)
@@ -318,20 +375,51 @@ internal sealed class RulesConfiguration
             }
         }
 
-        foreach (ConfigSection section in context.SectionMatcher.GetSections(tree.FilePath))
+        ImmutableArray<ConfigSection> sections = context.SectionMatcher.GetSections(tree.FilePath).ToImmutableArray();
+
+        foreach (ConfigSection section in sections)
         {
             GetOrAdd(_filesBySection, section).Add(tree.FilePath);
 
             foreach (ConfigEntry entry in section.File.Entries.Where(f => f.Section == section.Name))
             {
+                if (!context.RulesByOption.Contains(entry.Key)
+                    || RoslynatorRules.SupplementaryOptions.Contains(entry.Key))
+                {
+                    continue;
+                }
+
+                foreach (string id in context.RulesByOption[entry.Key].Select(f => f.Id).Where(f => configuredIds.Contains(f)))
+                {
+                    ConfigFileEdit edit = ConfigFileEdit.AddSeverity(section.File.Path, section.Name, id, "suggestion");
+
+                    if (!IsOverridden(edit, section.File, sections))
+                        _overridingEdits.Add(edit);
+                }
+
                 // A rule that is explicitly disabled is a decision of a user.
-                if (context.RulesByOption.Contains(entry.Key)
-                    && !RoslynatorRules.SupplementaryOptions.Contains(entry.Key)
-                    && !context.RulesByOption[entry.Key].Any(f => effectiveIds.Contains(f.Id) || configuredIds.Contains(f.Id)))
+                if (!context.RulesByOption[entry.Key].Any(f => effectiveIds.Contains(f.Id) || configuredIds.Contains(f.Id)))
                 {
                     GetOrAdd(GetOrAdd(_ineffectiveOptions, entry.Key), section).Add(tree.FilePath);
                 }
             }
+        }
+    }
+
+    // Determines whether a source file has a severity that has precedence over the severity added by the edit.
+    private static bool IsOverridden(ConfigFileEdit edit, ConfigFile file, ImmutableArray<ConfigSection> sections)
+    {
+        int lineIndex = file.GetInsertionLine(edit);
+
+        return sections.Any(section => section.File.Entries.Any(entry => entry.RuleId == edit.RuleId
+            && entry.Section == section.Name
+            && RoslynatorRules.IsValidSeverity(entry.Value)
+            && ((section.File == file) ? entry.LineIndex > lineIndex : HasPrecedence(section.File, file))));
+
+        static bool HasPrecedence(ConfigFile file, ConfigFile otherFile)
+        {
+            return !file.IsGlobal
+                && (otherFile.IsGlobal || Path.GetDirectoryName(file.Path).Length > Path.GetDirectoryName(otherFile.Path).Length);
         }
     }
 

@@ -55,13 +55,18 @@ public sealed class CastExpressionCodeFixProvider : BaseCodeFixProvider
 
         var enumSymbol = (INamedTypeSymbol)semanticModel.GetTypeSymbol(castExpression.Type, cancellationToken);
 
-        if (enumSymbol.HasAttribute(MetadataNames.System_FlagsAttribute))
+        ulong value = Convert.ToUInt64(constantValueOpt.Value);
+
+        List<ulong> flags = FlagsUtility<ulong>.Instance.GetFlags(value).ToList();
+
+        EnumSymbolInfo enumInfo = EnumSymbolInfo.Create(enumSymbol);
+
+        // Value that cannot be composed from single flags (e.g. zero) is replaced with a field that has the same value
+        if (enumSymbol.HasAttribute(MetadataNames.System_FlagsAttribute)
+            && flags.Count > 0
+            && flags.TrueForAll(f => enumInfo.Contains(f)))
         {
-            ulong value = Convert.ToUInt64(constantValueOpt.Value);
-
-            List<ulong> flags = FlagsUtility<ulong>.Instance.GetFlags(value).ToList();
-
-            List<EnumFieldSymbolInfo> fields = EnumSymbolInfo.Create(enumSymbol).Fields
+            List<EnumFieldSymbolInfo> fields = enumInfo.Fields
                 .Where(f => flags.Contains(f.Value))
                 .OrderByDescending(f => f.Value)
                 .ToList();
@@ -75,6 +80,9 @@ public sealed class CastExpressionCodeFixProvider : BaseCodeFixProvider
                     newExpression);
             }
 
+            if (fields.Count > 1)
+                newExpression = newExpression.Parenthesize();
+
             newExpression = newExpression.WithTriviaFrom(castExpression);
 
             return await document.ReplaceNodeAsync(castExpression, newExpression, cancellationToken).ConfigureAwait(false);
@@ -87,7 +95,8 @@ public sealed class CastExpressionCodeFixProvider : BaseCodeFixProvider
                 .First(fieldSymbol =>
                 {
                     return fieldSymbol.HasConstantValue
-                        && Convert.ToUInt64(constantValueOpt.Value) == Convert.ToUInt64(fieldSymbol.ConstantValue);
+                        && ConvertHelpers.TryConvertToUInt64(fieldSymbol.ConstantValue, out ulong fieldValue)
+                        && value == fieldValue;
                 });
 
             ExpressionSyntax newExpression = CreateEnumFieldExpression(symbol).WithTriviaFrom(castExpression);

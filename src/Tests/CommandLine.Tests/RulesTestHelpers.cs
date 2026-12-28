@@ -19,13 +19,15 @@ internal static class RulesTestHelpers
 {
     public static string Root { get; } = Path.Combine(Path.GetTempPath(), "repo");
 
-    public static string GetPath(string path) => Path.GetFullPath(Path.Combine(Root, path));
+    public static string GetPath(string path, string root = null) => Path.GetFullPath(Path.Combine(root ?? Root, path));
 
     public static Project CreateProject(
         AdhocWorkspace workspace,
         IEnumerable<(string Path, string Text)> configFiles,
         IEnumerable<(string Path, string Text)> sourceFiles,
-        string noWarn = null)
+        string noWarn = null,
+        string root = null,
+        string projectPath = "A.csproj")
     {
         var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
 
@@ -40,15 +42,15 @@ internal static class RulesTestHelpers
             "A",
             "A",
             LanguageNames.CSharp,
-            filePath: GetPath("A.csproj"),
+            filePath: GetPath(projectPath, root),
             compilationOptions: compilationOptions,
             metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]));
 
         foreach ((string path, string text) in sourceFiles)
-            solution = solution.AddDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), text, filePath: GetPath(path));
+            solution = solution.AddDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), text, filePath: GetPath(path, root));
 
         foreach ((string path, string text) in configFiles)
-            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), SourceText.From(text), filePath: GetPath(path));
+            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), SourceText.From(text), filePath: GetPath(path, root));
 
         return solution.GetProject(projectId);
     }

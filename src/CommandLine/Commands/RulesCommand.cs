@@ -34,18 +34,6 @@ internal abstract class RulesCommand<TCommandResult> : MSBuildWorkspaceCommand<T
             : projectOrSolution.AsSolution().FilePath;
     }
 
-    /// <summary>
-    /// Determines whether there can be other projects that depend on the same configuration.
-    /// </summary>
-    protected bool IsPartial(ProjectOrSolution projectOrSolution)
-    {
-        return projectOrSolution.IsProject
-            || _options.Projects.Any()
-            || _options.IgnoredProjects.Any()
-            || _options.Include.Any()
-            || _options.Exclude.Any();
-    }
-
     protected AnalyzerLoader CreateAnalyzerLoader(IEnumerable<string> ruleIds = null)
     {
         if (_analyzerAssemblies.IsDefault)
@@ -73,6 +61,7 @@ internal abstract class RulesCommand<TCommandResult> : MSBuildWorkspaceCommand<T
             await configuration.AddProjectAsync(
                 project,
                 analyzerLoader.GetAnalyzers(project).SelectMany(f => f.SupportedDiagnostics),
+                isComplete: ProjectLoadChecker.IsLoadedAndRestored(project),
                 cancellationToken);
         }
 

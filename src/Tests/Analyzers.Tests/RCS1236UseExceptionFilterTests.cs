@@ -494,4 +494,48 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseExceptionFilter)]
+    public async Task Test_FloatingPointComparison()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System;
+
+class C
+{
+    void M(double x)
+    {
+        try
+        {
+        }
+        catch (Exception)
+        {
+            [|if|] (x > 1)
+            {
+                throw;
+            }
+
+            return;
+        }
+    }
+}
+", @"
+using System;
+
+class C
+{
+    void M(double x)
+    {
+        try
+        {
+        }
+        catch (Exception) when (!(x > 1))
+        {
+
+            return;
+        }
+    }
+}
+");
+    }
 }

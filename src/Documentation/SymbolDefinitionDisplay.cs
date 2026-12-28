@@ -25,12 +25,26 @@ internal static class SymbolDefinitionDisplay
 
         if (symbol is INamedTypeSymbol typeSymbol)
         {
-            parts = typeSymbol.ToDisplayParts(format, typeDeclarationOptions);
+            if (typeSymbol.IsExtensionBlock())
+            {
+                parts = typeSymbol.GetExtensionBlockDisplayParts(
+                    format,
+                    (additionalOptions.HasOption(SymbolDisplayAdditionalOptions.IncludeParameterAttributes))
+                        ? GetAttributesParts(typeSymbol.ExtensionParameter, format, additionalOptions, shouldDisplayAttribute, formatAttributes: false)
+                        : default);
+            }
+            else
+            {
+                parts = typeSymbol.ToDisplayParts(format, typeDeclarationOptions);
+            }
         }
         else
         {
             parts = symbol.ToDisplayParts(format);
             typeSymbol = null;
+
+            if (symbol.IsExtensionBlockMember())
+                parts = parts.RemoveExtensionBlock();
         }
 
         IEnumerable<AttributeData> attributes = (additionalOptions.HasOption(SymbolDisplayAdditionalOptions.IncludeAttributes))
@@ -853,8 +867,6 @@ internal static class SymbolDefinitionDisplay
         int bracketsDepth = 0;
         int angleBracketsDepth = 0;
 
-        int i = 0;
-
         int index = FindParameterListStart(symbol, parts);
 
         Debug.Assert(index != -1);
@@ -865,9 +877,7 @@ internal static class SymbolDefinitionDisplay
         parts.Insert(index + 1, SymbolDisplayPartFactory.Indentation(indentChars));
         parts.Insert(index + 1, SymbolDisplayPartFactory.LineBreak());
 
-        i++;
-
-        while (i < parts.Count)
+        for (int i = index; i < parts.Count; i++)
         {
             SymbolDisplayPart part = parts[i];
 
@@ -952,8 +962,6 @@ internal static class SymbolDefinitionDisplay
                     }
                 }
             }
-
-            i++;
         }
     }
 
@@ -966,9 +974,16 @@ internal static class SymbolDefinitionDisplay
         int bracketsDepth = 0;
         int angleBracketsDepth = 0;
 
+        // return type can contain parentheses (tuple) or brackets (array) so the last list is the list of parameters
+        int startIndex = -1;
+
         for (int i = 0; i < parts.Count; i++)
         {
             SymbolDisplayPart part = parts[i];
+
+            // constraint can contain parentheses: new()
+            if (part.IsKeyword("where"))
+                break;
 
             if (part.Kind == SymbolDisplayPartKind.Punctuation)
             {
@@ -984,7 +999,7 @@ internal static class SymbolDefinitionDisplay
                             && bracketsDepth == 0
                             && angleBracketsDepth == 0)
                         {
-                            return i;
+                            startIndex = i;
                         }
 
                         break;
@@ -1005,7 +1020,7 @@ internal static class SymbolDefinitionDisplay
                             && bracketsDepth == 1
                             && angleBracketsDepth == 0)
                         {
-                            return i;
+                            startIndex = i;
                         }
 
                         break;
@@ -1042,7 +1057,7 @@ internal static class SymbolDefinitionDisplay
             }
         }
 
-        return -1;
+        return startIndex;
     }
 
     private static void AddDisplayParts(
