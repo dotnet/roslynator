@@ -1,8 +1,10 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,6 +29,8 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
             | SymbolDisplayMiscellaneousOptions.UseSpecialTypes
             | SymbolDisplayMiscellaneousOptions.UseErrorTypeSymbolName);
+
+    private static readonly MetadataName _internalsVisibleToAttribute = MetadataName.Parse("System.Runtime.CompilerServices.InternalsVisibleToAttribute");
 
     public FindSymbolCommand(
         FindSymbolCommandLineOptions options,
@@ -54,10 +58,12 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
 
             allSymbols = await AnalyzeProject(project, SymbolFinderOptions, cancellationToken);
 
+            ImmutableArray<ISymbol> symbolsToRemove = await ExcludePossiblyUsedSymbolsAsync(allSymbols, project, cancellationToken);
+
             if (Options.Remove
-                && allSymbols.Any())
+                && symbolsToRemove.Any())
             {
-                Project newProject = await RemoveSymbolsAsync(allSymbols, project, cancellationToken);
+                Project newProject = await RemoveSymbolsAsync(symbolsToRemove, project, cancellationToken);
 
                 if (!project.Solution.Workspace.TryApplyChanges(newProject.Solution))
                     WriteLine("Cannot remove symbols from a project", ConsoleColors.Yellow, Verbosity.Detailed);
@@ -102,9 +108,12 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
                     WriteSymbol(symbol, Verbosity.Normal, indentation: "    ", padding: maxKindLength);
                 }
 
-                if (Options.Remove)
+                ImmutableArray<ISymbol> symbolsToRemove = await ExcludePossiblyUsedSymbolsAsync(projectSymbols, project, cancellationToken);
+
+                if (Options.Remove
+                    && symbolsToRemove.Any())
                 {
-                    project = await RemoveSymbolsAsync(projectSymbols, project, cancellationToken);
+                    project = await RemoveSymbolsAsync(symbolsToRemove, project, cancellationToken);
 
                     if (!solution.Workspace.TryApplyChanges(project.Solution))
                         WriteLine("Cannot remove symbols from a solution", ConsoleColors.Yellow, Verbosity.Detailed);
@@ -172,6 +181,133 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
         }
 
         return SymbolFinder.FindSymbolsAsync(project, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Excludes symbols that are reported as unused but can be used in a project that has no compilation (F# project)
+    /// and thus cannot be searched for references.
+    /// </summary>
+    private async Task<ImmutableArray<ISymbol>> ExcludePossiblyUsedSymbolsAsync(
+        ImmutableArray<ISymbol> symbols,
+        Project project,
+        CancellationToken cancellationToken)
+    {
+        if (!SymbolFinderOptions.Unused
+            || project.Solution.Projects.All(f => f.SupportsCompilation))
+        {
+            return symbols;
+        }
+
+        var unusedSymbols = new List<ISymbol>();
+        var possiblyUsedSymbols = new List<ISymbol>();
+        var unsearchableProjects = new HashSet<Project>();
+
+        foreach (ISymbol symbol in symbols)
+        {
+            ImmutableArray<Project> projects = await FindUnsearchableProjectsAsync(symbol, project, cancellationToken);
+
+            if (projects.Any())
+            {
+                possiblyUsedSymbols.Add(symbol);
+                unsearchableProjects.UnionWith(projects);
+            }
+            else
+            {
+                unusedSymbols.Add(symbol);
+            }
+        }
+
+        if (possiblyUsedSymbols.Count > 0)
+        {
+            string symbolText = (possiblyUsedSymbols.Count == 1) ? "symbol" : "symbols";
+            string resultText = (Options.Remove) ? "not removed" : "may be used";
+            string projectText = (unsearchableProjects.Count == 1) ? "project" : "projects";
+            string projectNames = string.Join(", ", unsearchableProjects.OrderBy(f => f.Name).Select(f => $"'{f.Name}' ({f.Language})"));
+
+            WriteLine(
+                $"    {possiblyUsedSymbols.Count} {symbolText} {resultText} because references from {projectText} {projectNames} cannot be searched",
+                Colors.Message_Warning,
+                Verbosity.Minimal);
+
+            if (Options.Remove)
+            {
+                int maxKindLength = possiblyUsedSymbols.Max(f => f.GetSymbolGroup().ToString().Length);
+
+                foreach (ISymbol symbol in possiblyUsedSymbols.OrderBy(f => f, SymbolDefinitionComparer.SystemFirst))
+                    WriteSymbol(symbol, Verbosity.Normal, indentation: "      ", padding: maxKindLength);
+            }
+        }
+
+        return unusedSymbols.ToImmutableArray();
+    }
+
+    private static async Task<ImmutableArray<Project>> FindUnsearchableProjectsAsync(
+        ISymbol symbol,
+        Project project,
+        CancellationToken cancellationToken)
+    {
+        Visibility visibility = symbol.GetVisibility();
+
+        if (visibility == Visibility.Private)
+            return ImmutableArray<Project>.Empty;
+
+        Solution solution = project.Solution;
+        ProjectDependencyGraph dependencyGraph = solution.GetProjectDependencyGraph();
+
+        // A file can be shared by multiple projects (typically a project with multiple target frameworks).
+        IEnumerable<ProjectId> declaringProjectIds = symbol.DeclaringSyntaxReferences
+            .Select(f => project.GetDocument(f.SyntaxTree))
+            .Where(f => f is not null)
+            .SelectMany(f => f.GetLinkedDocumentIds())
+            .Select(f => f.ProjectId)
+            .Append(project.Id)
+            .Distinct();
+
+        ImmutableArray<Project>.Builder projects = ImmutableArray.CreateBuilder<Project>();
+
+        foreach (ProjectId declaringProjectId in declaringProjectIds)
+        {
+            foreach (ProjectId dependentProjectId in dependencyGraph.GetProjectsThatTransitivelyDependOnThisProject(declaringProjectId))
+            {
+                Project dependentProject = solution.GetProject(dependentProjectId);
+
+                if (!dependentProject.SupportsCompilation
+                    && (visibility == Visibility.Public
+                        || await IsInternalsVisibleToAsync(solution.GetProject(declaringProjectId), dependentProject, cancellationToken)))
+                {
+                    projects.Add(dependentProject);
+                }
+            }
+        }
+
+        return projects.ToImmutableArray();
+    }
+
+    private static async Task<bool> IsInternalsVisibleToAsync(
+        Project project,
+        Project dependentProject,
+        CancellationToken cancellationToken)
+    {
+        Compilation compilation = await project.GetCompilationAsync(cancellationToken);
+
+        // Assembly name of an unsupported project is not known to the workspace (it is set to the name of a project file).
+        string outputName = Path.GetFileNameWithoutExtension(dependentProject.OutputFilePath);
+
+        return compilation.Assembly
+            .GetAttributes()
+            .Any(f => f.AttributeClass?.HasMetadataName(_internalsVisibleToAttribute) == true
+                && f.ConstructorArguments.Length == 1
+                && f.ConstructorArguments[0].Value is string value
+                && IsDependentAssembly(value));
+
+        bool IsDependentAssembly(string value)
+        {
+            // Value can contain a public key: "Name, PublicKey=..."
+            string name = value.Split(',')[0].Trim();
+
+            return string.Equals(name, dependentProject.AssemblyName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, outputName, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private static async Task<Project> RemoveSymbolsAsync(
