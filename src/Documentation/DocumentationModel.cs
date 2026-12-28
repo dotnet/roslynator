@@ -26,6 +26,8 @@ public sealed class DocumentationModel
 
     private ImmutableArray<XmlDocumentation> _additionalXmlDocumentations;
 
+    private ILookup<INamedTypeSymbol, ISymbol> _extensionMembersByExtendedType;
+
     internal DocumentationModel(
         Compilation compilation,
         IEnumerable<IAssemblySymbol> assemblies,
@@ -139,7 +141,11 @@ public sealed class DocumentationModel
 
     private IEnumerable<ISymbol> GetExtensionMembers(INamedTypeSymbol typeSymbol)
     {
-        return GetExtensionMembers().Where(f => SymbolEqualityComparer.Default.Equals(typeSymbol, GetExtendedType(f)));
+        _extensionMembersByExtendedType ??= GetExtensionMembers()
+            .Where(f => GetExtendedType(f) is not null)
+            .ToLookup<ISymbol, INamedTypeSymbol>(f => GetExtendedType(f), SymbolEqualityComparer.Default);
+
+        return _extensionMembersByExtendedType[typeSymbol];
     }
 
     private IEnumerable<ISymbol> GetExtensionMembers()
