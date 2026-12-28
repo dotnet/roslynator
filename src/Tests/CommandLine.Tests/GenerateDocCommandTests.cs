@@ -537,6 +537,37 @@ End Namespace
         Assert.Contains("../M/A/README.md", File.ReadAllText(Path.Combine(output, "N", "C", "README.md")));
     }
 
+    [Fact]
+    public async Task Sphinx_OverloadLinkTargetIsOnSeparateLine()
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            DocumentationHost.Sphinx,
+            files:
+            [
+                ("A.cs", """
+namespace N;
+
+public class Foo { }
+
+public static class A
+{
+    public static void Go(this Foo f) { }
+    public static void Go(this string s) { }
+}
+"""),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string[] lines = File.ReadAllLines(Path.Combine(output, "N", "A", "Go", "index.md"));
+
+        Assert.Equal(2, lines.Count(f => f.EndsWith(")=")));
+        Assert.All(lines.Where(f => f.EndsWith(")=")), f => Assert.Matches(@"^\(\d+\)=$", f));
+    }
+
     private async Task<string> GenerateFlatNamespacesDocAsync(string source)
     {
         string output = CreateDirectory("doc");
