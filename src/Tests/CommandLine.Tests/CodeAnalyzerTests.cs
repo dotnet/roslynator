@@ -86,7 +86,7 @@ public class CodeAnalyzerTests
     {
         (string, int)[] actual = diagnostics
             .Select(f => (f.Descriptor.Id, f.LineSpan.StartLinePosition.Line))
-            .OrderBy(f => f)
+            .Order()
             .ToArray();
 
         Assert.Equal<(string, int)[]>(expected, actual);
