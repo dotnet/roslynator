@@ -998,7 +998,13 @@ public class DocumentationGenerator
                             writer.WriteLine();
                         }
 
-                        writer.WriteMemberTitle(symbol, isOverloaded);
+                        string kindName = Resources.GetName(symbol);
+
+                        // member of an extension block can have the same name as a member of a different kind
+                        if (grouping.Any(f => Resources.GetName(f) != kindName))
+                            kindName = Resources.MemberTitle;
+
+                        writer.WriteMemberTitle(symbol, isOverloaded, kindName);
 
                         if ((Options.IgnoredMemberParts & MemberDocumentationParts.Content) == 0)
                             writer.WriteContent(Array.Empty<string>(), includeLinkToRoot: true);
@@ -1021,7 +1027,7 @@ public class DocumentationGenerator
                                 grouping,
                                 heading: Resources.OverloadsTitle,
                                 headingLevel: 2,
-                                header1: Resources.GetName(symbol),
+                                header1: kindName,
                                 header2: Resources.SummaryTitle,
                                 format: format,
                                 additionalOptions: additionalOptions);

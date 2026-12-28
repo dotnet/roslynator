@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -292,6 +293,59 @@ extension(string s)
         Assert.Contains("## Overloads", page);
         Assert.Contains("## extension\\(Foo\\)\\.Len", page);
         Assert.Contains("## extension\\(String\\)\\.Len", page);
+    }
+
+    [Fact]
+    public async Task ExtensionBlock_MembersOfDifferentKindWithSameName()
+    {
+        const string source = """
+namespace N;
+
+public class Foo { }
+
+public static class E
+{
+    public static int Count(this Foo f) => 0;
+
+    public static int Max => 0;
+
+    public static int Single(this Foo f) => 0;
+
+    extension(string s)
+    {
+        public int Count => 0;
+        public int Max() => 0;
+    }
+}
+""";
+        string output = CreateDirectory("doc");
+
+        Assert.Equal(CommandStatus.Success, await GenerateDocAsync(output, files: [("E.cs", source)]));
+
+        string classPage = ReadPage(output, "N", "E");
+
+        AssertPage("Count", "Count(Foo)", "extension(String).Count");
+        AssertPage("Max", "Max", "extension(String).Max()");
+
+        Assert.Contains("| [Single(Foo)](Single/README.md) |", classPage);
+        Assert.Contains("# E\\.Single\\(Foo\\) Method", ReadPage(output, "N", "E", "Single"));
+
+        void AssertPage(string name, params string[] members)
+        {
+            string page = ReadPage(output, "N", "E", name);
+
+            Assert.StartsWith($"# E\\.{name} Member\n", page);
+            Assert.Contains("| Member | Summary |", page);
+
+            foreach (string member in members)
+            {
+                Match match = Regex.Match(classPage, $@"\[{Regex.Escape(member)}\]\({name}/README\.md#(?<id>\d+)\)");
+
+                Assert.True(match.Success, member);
+                Assert.Contains($"<a id=\"{match.Groups["id"].Value}\"></a>", page);
+                Assert.Contains($"[{member}](#{match.Groups["id"].Value})", page);
+            }
+        }
     }
 
     [Fact]

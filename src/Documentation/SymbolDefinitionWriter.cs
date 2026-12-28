@@ -678,10 +678,13 @@ internal abstract class SymbolDefinitionWriter : IDisposable
 
         void WriteMembers()
         {
+            // members of an extension block can come from several blocks with the same declaration
+            IComparer<ISymbol> memberComparer = (type.IsExtensionBlock())
+                ? SymbolDefinitionComparer.SystemFirstOmitContainingNamespaceAndType.MemberComparer
+                : Comparer.MemberComparer;
+
             using (IEnumerator<ISymbol> en = GetMembers(type)
-                // members are always sorted within one type and members of an extension block
-                // can come from several blocks with the same declaration
-                .OrderBy(f => f, SymbolDefinitionComparer.SystemFirstOmitContainingNamespaceAndType.MemberComparer)
+                .OrderBy(f => f, memberComparer)
                 .GetEnumerator())
             {
                 if (en.MoveNext())

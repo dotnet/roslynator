@@ -148,6 +148,30 @@ public static class E
         Assert.Equal(Normalize(expected), ListSymbols(EmitAndLoad(compilation)));
     }
 
+    [Fact]
+    public static void ExplicitImplementations_AreSortedByNamespaceOfInterface()
+    {
+        const string source = """
+namespace A { public interface IZ { void M(); } }
+namespace B { public interface IA { void M(); } }
+namespace N { public class C : A.IZ, B.IA { void B.IA.M() { } void A.IZ.M() { } } }
+""";
+        using var stringWriter = new StringWriter();
+        using var writer = new SymbolDefinitionTextWriter(
+            stringWriter,
+            new SymbolFilterOptions(visibility: VisibilityFilter.All),
+            CreateFormat());
+
+        writer.WriteDocument([CreateCompilation(source).Assembly]);
+
+        string text = stringWriter.ToString();
+
+        int index1 = text.IndexOf("void A.IZ.M();", StringComparison.Ordinal);
+        int index2 = text.IndexOf("void B.IA.M();", StringComparison.Ordinal);
+
+        Assert.True(index1 >= 0 && index1 < index2, text);
+    }
+
     [Theory]
     [InlineData("extension(ref int i)")]
     [InlineData("extension((int a, System.Func<(int, int), string> b) t)")]

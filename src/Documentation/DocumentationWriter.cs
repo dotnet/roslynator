@@ -351,7 +351,7 @@ public abstract class DocumentationWriter : IDisposable
         WriteSpace();
     }
 
-    internal void WriteMemberTitle(ISymbol symbol, bool isOverloaded)
+    internal void WriteMemberTitle(ISymbol symbol, bool isOverloaded, string kindName)
     {
         WriteStartHeading(1);
 
@@ -442,7 +442,7 @@ public abstract class DocumentationWriter : IDisposable
 
             WriteString(parts.ToDisplayString());
             WriteSpace();
-            WriteString(Resources.GetName(symbol));
+            WriteString(kindName);
         }
 
         WriteEndHeading();
@@ -2078,7 +2078,7 @@ public abstract class DocumentationWriter : IDisposable
         {
             if (symbol.Kind == SymbolKind.Method
                 || (symbol.Kind == SymbolKind.Property && ((IPropertySymbol)symbol).IsIndexer)
-                || symbol.IsExtensionBlockMember())
+                || CanSharePageWithMemberOfDifferentKind())
             {
                 TypeDocumentationModel typeModel = DocumentationModel.GetTypeModel(symbol.GetContainingTypeOutsideExtensionBlock());
 
@@ -2100,11 +2100,22 @@ public abstract class DocumentationWriter : IDisposable
             return null;
         }
 
+        // member of an extension block can have the same name as any other member of the containing type
+        bool CanSharePageWithMemberOfDifferentKind()
+        {
+            return symbol.IsExtensionBlockMember()
+                || (symbol.IsKind(SymbolKind.Event, SymbolKind.Field, SymbolKind.Method, SymbolKind.Property)
+                    && symbol.ContainingType?.MightContainExtensionMethods == true
+                    && DocumentationModel
+                        .GetTypeModel(symbol.ContainingType)
+                        .Members
+                        .Any(f => f.Name == symbol.Name && f.IsExtensionBlockMember()));
+        }
+
         IEnumerable<ISymbol> GetMembers(TypeDocumentationModel model)
         {
-            // extension blocks can contain properties with the same name
-            if (symbol.IsExtensionBlockMember())
-                return model.Members;
+            if (CanSharePageWithMemberOfDifferentKind())
+                return model.GetMembers(Options.IgnoredTypeParts);
 
             switch (symbol.Kind)
             {
