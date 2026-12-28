@@ -39,22 +39,18 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
                 return ImmutableArray.Create(WellKnownNames.GlobalNamespaceName);
         }
 
-        if (FilesLayout == FilesLayout.FlatNamespaces
-            && CommonNamespaces.Count == 0)
-        {
-            return ImmutableArray.Create(GetFlatName(symbol));
-        }
+        bool isSingleSegment = FilesLayout == FilesLayout.FlatNamespaces && CommonNamespaces.Count == 0;
 
         ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>();
 
         if (symbol.Kind != SymbolKind.Namespace)
-            builder.Add(GetName(symbol));
+            builder.Add(GetName(symbol, isSingleSegment));
 
         INamedTypeSymbol containingType = symbol.ContainingType;
 
         while (containingType is not null)
         {
-            builder.Add(GetName(containingType));
+            builder.Add(GetName(containingType, isSingleSegment));
 
             containingType = containingType.ContainingType;
         }
@@ -67,8 +63,15 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
         {
             if (namespaceSymbol.IsGlobalNamespace)
             {
-                if (symbol.Kind != SymbolKind.Namespace)
+                if (symbol.Kind != SymbolKind.Namespace
+                    && !isSingleSegment)
+                {
                     builder.Add(WellKnownNames.GlobalNamespaceName);
+                }
+            }
+            else if (isSingleSegment)
+            {
+                builder.Add(namespaceSymbol.ToDisplayString(TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces));
             }
             else if (FilesLayout == FilesLayout.Hierarchical)
             {
@@ -122,43 +125,19 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
 
         builder.Reverse();
 
+        if (isSingleSegment)
+            return ImmutableArray.Create(string.Join(".", builder));
+
         return builder.ToImmutableArray();
     }
 
-    private static string GetFlatName(ISymbol symbol)
-    {
-        if (symbol.Kind == SymbolKind.Namespace)
-            return symbol.ToDisplayString(TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces);
-
-        string name;
-
-        if (symbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
-        {
-            name = symbol.ContainingType.Name;
-        }
-        else if (symbol is IPropertySymbol { IsIndexer: true, ExplicitInterfaceImplementations.IsEmpty: true })
-        {
-            name = "this";
-        }
-        else
-        {
-            name = GetName(symbol);
-        }
-
-        ISymbol containingSymbol = (ISymbol)symbol.ContainingType ?? symbol.ContainingNamespace;
-
-        return (containingSymbol is null or INamespaceSymbol { IsGlobalNamespace: true })
-            ? name
-            : GetFlatName(containingSymbol) + "." + name;
-    }
-
-    private static string GetName(ISymbol symbol)
+    private static string GetName(ISymbol symbol, bool isSingleSegment)
     {
         if (symbol is INamedTypeSymbol { Arity: > 0 } typeSymbol)
             return typeSymbol.Name + "-" + typeSymbol.Arity.ToString(CultureInfo.InvariantCulture);
 
         if (symbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
-            return WellKnownNames.ConstructorName;
+            return (isSingleSegment) ? symbol.ContainingType.Name : WellKnownNames.ConstructorName;
 
         if (symbol.IsKind(SymbolKind.Method, SymbolKind.Property, SymbolKind.Event))
         {
@@ -173,7 +152,7 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
             }
 
             if (symbol is IPropertySymbol { IsIndexer: true })
-                return "Item";
+                return (isSingleSegment) ? "this" : "Item";
         }
 
         return symbol.Name;
