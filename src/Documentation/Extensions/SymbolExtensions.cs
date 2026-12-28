@@ -276,6 +276,15 @@ internal static class SymbolExtensions
             }
         }
 
+        if ((additionalOptions & SymbolDisplayAdditionalMemberOptions.IncludeExtensionBlock) != 0
+            && symbol.IsExtensionBlockMember())
+        {
+            parts = symbol.ContainingType
+                .GetExtensionBlockDisplayParts(format)
+                .Add(SymbolDisplayPartFactory.Punctuation("."))
+                .AddRange(parts);
+        }
+
         return parts;
     }
 

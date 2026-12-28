@@ -23,6 +23,11 @@ public abstract class DocumentationResources
     public virtual string FalseValue { get; } = "false";
     public virtual string TrueValue { get; } = "true";
 
+    public virtual string ExtensionOperatorsTitle { get; } = "Extension Operators";
+    public virtual string ExtensionOperatorTitle { get; } = "Extension Operator";
+    public virtual string ExtensionPropertiesTitle { get; } = "Extension Properties";
+    public virtual string ExtensionPropertyTitle { get; } = "Extension Property";
+
     public abstract string AssemblyTitle { get; }
     public abstract string AttributesTitle { get; }
     public abstract string ClassesTitle { get; }

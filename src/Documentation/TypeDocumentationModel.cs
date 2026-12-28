@@ -63,7 +63,20 @@ public sealed class TypeDocumentationModel : IEquatable<TypeDocumentationModel>
         {
             if (_members.IsDefault)
             {
-                _members = Symbol.GetMembers(f => Filter.IsMatch(f) && !IsDeclaredInExcludedFile(f));
+                ImmutableHashSet<ISymbol> extensionImplementationMethods = Symbol.GetExtensionImplementationMethods();
+
+                _members = Symbol.GetMembers(f => Filter.IsMatch(f)
+                    && !IsDeclaredInExcludedFile(f)
+                    && !extensionImplementationMethods.Contains(f));
+
+                if (Symbol.TypeKind == TypeKind.Class)
+                {
+                    _members = _members.AddRange(Symbol
+                        .GetTypeMembers()
+                        .Where(f => f.IsExtensionBlock())
+                        .SelectMany(f => f.GetMembers())
+                        .Where(f => Filter.IsMatch(f) && !IsDeclaredInExcludedFile(f)));
+                }
             }
 
             return _members;
@@ -99,7 +112,7 @@ public sealed class TypeDocumentationModel : IEquatable<TypeDocumentationModel>
     // Members inherited from another type are not checked
     private bool IsDeclaredInExcludedFile(ISymbol member)
     {
-        return SymbolEqualityComparer.Default.Equals(member.ContainingType, Symbol)
+        return SymbolEqualityComparer.Default.Equals(member.GetContainingTypeOutsideExtensionBlock(), Symbol)
             && FileSystemFilter?.ExcludesAllLocations(member) == true;
     }
 
