@@ -25,7 +25,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Analyzers\Analyzers.csproj" />
     <ProjectReference Include="..\..\CommandLine\CommandLine.csproj" />
+    <ProjectReference Include="..\..\Formatting.Analyzers\Formatting.Analyzers.csproj" />
   </ItemGroup>
 
 </Project>

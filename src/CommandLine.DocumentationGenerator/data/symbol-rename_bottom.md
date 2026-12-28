@@ -11,7 +11,7 @@ This is a very simple example that will rename all symbols to random name.
 #### Command
 
 ```shell
-roslynator rename-symbol my.sln
+roslynator symbol rename my.sln
   --match "true"
   --new-name-from "obfuscate.cs"
 ```
@@ -48,7 +48,7 @@ The goal is to rename all lambda parameters that have name `cancellationToken` a
 #### Command
 
 ```shell
-roslynator rename-symbol my.sln
+roslynator symbol rename my.sln
   --match 'symbol.Name == "cancellationToken" && symbol is IParameterSymbol parameterSymbol && parameterSymbol.Type.Name == "CancellationToken" && symbol.ContainingSymbol is IMethodSymbol methodSymbol && methodSymbol.MethodKind == MethodKind.AnonymousFunction'
   --new-name ' "ct" '
   --scope local
@@ -95,7 +95,7 @@ namespace Roslynator.CSharp
 #### Command
 
 ```shell
-roslynator rename-symbol my.sln
+roslynator symbol rename my.sln
   --match-from "rename-constants.cs"
   --include-generated-code
   --scope member

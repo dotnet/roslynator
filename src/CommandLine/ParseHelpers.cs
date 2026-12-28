@@ -189,8 +189,12 @@ internal static class ParseHelpers
             return true;
         }
 
-        if (!Enum.TryParse(value?.Replace("-", ""), ignoreCase: true, out result))
+        // Number is not a name of a value
+        if (value?.Any(f => char.IsLetter(f)) != true
+            || !Enum.TryParse(value.Replace("-", ""), ignoreCase: true, out result))
         {
+            result = default;
+
             IEnumerable<string> values = Enum.GetValues(typeof(TEnum))
                 .Cast<TEnum>()
                 .Select(f => _lowerLetterUpperLetterRegex.Replace(f.ToString(), e => e.Value.Insert(1, "-")).ToLowerInvariant());

@@ -134,6 +134,12 @@
     <ProjectReference Include="..\VisualBasic\VisualBasic.csproj" />
     <ProjectReference Include="..\Workspaces.Core\Workspaces.Core.csproj" />
     <ProjectReference Include="..\Documentation\Documentation.csproj" />
+    <ProjectReference Include="..\Metadata\Metadata.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\Analyzers.xml" LogicalName="Roslynator.CommandLine.Analyzers.xml" Visible="false" />
+    <EmbeddedResource Include="..\ConfigOptions.xml" LogicalName="Roslynator.CommandLine.ConfigOptions.xml" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

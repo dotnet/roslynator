@@ -57,7 +57,7 @@ internal class HelpCommand
         var url = "https://josefpihrt.github.io/docs/roslynator/cli";
 
         if (commandName is not null)
-            url += $"/commands/{commandName}";
+            url += $"/commands/{commandName.Replace(' ', '-')}";
 
         try
         {
@@ -101,9 +101,12 @@ internal class HelpCommand
         writer.WriteCommand(commandHelp);
     }
 
-    public static void WriteCommandsHelp()
+    public static void WriteCommandsHelp(string commandGroup = null)
     {
         IEnumerable<Command> commands = LoadCommands().Where(f => f.Name != "help");
+
+        if (commandGroup is not null)
+            commands = commands.Where(f => f.Name.StartsWith(commandGroup + " ", StringComparison.Ordinal));
 
         CommandsHelp commandsHelp = CommandsHelp.Create(commands);
 
@@ -112,7 +115,7 @@ internal class HelpCommand
         writer.WriteCommands(commandsHelp);
 
         WriteLine();
-        WriteLine(GetFooterText());
+        WriteLine(GetFooterText((commandGroup is not null) ? $"{commandGroup} [command]" : null));
     }
 
     private static void WriteManual()

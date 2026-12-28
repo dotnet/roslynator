@@ -90,6 +90,15 @@ internal static class ProjectLoadChecker
         return $"NuGet packages are not restored, analyzers and references may be missing. Run 'dotnet restore'. Projects: {list}";
     }
 
+    /// <summary>
+    /// Determines whether the project is loaded and its packages are restored, so all its analyzers are known.
+    /// </summary>
+    public static bool IsLoadedAndRestored(Project project)
+    {
+        return !string.IsNullOrEmpty(project.CompilationOutputInfo.AssemblyPath)
+            && !IsNotRestored(project);
+    }
+
     private static Dictionary<string, Project> GetProjectsByPath(IEnumerable<Project> projects)
     {
         // Project with multiple target frameworks is loaded as multiple projects with the same path.

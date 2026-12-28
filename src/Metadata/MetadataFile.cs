@@ -24,8 +24,11 @@ public static class MetadataFile
 
     public static IEnumerable<AnalyzerMetadata> ReadAnalyzers(string filePath)
     {
-        XDocument doc = XDocument.Load(filePath);
+        return ReadAnalyzers(XDocument.Load(filePath));
+    }
 
+    public static IEnumerable<AnalyzerMetadata> ReadAnalyzers(XDocument doc)
+    {
         foreach (XElement element in doc.Root.Elements())
         {
             string id = element.Element("Id").Value;
@@ -92,7 +95,7 @@ public static class MetadataFile
             XElement statusElement = element.Element("Status");
 
             if (statusElement is not null)
-                status = Enum.Parse<AnalyzerStatus>(statusElement.Value);
+                status = (AnalyzerStatus)Enum.Parse(typeof(AnalyzerStatus), statusElement.Value);
         }
 
         return status;
@@ -205,8 +208,11 @@ public static class MetadataFile
 
     public static IEnumerable<AnalyzerOptionMetadata> ReadOptions(string filePath)
     {
-        XDocument doc = XDocument.Load(filePath);
+        return ReadOptions(XDocument.Load(filePath));
+    }
 
+    public static IEnumerable<AnalyzerOptionMetadata> ReadOptions(XDocument doc)
+    {
         foreach (XElement element in doc.Root.Elements("Option"))
         {
             string id = element.Attribute("Id").Value;
@@ -224,7 +230,7 @@ public static class MetadataFile
                 ?? Enumerable.Empty<AnalyzerOptionValueMetadata>();
 
             string defaultValue = element.Element("DefaultValue")?.Value ?? values.FirstOrDefault(f => f.IsDefault).Value;
-            string defaultValuePlaceholder = element.Element("ValuePlaceholder")?.Value ?? string.Join("|", values.Select(f => f.Value).Order());
+            string defaultValuePlaceholder = element.Element("ValuePlaceholder")?.Value ?? string.Join("|", values.Select(f => f.Value).OrderBy(f => f));
 
             var analyzerOption = new AnalyzerOptionMetadata(
                 Id: id,

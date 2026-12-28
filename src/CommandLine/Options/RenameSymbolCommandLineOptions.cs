@@ -5,7 +5,8 @@ using CommandLine;
 
 namespace Roslynator.CommandLine;
 
-[Verb("rename-symbol", HelpText = "Rename symbols in the specified project or solution.")]
+[CommandAlias("rename-symbol")]
+[Verb(CommandGroups.Symbol + " rename", HelpText = "Rename symbols in the specified project or solution.")]
 public class RenameSymbolCommandLineOptions : MSBuildCommandLineOptions
 {
     [Value(

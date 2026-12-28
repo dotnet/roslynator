@@ -28,6 +28,16 @@ Fix a project or solution:
 roslynator fix
 ```
 
+Enable rules that your code already complies with (saved to `.editorconfig`):
+```shell
+roslynator rules configure
+```
+
+Find problems in the configuration of rules:
+```shell
+roslynator rules audit
+```
+
 See the [CLI documentation](https://josefpihrt.github.io/docs/roslynator/cli) for the full list of commands.
 
 ## Feedback

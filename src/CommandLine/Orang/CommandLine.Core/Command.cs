@@ -12,6 +12,11 @@ public record Command
 
     public string Description { get; init; }
 
+    /// <summary>
+    /// Former name of the command that is still supported.
+    /// </summary>
+    public string Alias { get; init; }
+
     public CommandGroup Group { get; init; }
 
     public ImmutableArray<CommandArgument> Arguments { get; init; }

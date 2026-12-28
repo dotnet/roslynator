@@ -55,7 +55,8 @@ internal static class Program
 
         foreach (Command command in commands)
         {
-            string commandFilePath = Path.GetFullPath(Path.Combine(destinationDirectoryPath, "cli/commands", $"{command.Name}.md"));
+            string commandFileName = command.Name.Replace(' ', '-');
+            string commandFilePath = Path.GetFullPath(Path.Combine(destinationDirectoryPath, "cli/commands", $"{commandFileName}.md"));
 
             Directory.CreateDirectory(Path.GetDirectoryName(commandFilePath));
 
@@ -70,6 +71,13 @@ internal static class Program
                 writer.WriteCommandHeading(command, application);
                 writer.WriteCommandDescription(command);
 
+                if (!string.IsNullOrEmpty(command.Alias))
+                {
+                    dw.WriteStartDocusaurusAdmonition(AdmonitionKind.Info, "Renamed command");
+                    dw.WriteRaw($"This command was renamed from `{command.Alias}` to `{command.Name}`. The original name still works.");
+                    dw.WriteEndDocusaurusAdmonition();
+                }
+
                 if (!string.IsNullOrEmpty(command.ObsoleteMessage))
                 {
                     dw.WriteStartDocusaurusAdmonition(AdmonitionKind.Caution, "WARNING");
@@ -77,13 +85,13 @@ internal static class Program
                     dw.WriteEndDocusaurusAdmonition();
                 }
 
-                string additionalContentFilePath = Path.Combine(dataDirectoryPath, command.Name + "_bottom.md");
+                string additionalContentFilePath = Path.Combine(dataDirectoryPath, commandFileName + "_bottom.md");
 
                 string additionalContent = (File.Exists(additionalContentFilePath))
                     ? File.ReadAllText(additionalContentFilePath)
                     : "";
 
-                string summaryContentFilePath = Path.Combine(dataDirectoryPath, command.Name + "_summary.md");
+                string summaryContentFilePath = Path.Combine(dataDirectoryPath, commandFileName + "_summary.md");
 
                 if (File.Exists(summaryContentFilePath))
                     dw.WriteRaw(File.ReadAllText(summaryContentFilePath));

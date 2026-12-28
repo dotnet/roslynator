@@ -19,7 +19,7 @@
     <ProjectReference Include="..\..\CSharp\CSharp.csproj" />
     <ProjectReference Include="..\..\Refactorings\Refactorings.csproj" />
     <ProjectReference Include="..\CodeGeneration\CodeGeneration.csproj" />
-    <ProjectReference Include="..\Metadata\Metadata.csproj" />
+    <ProjectReference Include="..\..\Metadata\Metadata.csproj" />
     <ProjectReference Include="..\Utilities\Utilities.csproj" />
   </ItemGroup>
 
