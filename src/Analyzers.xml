@@ -7904,7 +7904,7 @@ string s = """
     </Samples>
   </Analyzer>
   <Analyzer>
-    <Id>RCS1271</Id>
+    <Id>RCS1269</Id>
     <Identifier>ComparedTypeDoesNotImplementIComparable</Identifier>
     <Title>Compared type does not implement IComparable</Title>
     <MessageFormat>Type '{0}' does not implement 'IComparable' or 'IComparable&lt;T&gt;'</MessageFormat>

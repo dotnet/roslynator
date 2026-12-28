@@ -3323,7 +3323,7 @@ namespace Roslynator
             helpLinkUri:        DiagnosticIdentifiers.SimplifyNumericComparison, 
             customTags:         []);
 
-        /// <summary>RCS1271</summary>
+        /// <summary>RCS1269</summary>
         public static readonly DiagnosticDescriptor ComparedTypeDoesNotImplementIComparable = DiagnosticDescriptorFactory.Create(
             id:                 DiagnosticIdentifiers.ComparedTypeDoesNotImplementIComparable, 
             title:              "Compared type does not implement IComparable", 

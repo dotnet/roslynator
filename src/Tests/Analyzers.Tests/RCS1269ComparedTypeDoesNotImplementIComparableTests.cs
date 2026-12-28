@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Roslynator.CSharp.Analysis.Tests;
 
-public class RCS1271ComparedTypeDoesNotImplementIComparableTests : AbstractCSharpDiagnosticVerifier<ComparedTypeDoesNotImplementIComparableAnalyzer, EmptyCodeFixProvider>
+public class RCS1269ComparedTypeDoesNotImplementIComparableTests : AbstractCSharpDiagnosticVerifier<ComparedTypeDoesNotImplementIComparableAnalyzer, EmptyCodeFixProvider>
 {
     public override DiagnosticDescriptor Descriptor { get; } = DiagnosticRules.ComparedTypeDoesNotImplementIComparable;
 
@@ -371,6 +371,43 @@ class C
 static class Extensions
 {
     public static IEnumerable<T> OrderBy<T, TKey>(this IEnumerable<T> source, Func<T, TKey> keySelector, int value) => source;
+}
+
+class Item
+{
+    public Price Price { get; }
+}
+
+class Price
+{
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.ComparedTypeDoesNotImplementIComparable)]
+    public async Task TestNoDiagnostic_ExpressionTree()
+    {
+        await VerifyNoDiagnosticAsync(@"
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Linq.Expressions;
+
+class C
+{
+    void M(IQueryable<Customer> query)
+    {
+        var x1 = query.Select(f => f.Items.OrderBy(i => i.Price).First());
+        var x2 = query.Select(f => f.Items.MinBy(i => i.Price));
+        var x3 = from f in query select f.Items.Max(i => i.Price);
+
+        Expression<Func<Customer, IEnumerable<Item>>> x4 = f => f.Items.Order();
+    }
+}
+
+class Customer
+{
+    public List<Item> Items { get; }
 }
 
 class Item

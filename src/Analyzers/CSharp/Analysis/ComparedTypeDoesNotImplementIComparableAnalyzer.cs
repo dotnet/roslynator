@@ -70,6 +70,9 @@ public sealed class ComparedTypeDoesNotImplementIComparableAnalyzer : BaseDiagno
         if (IsComparableOrUnknown(comparedType))
             return;
 
+        if (invocationExpression.IsInExpressionTree(context.SemanticModel, context.CancellationToken))
+            return;
+
         DiagnosticHelpers.ReportDiagnostic(
             context,
             DiagnosticRules.ComparedTypeDoesNotImplementIComparable,

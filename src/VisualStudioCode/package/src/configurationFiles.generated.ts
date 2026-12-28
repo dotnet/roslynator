@@ -929,7 +929,7 @@ roslynator_analyzers.enabled_by_default = true|false
 #dotnet_diagnostic.rcs1268.severity = suggestion
 
 # Compared type does not implement IComparable
-#dotnet_diagnostic.rcs1271.severity = suggestion
+#dotnet_diagnostic.rcs1269.severity = suggestion
 
 # Use pattern matching
 #dotnet_diagnostic.rcs9001.severity = silent
