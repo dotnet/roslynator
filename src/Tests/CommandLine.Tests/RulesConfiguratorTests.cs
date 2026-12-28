@@ -180,6 +180,26 @@ public static class RulesConfiguratorTests
         Assert.Equal((isRejected) ? RuleDecisionKind.OverridesConfiguration : RuleDecisionKind.Enabled, Assert.Single(decisions).Kind);
     }
 
+    [Theory]
+    [InlineData("warning", false)]
+    [InlineData("none", true)]
+    public static async Task OptionIsMissingInConfiguredDirectory(string severity, bool isEnabled)
+    {
+        using var workspace = new AdhocWorkspace();
+
+        Project project = CreateProject(
+            workspace,
+            [(".editorconfig", "[*.cs]\nindent_size = 4"), ("sub/.editorconfig", $"[*.cs]\ndotnet_diagnostic.RCS1078.severity = {severity}")],
+            [("A.cs", "class C { string F = \"\"; }"), ("sub/B.cs", "class B { string F = string.Empty; }")]);
+
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1078"]);
+        var configurator = new RulesConfigurator(configuration, CreateRunner(project, configuration), RulesConfigureMode.Suggest);
+
+        RuleDecision decision = Assert.Single(await configurator.DecideAsync());
+
+        Assert.Equal((isEnabled) ? RuleDecisionKind.Enabled : RuleDecisionKind.InvalidEntry, decision.Kind);
+    }
+
     [Fact]
     public static async Task NestedRootFile_ThereIsNoCommonFile()
     {

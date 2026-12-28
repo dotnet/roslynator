@@ -241,7 +241,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             RuleDecisionKind.Conflict => "Another rule requires the opposite",
             RuleDecisionKind.LineEnding => "Line endings can be changed by Git so choose the rule manually",
             RuleDecisionKind.OverridesConfiguration => "It would change severity (including dotnet_analyzer_diagnostic) or option that is already configured for some files",
-            RuleDecisionKind.InvalidEntry => "Severity or option of the rule has invalid value, run 'roslynator rules audit' to find it",
+            RuleDecisionKind.InvalidEntry => "Severity or option of the rule is invalid or missing, run 'roslynator rules audit' to find it",
             RuleDecisionKind.AnalyzerFailed => "The analyzer failed",
             _ => throw new InvalidOperationException($"Unknown enum value '{kind}'."),
         };

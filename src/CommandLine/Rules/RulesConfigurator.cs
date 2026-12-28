@@ -52,7 +52,9 @@ internal sealed class RulesConfigurator
             {
                 decisions.Add(rule.Id, new RuleDecision(rule, RuleDecisionKind.LineEnding));
             }
-            else if (_configuration.HasInvalidEntry(rule))
+            else if (_configuration.HasInvalidEntry(rule)
+                // Added option would also change files where a user configured severity of the rule
+                || rule.ProjectsWithoutRequiredOption.Count > 0)
             {
                 decisions.Add(rule.Id, new RuleDecision(rule, RuleDecisionKind.InvalidEntry));
             }
