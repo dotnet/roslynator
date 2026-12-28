@@ -414,4 +414,273 @@ internal struct InlineBuffer
 }
 ");
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("_f.Inc()")]
+    [InlineData("this._f.Inc()")]
+    [InlineData("(_f).Inc()")]
+    [InlineData("other._f.Inc()")]
+    [InlineData("other?._f.Inc()")]
+    public async Task TestNoDiagnostic_RefExtensionMethodReceiver(string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+static class E
+{
+    public static void Inc(this ref int value) { value++; }
+}
+
+class C
+{
+    private int _f = 1;
+
+    int M(C other)
+    {
+        {{expression}};
+        return _f;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    public async Task TestNoDiagnostic_RefExtensionMethodReceiver_StaticField()
+    {
+        await VerifyNoDiagnosticAsync("""
+static class E
+{
+    public static void Inc(this ref int value) { value++; }
+}
+
+class C
+{
+    private static int _f = 1;
+
+    void M()
+    {
+        C._f.Inc();
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    public async Task TestNoDiagnostic_RefExtensionMethodReceiver_LambdaInConstructor()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System;
+
+static class E
+{
+    public static void Inc(this ref int value) { value++; }
+}
+
+class C
+{
+    private int _f = 1;
+
+    public C()
+    {
+        Action a = () => _f.Inc();
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    public async Task Test_RefExtensionMethodReceiver_Constructor()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+static class E
+{
+    public static void Inc(this ref int value) { value++; }
+}
+
+class C
+{
+    [|private int _f = 1;|]
+
+    public C()
+    {
+        _f.Inc();
+        this._f.Inc();
+    }
+}
+""", """
+static class E
+{
+    public static void Inc(this ref int value) { value++; }
+}
+
+class C
+{
+    private readonly int _f = 1;
+
+    public C()
+    {
+        _f.Inc();
+        this._f.Inc();
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("this int")]
+    [InlineData("this in int")]
+    public async Task Test_ExtensionMethodReceiver_NotRef(string parameter)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+static class E
+{
+    public static int Get({{parameter}} value) => value;
+}
+
+class C
+{
+    [|private int _f = 1;|]
+
+    int M() => _f.Get() + this._f.Get();
+}
+""", $$"""
+static class E
+{
+    public static int Get({{parameter}} value) => value;
+}
+
+class C
+{
+    private readonly int _f = 1;
+
+    int M() => _f.Get() + this._f.Get();
+}
+""");
+    }
+
+#if ROSLYN_5_0
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("_f.Inc()")]
+    [InlineData("this._f.Inc()")]
+    [InlineData("_f.IncP")]
+    [InlineData("this._f.IncP")]
+    [InlineData("_f.Generic()")]
+    public async Task TestNoDiagnostic_RefExtensionBlockReceiver(string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+static class E
+{
+    extension(ref int value)
+    {
+        public int Inc() { value++; return value; }
+
+        public int IncP { get { value++; return value; } }
+    }
+
+    extension<T>(ref T value) where T : struct
+    {
+        public T Generic() { value = default; return value; }
+    }
+}
+
+class C
+{
+    private int _f = 1;
+
+    int M()
+    {
+        return {{expression}};
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    public async Task TestNoDiagnostic_RefExtensionBlockReceiver_PropertySetter()
+    {
+        await VerifyNoDiagnosticAsync("""
+static class E
+{
+    extension(ref int i)
+    {
+        public int P { get => i; set { i = value; } }
+    }
+}
+
+class C
+{
+    private int _f = 1;
+
+    void M()
+    {
+        _f.P = 1;
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("int")]
+    [InlineData("in int")]
+    public async Task Test_ExtensionBlockReceiver_NotRef(string parameter)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+static class E
+{
+    extension({{parameter}} value)
+    {
+        public int Get() => value;
+
+        public int P => value;
+    }
+}
+
+class C
+{
+    [|private int _f = 1;|]
+
+    int M() => _f.Get() + this._f.P;
+}
+""", $$"""
+static class E
+{
+    extension({{parameter}} value)
+    {
+        public int Get() => value;
+
+        public int P => value;
+    }
+}
+
+class C
+{
+    private readonly int _f = 1;
+
+    int M() => _f.Get() + this._f.P;
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("other?._f = 2")]
+    [InlineData("other?._f += 2")]
+    public async Task TestNoDiagnostic_NullConditionalAssignment(string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+class C
+{
+    private int _f = 1;
+
+    public C()
+    {
+    }
+
+    public C(C other)
+    {
+        {{expression}};
+    }
+
+    int M() => _f;
+}
+""");
+    }
+#endif
 }

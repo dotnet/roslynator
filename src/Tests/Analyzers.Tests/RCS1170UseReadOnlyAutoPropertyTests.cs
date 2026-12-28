@@ -553,4 +553,30 @@ namespace Microsoft.AspNetCore.Components
 }
 ");
     }
+
+#if ROSLYN_5_0
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseReadOnlyAutoProperty)]
+    [InlineData("other?.P = 2")]
+    [InlineData("other?.P += 2")]
+    public async Task TestNoDiagnostic_NullConditionalAssignment(string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+class C
+{
+    public int P { get; private set; }
+
+    public C()
+    {
+    }
+
+    public C(C other)
+    {
+        {{expression}};
+    }
+
+    int M() => P;
+}
+""");
+    }
+#endif
 }

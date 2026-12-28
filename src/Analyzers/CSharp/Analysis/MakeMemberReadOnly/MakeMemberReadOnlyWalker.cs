@@ -53,6 +53,16 @@ internal class MakeMemberReadOnlyWalker : AssignedExpressionWalker
                 AnalyzeAssigned(identifierName, isInInstanceConstructor: memberAccessExpression.Expression.IsKind(SyntaxKind.ThisExpression));
             }
         }
+        else if (kind == SyntaxKind.MemberBindingExpression)
+        {
+            // x?.P = value
+            var memberBindingExpression = (MemberBindingExpressionSyntax)expression;
+
+            if (memberBindingExpression.Name is IdentifierNameSyntax identifierName)
+            {
+                AnalyzeAssigned(identifierName, isInInstanceConstructor: false);
+            }
+        }
     }
 
     private void AnalyzeAssigned(IdentifierNameSyntax identifierName, bool isInInstanceConstructor = true)
@@ -105,6 +115,53 @@ internal class MakeMemberReadOnlyWalker : AssignedExpressionWalker
         }
 
         base.VisitRefExpression(node);
+    }
+
+    public override void VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
+    {
+        if (node.IsKind(SyntaxKind.SimpleMemberAccessExpression))
+            AnalyzeReceiver(node);
+
+        base.VisitMemberAccessExpression(node);
+    }
+
+    private void AnalyzeReceiver(MemberAccessExpressionSyntax memberAccess)
+    {
+        ExpressionSyntax receiver = memberAccess.Expression.WalkDownParentheses();
+
+        SimpleNameSyntax name = receiver switch
+        {
+            IdentifierNameSyntax identifierName => identifierName,
+            MemberAccessExpressionSyntax memberAccessExpression => memberAccessExpression.Name,
+            MemberBindingExpressionSyntax memberBindingExpression => memberBindingExpression.Name,
+            _ => null,
+        };
+
+        // check name first to avoid unnecessary use of semantic model
+        if (name is not IdentifierNameSyntax receiverName
+            || !Symbols.ContainsKey(receiverName.Identifier.ValueText)
+            || !IsExtensionMemberWithRefReceiver(SemanticModel.GetSymbol(memberAccess, CancellationToken)))
+        {
+            return;
+        }
+
+        VisitAssignedExpression(receiver);
+    }
+
+    private static bool IsExtensionMemberWithRefReceiver(ISymbol symbol)
+    {
+        if (symbol is IMethodSymbol { ReducedFrom: IMethodSymbol reducedFrom })
+            return reducedFrom.Parameters[0].RefKind == RefKind.Ref;
+
+#if ROSLYN_5_0
+        if (symbol?.IsStatic == false
+            && symbol.ContainingType is { TypeKind: TypeKind.Extension } extensionBlock)
+        {
+            return extensionBlock.ExtensionParameter?.RefKind == RefKind.Ref;
+        }
+#endif
+
+        return false;
     }
 
     public override void VisitLocalFunctionStatement(LocalFunctionStatementSyntax node)
