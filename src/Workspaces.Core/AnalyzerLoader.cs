@@ -139,7 +139,6 @@ internal class AnalyzerLoader
 
     private bool ShouldIncludeAnalyzer(DiagnosticAnalyzer analyzer)
     {
-        // DiagnosticSuppressor.SupportedDiagnostics is always empty
         if (analyzer is DiagnosticSuppressor)
             return true;
 
