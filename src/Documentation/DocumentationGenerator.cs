@@ -462,7 +462,7 @@ public class DocumentationGenerator
                 TypeKind typeKind)
             {
                 writer.WriteTable(
-                    types.Where(f => f.TypeKind == typeKind),
+                    types.Where(f => f.TypeKind == typeKind || (typeKind == TypeKind.Class && f.TypeKind == TypeKind.Module)),
                     Resources.GetPluralName(typeKind),
                     headingLevel: 2,
                     Resources.GetName(typeKind),
@@ -503,7 +503,7 @@ public class DocumentationGenerator
                     }
                     case NamespaceDocumentationParts.Classes:
                     {
-                        return typeSymbols.Any(f => f.TypeKind == TypeKind.Class);
+                        return typeSymbols.Any(f => f.TypeKind.Is(TypeKind.Class, TypeKind.Module));
                     }
                     case NamespaceDocumentationParts.Structs:
                     {
