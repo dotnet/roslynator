@@ -610,5 +610,39 @@ public static class E
 }
 """);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task Test_ExtensionBlock_NameOf_ContainingClassIsReceiver()
+    {
+        await VerifyDiagnosticAsync("""
+public static class E
+{
+    extension(object)
+    {
+        private static int P(int x) => x;
+
+        private static int [|Unused|]() => 1;
+    }
+
+    public static string M() => nameof(E.P);
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task TestNoDiagnostic_ExtensionBlock_NameOf()
+    {
+        await VerifyNoDiagnosticAsync("""
+public static class E
+{
+    extension(string s)
+    {
+        private int P() => s.Length;
+    }
+
+    public static string M() => nameof(E.P);
+}
+""");
+    }
 #endif
 }

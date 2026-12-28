@@ -131,6 +131,7 @@ internal class UnusedMemberWalker : TypeSyntaxWalker
                             && !IsMatch(_containingMethodSymbol, symbol))
                         {
                             RemoveNodeAt(i);
+                            break;
                         }
                     }
                 }
