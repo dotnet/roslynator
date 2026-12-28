@@ -57,6 +57,9 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
         {
             Project project = projectOrSolution.AsProject();
 
+            if (!IsProjectSupported(project))
+                return new RenameSymbolCommandResult(CommandStatus.Success);
+
             Solution solution = project.Solution;
 
             renamer = GetSymbolRenamer(solution);
@@ -77,7 +80,7 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
 
             renamer = GetSymbolRenamer(solution);
 
-            await renamer.RenameSymbolsAsync(solution.Projects.Where(p => IsMatch(p)), cancellationToken);
+            await renamer.RenameSymbolsAsync(solution.Projects.Where(p => IsMatch(p) && IsProjectSupported(p)), cancellationToken);
         }
 
         return new RenameSymbolCommandResult(CommandStatus.Success);
