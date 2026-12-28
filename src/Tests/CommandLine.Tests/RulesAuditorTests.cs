@@ -1,23 +1,21 @@
 // Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Text;
 using Roslynator.CommandLine.Rules;
 using Roslynator.Metadata;
 using Xunit;
+using static Roslynator.CommandLine.Tests.RulesTestHelpers;
 
 namespace Roslynator.CommandLine.Tests;
 
 public static class RulesAuditorTests
 {
-    private static readonly string _root = Path.Combine(Path.GetTempPath(), "repo");
-
     [Fact]
     public static void Metadata_ContainsConflictingRules()
     {
@@ -382,49 +380,34 @@ public static class RulesAuditorTests
     [Fact]
     public static async Task RuleNewerThanTool_IsUnknown()
     {
-        RulesAuditor auditor = await CreateAuditorAsync([(".editorconfig", "root = true")], ["A.cs"], null, ("RCS1999", true));
+        RulesConfiguration configuration = await CreateConfigurationAsync([(".editorconfig", "root = true")], ["A.cs"], null, ("RCS1999", true));
 
-        Assert.Equal(["RCS1999"], auditor.UnknownRules);
+        Assert.Equal(["RCS1999"], configuration.UnknownRules);
     }
 
     [Theory]
-    [InlineData("A/A.csproj", true)]
-    [InlineData("A/A.csproj;B/B.csproj", false)]
-    [InlineData("A/A.csproj;B/B.vbproj", false)]
-    [InlineData("A/A.csproj;A/obj/B.csproj;.hidden/B.csproj", true)]
-    [InlineData("A/A.csproj;B/B.csproj;B/.git", true)]
-    public static async Task FileUsedByProjectThatIsNotAudited_IsNotChanged(string files, bool isFixable)
+    [InlineData("A/A.csproj", "")]
+    [InlineData("A/A.csproj;B/B.csproj;C/C.vbproj", "B,C")]
+    [InlineData("A/A.csproj;A/obj/B.csproj;.hidden/B.csproj", "")]
+    [InlineData("A/A.csproj;B/B.csproj;B/.git", "")]
+    [InlineData("A/A.csproj;B/B.csproj;B/.editorconfig", "")]
+    [InlineData("A/A.csproj", "A", false)]
+    public static async Task FileUsedByProjectThatIsNotAudited_IsChanged(string files, string otherProjects, bool isComplete = true)
     {
-        ImmutableArray<RuleIssue> issues = await AuditSharedConfigAsync(files);
+        ImmutableArray<string> paths = default;
 
-        AssertSharedConfig(issues, isFixable);
-    }
-
-    [Fact]
-    public static async Task FileNotAppliedToNestedRoot_IsChanged()
-    {
-        AssertSharedConfig(await AuditSharedConfigAsync("A/A.csproj;B/B.csproj;B/.editorconfig"), isFixable: true);
-    }
-
-    [Fact]
-    public static async Task ProjectThatIsNotRestored_FileIsNotChanged()
-    {
-        AssertSharedConfig(await AuditSharedConfigAsync("A/A.csproj", isComplete: false), isFixable: false);
-    }
-
-    [Fact]
-    public static async Task SourceFilesExcluded_RuleIsNotEnabled()
-    {
         ImmutableArray<RuleIssue> issues = await AuditSharedConfigAsync(
-            "A/A.csproj",
-            fileSystemFilter: FileSystemFilter.CreateOrDefault([], ["**/B.cs"]));
+            files,
+            isComplete: isComplete,
+            onLoaded: configuration => paths = configuration.GetOtherProjects(Assert.Single(configuration.Files).Path));
 
-        RuleIssue issue = Assert.Single(issues, f => f.Kind == RuleIssueKind.IneffectiveOption);
-        Assert.Empty(issue.Edits);
-        Assert.NotNull(issue.Restriction);
+        Assert.Equal(otherProjects, string.Join(",", paths.Select(f => Path.GetFileNameWithoutExtension(f))));
 
-        // Removed rule does not depend on source files.
-        Assert.Single(Assert.Single(issues, f => f.Kind == RuleIssueKind.RuleWithoutAnalyzer).Edits);
+        Assert.Equal(
+            [RuleIssueKind.RuleWithoutAnalyzer, RuleIssueKind.DuplicateKey, RuleIssueKind.IneffectiveOption],
+            issues.Select(f => f.Kind));
+
+        Assert.All(issues, f => Assert.Single(f.Edits));
     }
 
     [Theory]
@@ -506,8 +489,8 @@ public static class RulesAuditorTests
     private static async Task<ImmutableArray<RuleIssue>> AuditSharedConfigAsync(
         string files,
         bool isComplete = true,
-        FileSystemFilter fileSystemFilter = null,
-        string linkedFile = null)
+        string linkedFile = null,
+        Action<RulesConfiguration> onLoaded = null)
     {
         string root = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
 
@@ -515,44 +498,31 @@ public static class RulesAuditorTests
         {
             Directory.CreateDirectory(Path.Combine(root, ".git"));
 
-            if (fileSystemFilter is not null)
-                fileSystemFilter.RootDirectoryPath = root;
-
             foreach (string file in files.Split(';'))
             {
-                string path = GetPath(file, root);
+                string path = Path.GetFullPath(Path.Combine(root, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(path, (Path.GetFileName(path) == ".editorconfig") ? "root = true" : "");
             }
 
             string linkedFileConfig = (linkedFile is not null) ? $"[{linkedFile}]\ndotnet_diagnostic.RCS1078.severity = none\n" : "";
 
-            RulesAuditor auditor = await CreateAuditorAsync(
+            RulesConfiguration configuration = await CreateConfigurationAsync(
                 root,
                 [(".editorconfig", linkedFileConfig + "[*.cs]\nroslynator_empty_string_style = literal\ndotnet_diagnostic.RCS0004.severity = none\nindent_size = 4\ndotnet_diagnostic.RCS1001.severity = none\ndotnet_diagnostic.RCS1001.severity = error")],
                 (linkedFile is not null) ? ["A/A.cs", linkedFile] : ["A/A.cs", "A/B.cs"],
                 [("RCS1078", false), ("RCS1001", true)],
                 projectPath: "A/A.csproj",
-                isComplete: isComplete,
-                fileSystemFilter: fileSystemFilter);
+                isComplete: isComplete);
 
-            return auditor.GetIssues();
+            onLoaded?.Invoke(configuration);
+
+            return await new RulesAuditor(configuration).GetIssuesAsync();
         }
         finally
         {
             Directory.Delete(root, recursive: true);
         }
-    }
-
-    private static void AssertSharedConfig(ImmutableArray<RuleIssue> issues, bool isFixable)
-    {
-        Assert.Equal(
-            [RuleIssueKind.RuleWithoutAnalyzer, RuleIssueKind.DuplicateKey, RuleIssueKind.IneffectiveOption],
-            issues.Select(f => f.Kind));
-
-        // Overridden line can be always removed.
-        Assert.Equal([isFixable, true, isFixable], issues.Select(f => f.Edits.Any()));
-        Assert.Equal([!isFixable, false, !isFixable], issues.Select(f => f.Restriction is not null));
     }
 
     private static string Fix(string config, IEnumerable<RuleIssue> issues)
@@ -573,61 +543,38 @@ public static class RulesAuditorTests
         string noWarn,
         params (string, bool)[] rules)
     {
-        return (await CreateAuditorAsync(configFiles, sourceFiles, noWarn, rules)).GetIssues();
+        return await new RulesAuditor(await CreateConfigurationAsync(configFiles, sourceFiles, noWarn, rules)).GetIssuesAsync();
     }
 
-    private static async Task<RulesAuditor> CreateAuditorAsync(
+    private static async Task<RulesConfiguration> CreateConfigurationAsync(
         (string Path, string Text)[] configFiles,
         string[] sourceFiles,
         string noWarn,
         params (string Id, bool IsEnabledByDefault)[] rules)
     {
-        return await CreateAuditorAsync(_root, configFiles, sourceFiles, rules, noWarn);
+        return await CreateConfigurationAsync(Root, configFiles, sourceFiles, rules, noWarn);
     }
 
-    private static async Task<RulesAuditor> CreateAuditorAsync(
+    private static async Task<RulesConfiguration> CreateConfigurationAsync(
         string root,
         (string Path, string Text)[] configFiles,
         string[] sourceFiles,
         (string Id, bool IsEnabledByDefault)[] rules,
         string noWarn = null,
         string projectPath = "A.csproj",
-        bool isComplete = true,
-        FileSystemFilter fileSystemFilter = null)
+        bool isComplete = true)
     {
         using var workspace = new AdhocWorkspace();
 
-        var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        Project project = CreateProject(workspace, configFiles, sourceFiles.Select(f => (f, "class C { }")), noWarn, root, projectPath);
 
-        if (noWarn is not null)
-            compilationOptions = compilationOptions.WithSpecificDiagnosticOptions([new(noWarn, ReportDiagnostic.Suppress)]);
+        var configuration = new RulesConfiguration(Path.GetDirectoryName(GetPath(projectPath, root)));
 
-        ProjectId projectId = ProjectId.CreateNewId();
-
-        Solution solution = workspace.CurrentSolution.AddProject(ProjectInfo.Create(
-            projectId,
-            VersionStamp.Create(),
-            "A",
-            "A",
-            LanguageNames.CSharp,
-            filePath: GetPath(projectPath, root),
-            compilationOptions: compilationOptions));
-
-        foreach (string path in sourceFiles)
-            solution = solution.AddDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), "class C { }", filePath: GetPath(path, root));
-
-        foreach ((string path, string text) in configFiles)
-            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), SourceText.From(text), filePath: GetPath(path, root));
-
-        var auditor = new RulesAuditor(Path.GetDirectoryName(GetPath(projectPath, root)), fileSystemFilter);
-
-        await auditor.AddProjectAsync(
-            solution.GetProject(projectId),
+        await configuration.AddProjectAsync(
+            project,
             rules.Select(f => new DiagnosticDescriptor(f.Id, f.Id, f.Id, "Roslynator", DiagnosticSeverity.Info, f.IsEnabledByDefault)),
             isComplete);
 
-        return auditor;
+        return configuration;
     }
-
-    private static string GetPath(string path, string root = null) => Path.GetFullPath(Path.Combine(root ?? _root, path));
 }

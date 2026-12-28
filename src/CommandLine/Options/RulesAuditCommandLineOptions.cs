@@ -1,26 +1,12 @@
 // Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
-using System.Collections.Generic;
 using CommandLine;
 
 namespace Roslynator.CommandLine;
 
 [Verb(CommandGroups.Rules + " audit", HelpText = "Finds problems in the configuration of Roslynator analyzers.")]
-public sealed class RulesAuditCommandLineOptions : MSBuildCommandLineOptions
+public sealed class RulesAuditCommandLineOptions : RulesCommandLineOptions
 {
-    [Value(
-        index: 0,
-        HelpText = "Path to one or more project/solution files.",
-        MetaName = "<PROJECT|SOLUTION>")]
-    public IEnumerable<string> Paths { get; set; }
-
-    [Option(
-        shortName: OptionShortNames.AnalyzerAssemblies,
-        longName: "analyzer-assemblies",
-        HelpText = "Define one or more paths to an analyzer assembly or a directory that should be searched recursively for analyzer assemblies.",
-        MetaValue = "<PATH>")]
-    public IEnumerable<string> AnalyzerAssemblies { get; set; }
-
     [Option(
         longName: "fail-on-issues",
         HelpText = "Return non-zero exit code if there are issues that are not fixed. Rules that are not configured are not considered as issues.")]
@@ -28,11 +14,6 @@ public sealed class RulesAuditCommandLineOptions : MSBuildCommandLineOptions
 
     [Option(
         longName: "fix",
-        HelpText = "Fix issues that can be fixed without analyzing source code.")]
+        HelpText = "Fix issues. Source code is analyzed only if a required option is missing or if rules contradict each other.")]
     public bool Fix { get; set; }
-
-    [Option(
-        longName: "ignore-analyzer-references",
-        HelpText = "Indicates whether analyzers that are referenced in a project should be ignored.")]
-    public bool IgnoreAnalyzerReferences { get; set; }
 }

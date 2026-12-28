@@ -3,21 +3,19 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Roslynator.CommandLine.Rules;
-using Roslynator.Diagnostics;
 using static Roslynator.Logger;
 
 namespace Roslynator.CommandLine;
 
-internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResult>
+internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
 {
     public RulesAuditCommand(RulesAuditCommandLineOptions options, in ProjectFilter projectFilter, FileSystemFilter fileSystemFilter)
-        : base(projectFilter, fileSystemFilter)
+        : base(options, projectFilter, fileSystemFilter)
     {
         Options = options;
     }
@@ -26,53 +24,51 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
 
     public override async Task<RulesAuditCommandResult> ExecuteAsync(ProjectOrSolution projectOrSolution, CancellationToken cancellationToken = default)
     {
-        IEnumerable<AnalyzerAssembly> analyzerAssemblies = Options.AnalyzerAssemblies
-            .SelectMany(path => AnalyzerAssemblyLoader.LoadFrom(path, loadFixers: false).Select(info => info.AnalyzerAssembly));
+        WriteLine($"Audit '{GetFilePath(projectOrSolution)}'", ConsoleColors.Cyan, Verbosity.Minimal);
 
-        var analyzerLoader = new AnalyzerLoader(
-            analyzerAssemblies,
-            new CodeAnalyzerOptions(ignoreAnalyzerReferences: Options.IgnoreAnalyzerReferences));
+        List<Project> projects = GetProjects(projectOrSolution).ToList();
+        RulesConfiguration configuration = await LoadConfigurationAsync(projectOrSolution, projects, cancellationToken);
 
-        string filePath = (projectOrSolution.IsProject)
-            ? projectOrSolution.AsProject().FilePath
-            : projectOrSolution.AsSolution().FilePath;
-
-        string rootDirectoryPath = Path.GetDirectoryName(filePath);
-
-        WriteLine($"Audit '{filePath}'", ConsoleColors.Cyan, Verbosity.Minimal);
-
-        var auditor = new RulesAuditor(rootDirectoryPath, FileSystemFilter);
-
-        foreach (Project project in FilterProjects(projectOrSolution))
+        if (configuration.Rules.Count == 0)
         {
-            await auditor.AddProjectAsync(
-                project,
-                analyzerLoader.GetAnalyzers(project).SelectMany(f => f.SupportedDiagnostics),
-                isComplete: ProjectLoadChecker.IsLoadedAndRestored(project),
-                cancellationToken);
-        }
-
-        if (!auditor.HasRules)
-        {
-            WriteLine("No Roslynator analyzers found. Reference them as NuGet packages or use option '--analyzer-assemblies'.", Colors.Message_Warning, Verbosity.Quiet);
+            WriteNoAnalyzers();
             return new RulesAuditCommandResult(CommandStatus.Fail, []);
         }
 
-        ImmutableArray<RuleIssue> issues = auditor.GetIssues();
+        ImmutableArray<RuleIssue> issues = await new RulesAuditor(configuration).GetIssuesAsync(cancellationToken);
 
-        WriteIssues(issues, auditor);
-        WriteRestrictions(issues);
-        WriteUnknownRules(auditor.UnknownRules);
+        if (Options.Fix
+            && issues.Any(f => RuleIssueResolver.RequiresAnalysis(f)))
+        {
+            WriteLine("Analyze code to decide how to fix missing options and conflicting rules...", Verbosity.Minimal);
+
+            var resolver = new RuleIssueResolver(
+                configuration,
+                new RuleTrialRunner(projects, configuration, f2 => CreateAnalyzerLoader(f2)),
+                projects,
+                newProjects => LoadConfigurationAsync(projectOrSolution, newProjects, cancellationToken));
+
+            issues = await resolver.ResolveAsync(issues, cancellationToken);
+        }
+
+        WriteIssues(issues, configuration);
+        WriteUnknownRules(configuration.UnknownRules);
 
         int fixedCount = 0;
 
         if (Options.Fix)
         {
-            FixIssues(issues, auditor);
+            FixIssues(issues, configuration);
             fixedCount = issues.Count(f => f.Edits.Any());
         }
 
         WriteSummary(issues, fixedCount);
+
+        if (Options.Fix)
+        {
+            foreach (string path in issues.SelectMany(f => f.Edits).Select(f => f.FilePath).Distinct())
+                WriteOtherProjects(path, configuration);
+        }
 
         CommandStatus status = (Options.FailOnIssues && issues.Any(f => !f.IsUndecided && (!Options.Fix || f.Edits.IsEmpty)))
             ? CommandStatus.NotSuccess
@@ -81,7 +77,7 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
         return new RulesAuditCommandResult(status, issues);
     }
 
-    private static void WriteIssues(ImmutableArray<RuleIssue> issues, RulesAuditor auditor)
+    private static void WriteIssues(ImmutableArray<RuleIssue> issues, RulesConfiguration configuration)
     {
         foreach (IGrouping<RuleIssueKind, RuleIssue> grouping in issues.GroupBy(f => f.Kind))
         {
@@ -93,7 +89,7 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
                 var text = "  ";
 
                 if (issue.FilePath is not null)
-                    text += $"{auditor.GetDisplayPath(issue.FilePath)}({issue.LineIndex + 1}): ";
+                    text += $"{configuration.GetDisplayPath(issue.FilePath)}({issue.LineIndex + 1}): ";
 
                 if (issue.RuleId is not null)
                     text += $"{issue.RuleId} ";
@@ -122,35 +118,20 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
         };
     }
 
-    private static void WriteRestrictions(ImmutableArray<RuleIssue> issues)
+    private static void FixIssues(ImmutableArray<RuleIssue> issues, RulesConfiguration configuration)
     {
-        foreach (string restriction in issues
-            .Select(f => f.Restriction)
-            .Where(f => f is not null)
-            .Distinct())
-        {
-            WriteLine(Verbosity.Normal);
-            WriteLine(restriction, Colors.Message_Warning, Verbosity.Normal);
-        }
-    }
+        List<IGrouping<string, ConfigFileEdit>> groupings = issues.SelectMany(f => f.Edits).GroupBy(f => f.FilePath).ToList();
 
-    private static void WriteUnknownRules(IEnumerable<string> ids)
-    {
-        if (ids.Any())
-        {
-            WriteLine(Verbosity.Normal);
-            WriteLine($"Update the command-line tool to audit options of newer rules: {string.Join(", ", ids)}", Colors.Message_Warning, Verbosity.Normal);
-        }
-    }
+        // Either all files are updated or none of them.
+        foreach (IGrouping<string, ConfigFileEdit> grouping in groupings)
+            ConfigFile.VerifyNotChanged(grouping.Key, configuration.FindConfigFile(grouping.Key));
 
-    private static void FixIssues(ImmutableArray<RuleIssue> issues, RulesAuditor auditor)
-    {
-        foreach (IGrouping<string, ConfigFileEdit> grouping in issues.SelectMany(f => f.Edits).GroupBy(f => f.FilePath))
+        foreach (IGrouping<string, ConfigFileEdit> grouping in groupings)
         {
-            ConfigFile.Update(grouping.Key, grouping);
+            ConfigFile.Update(grouping.Key, grouping, configuration.FindConfigFile(grouping.Key));
 
             WriteLine(Verbosity.Normal);
-            WriteLine($"Updated '{auditor.GetDisplayPath(grouping.Key)}'", ConsoleColors.Green, Verbosity.Normal);
+            WriteLine($"Updated '{configuration.GetDisplayPath(grouping.Key)}'", ConsoleColors.Green, Verbosity.Normal);
 
             foreach (string id in grouping
                 .Select(f => f.EnabledRuleId)
@@ -161,21 +142,34 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
                 WriteLine($"  Enabled {id}", Verbosity.Normal);
             }
 
-            int removedCount = grouping.Count(f => f.EnabledRuleId is null);
+            foreach (string text in grouping
+                .Where(f => f.Key is not null && f.EnabledRuleId is null)
+                .Select(f => $"  Added {f.Key} = {f.Value}")
+                .Distinct())
+            {
+                WriteLine(text, Verbosity.Normal);
+            }
+
+            int changedCount = grouping.Where(f => f.Key is null && f.Value is not null).Select(f => f.LineIndex).Distinct().Count();
+
+            if (changedCount > 0)
+                WriteLine($"  Changed {FormatCount(changedCount, "line", "lines")}", Verbosity.Normal);
+
+            int removedCount = grouping.Count(f => f.Key is null && f.Value is null);
 
             if (removedCount > 0)
-                WriteLine($"  Removed {removedCount} {((removedCount == 1) ? "line" : "lines")}", Verbosity.Normal);
+                WriteLine($"  Removed {FormatCount(removedCount, "line", "lines")}", Verbosity.Normal);
         }
     }
 
-    private static void WriteSummary(ImmutableArray<RuleIssue> issues, int fixedCount)
+    private void WriteSummary(ImmutableArray<RuleIssue> issues, int fixedCount)
     {
         int fixableCount = issues.Count(f => f.Edits.Any());
 
         int undecidedCount = issues.Count(f => f.IsUndecided);
         int issueCount = issues.Length - undecidedCount;
 
-        string text = $"{issueCount} {((issueCount == 1) ? "issue" : "issues")} found";
+        string text = $"{FormatCount(issueCount, "issue", "issues")} found";
 
         if (fixedCount > 0)
         {
@@ -189,9 +183,18 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
         WriteLine(Verbosity.Minimal);
         WriteLine(text, ConsoleColors.Green, Verbosity.Minimal);
 
+        int analysisCount = issues.Count(f => RuleIssueResolver.RequiresAnalysis(f));
+
+        if (!Options.Fix
+            && analysisCount > 0)
+        {
+            WriteLine($"Use '--fix' to analyze code and try to fix {FormatCount(analysisCount, "missing option or conflict", "missing options or conflicts")}.", Verbosity.Normal);
+        }
+
         if (undecidedCount > 0)
         {
-            WriteLine($"{undecidedCount} {((undecidedCount == 1) ? "rule" : "rules")} not fully configured", ConsoleColors.Green, Verbosity.Minimal);
+            WriteLine($"{FormatCount(undecidedCount, "rule", "rules")} not fully configured", ConsoleColors.Green, Verbosity.Minimal);
+            WriteLine("Run 'roslynator rules configure' to enable rules that existing code complies with.", Verbosity.Normal);
             WriteLine("Configure a rule or set its severity to 'none' to exclude it from the audit.", Verbosity.Normal);
         }
     }

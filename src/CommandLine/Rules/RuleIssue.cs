@@ -12,14 +12,14 @@ internal sealed record RuleIssue(
     int? LineIndex = null)
 {
     /// <summary>
+    /// Id of the other rule if the issue is a conflict of two rules.
+    /// </summary>
+    public string ConflictingRuleId { get; init; }
+
+    /// <summary>
     /// Edits that fix the issue. It is empty if the issue cannot be fixed without analyzing source code.
     /// </summary>
     public ImmutableArray<ConfigFileEdit> Edits { get; init; } = [];
-
-    /// <summary>
-    /// Reason why the issue cannot be fixed automatically even though it is known how to fix it.
-    /// </summary>
-    public string Restriction { get; init; }
 
     /// <summary>
     /// Indicates that a severity or a required option of a rule has not been decided. It is not a problem in the existing configuration.

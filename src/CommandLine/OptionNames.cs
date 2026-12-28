@@ -6,6 +6,7 @@ internal static class OptionNames
 {
     public const string Ask = "ask";
     public const string CodeContext = "code-context";
+    public const string ConfigFile = "config-file";
     public const string Depth = "depth";
     public const string Display = "display";
     public const string EndOfLine = "end-of-line";
@@ -30,6 +31,7 @@ internal static class OptionNames
     public const string Layout = "layout";
     public const string Match = "match";
     public const string MatchFrom = "match-from";
+    public const string Mode = "mode";
     public const string MSBuildPath = "msbuild-path";
     public const string NewName = "new-name";
     public const string NewNameFrom = "new-name-from";
@@ -39,6 +41,7 @@ internal static class OptionNames
     public const string Projects = "projects";
     public const string RootDirectoryUrl = "root-directory-url";
     public const string Scope = "scope";
+    public const string Severity = "severity";
     public const string SeverityLevel = "severity-level";
     public const string SupportedDiagnostics = "supported-diagnostics";
     public const string SymbolKind = "symbol-kind";
