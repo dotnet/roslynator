@@ -29,7 +29,6 @@ internal sealed class RulesAuditor
         ? StringComparer.Ordinal
         : StringComparer.OrdinalIgnoreCase;
 
-    private readonly string _rootDirectoryPath;
     private readonly string _repositoryDirectoryPath;
     private readonly FileSystemFilter _fileSystemFilter;
     private readonly Dictionary<string, RuleState> _rules = [];
@@ -56,7 +55,6 @@ internal sealed class RulesAuditor
     /// <param name="fileSystemFilter">Filter of source files.</param>
     public RulesAuditor(string rootDirectoryPath, FileSystemFilter fileSystemFilter = null)
     {
-        _rootDirectoryPath = rootDirectoryPath;
         _repositoryDirectoryPath = FindRepositoryDirectory(rootDirectoryPath) ?? rootDirectoryPath;
         _fileSystemFilter = fileSystemFilter;
     }
@@ -159,6 +157,7 @@ internal sealed class RulesAuditor
         AnalyzerConfigOptions configOptions = project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree);
         var effectiveIds = new HashSet<string>();
         var configuredIds = new HashSet<string>();
+        var suppressedIds = new HashSet<string>();
 
         foreach (RuleState rule in context.Rules)
         {
@@ -169,13 +168,17 @@ internal sealed class RulesAuditor
                 configuredIds.Add(id);
                 rule.IsConfigured = true;
             }
+            else if (IsSuppressedInBulk(rule.Descriptor, configOptions))
+            {
+                suppressedIds.Add(id);
+            }
             else
             {
                 rule.IsUnconfigured = true;
             }
 
             if (!rule.Descriptor.IsEffective(tree, compilationOptions, cancellationToken)
-                || (!configuredIds.Contains(id) && IsSuppressedInBulk(rule.Descriptor, configOptions)))
+                || suppressedIds.Contains(id))
             {
                 continue;
             }
@@ -212,7 +215,7 @@ internal sealed class RulesAuditor
                     continue;
                 }
 
-                foreach (string id in context.RulesByOption[entry.Key].Select(f => f.Descriptor.Id).Where(f => configuredIds.Contains(f)))
+                foreach (string id in context.RulesByOption[entry.Key].Select(f => f.Descriptor.Id).Where(f => configuredIds.Contains(f) || suppressedIds.Contains(f)))
                 {
                     var edit = new ConfigFileEdit(section.File.Path, entry.LineIndex, id);
 
@@ -581,6 +584,9 @@ internal sealed class RulesAuditor
                 ids.Add(rules[0].Rule.Descriptor.Id);
             }
 
+            // Entry with invalid severity would override the new one.
+            ids.RemoveAll(id => _files.Values.Any(f => f.Entries.Any(entry => entry.RuleId == id && IsInvalid(entry))));
+
             string message = $"{key} is set but {string.Join(", ", rules.Select(f => f.Rule.Descriptor.Id))} is not enabled";
             var coveredPaths = new HashSet<string>();
 
@@ -695,7 +701,7 @@ internal sealed class RulesAuditor
     private bool IsUserDirectory(string directoryPath, string projectDirectoryPath)
     {
         return IsSameOrSubdirectory(projectDirectoryPath, directoryPath)
-            || IsSameOrSubdirectory(_rootDirectoryPath, directoryPath);
+            || IsSameOrSubdirectory(_repositoryDirectoryPath, directoryPath);
     }
 
     private static bool IsSameOrSubdirectory(string directoryPath, string otherDirectoryPath)
