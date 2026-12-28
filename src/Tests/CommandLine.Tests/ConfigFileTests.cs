@@ -19,7 +19,7 @@ public static class ConfigFileTests
             File.WriteAllText(path, "[*.cs]\na = b\n");
             File.SetAttributes(path, FileAttributes.ReadOnly);
 
-            UserErrorException exception = Assert.Throws<UserErrorException>(() => ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)]));
+            UserErrorException exception = Assert.Throws<UserErrorException>(() => ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)], original: null));
 
             Assert.Contains(path, exception.Message);
         }
@@ -117,9 +117,34 @@ public static class ConfigFileTests
 
         try
         {
-            ConfigFile.Update(path, [ConfigFileEdit.AddSeverity(path, "*.cs", "RCS0001", "none")]);
+            ConfigFile.Update(path, [ConfigFileEdit.AddSeverity(path, "*.cs", "RCS0001", "none")], original: null);
 
             Assert.Equal<string>(["[*.cs]", "dotnet_diagnostic.RCS0001.severity = none"], File.ReadAllLines(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("[*.cs]\na = b\n")]
+    [InlineData(null)]
+    public static void Update_FileWasChanged_FileIsNotUpdated(string original)
+    {
+        const string text = "[*.cs]\nx = y\na = b\n";
+        string path = Path.GetTempFileName();
+
+        try
+        {
+            File.WriteAllText(path, text);
+            ConfigFile originalFile = (original is not null) ? ConfigFile.Parse(path, original) : null;
+
+            Assert.Throws<UserErrorException>(() => ConfigFile.VerifyNotChanged(path, originalFile));
+            Assert.Throws<UserErrorException>(() => ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)], originalFile));
+            Assert.Equal(text, File.ReadAllText(path));
+
+            ConfigFile.VerifyNotChanged(path, ConfigFile.Parse(path, text));
         }
         finally
         {
@@ -141,7 +166,8 @@ public static class ConfigFileTests
 
             File.WriteAllBytes(path, [.. preamble, .. rest, .. Encoding.ASCII.GetBytes("a = b\r\n")]);
 
-            ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)]);
+            // Roslyn can decode the file with a different encoding
+            ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)], ConfigFile.Parse(path, "# \uFFFD\r\na = b\r\n"));
 
             byte[] expected = [.. preamble, .. rest];
 

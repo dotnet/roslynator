@@ -253,6 +253,35 @@ public static class RulesConfiguratorTests
     }
 
     [Theory]
+    [InlineData("", true)]
+    [InlineData("dotnet_analyzer_diagnostic.severity = error", false)]
+    [InlineData("dotnet_analyzer_diagnostic.category-roslynator.severity = silent", false)]
+    [InlineData("dotnet_analyzer_diagnostic.severity = none", false)]
+    public static async Task BulkSeverityInDirectory_IsPreserved(string config, bool isSeverityAdded)
+    {
+        const string source = "[System.Flags] enum E { None = 0, A = 1, B = 2, C = 4, D = 8 }";
+
+        using var workspace = new AdhocWorkspace();
+        Project project = CreateProject(workspace, [(".editorconfig", "[*.cs]\nindent_size = 4\n"), ("sub/.editorconfig", "[*.cs]\n" + config)], [("A.cs", source), ("sub/B.cs", source.Replace("enum E", "enum F"))]);
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1254"]);
+        var configurator = new RulesConfigurator(configuration, CreateRunner(project, configuration), RulesConfigureMode.Suggest);
+        ImmutableArray<RuleDecision> decisions = await configurator.DecideAsync();
+        ImmutableArray<ConfigFileEdit> edits = RulesConfigurator.GetEdits(decisions, GetPath(".editorconfig"), "*.cs", "suggestion");
+
+        Assert.Equal(RuleDecisionKind.Enabled, Assert.Single(await configurator.RejectOverridesAsync(decisions, [project], edits)).Kind);
+        Assert.Contains(edits, f => f.Key == "roslynator_enum_flag_value_style");
+        Assert.Equal(isSeverityAdded, edits.Any(f => f.RuleId is not null));
+
+        // Severity would override the one that is set for all rules.
+        ILookup<string, string> overrides = await ProjectConfigEditor.FindOverridesAsync(
+            [project],
+            configuration,
+            [ConfigFileEdit.AddSeverity(GetPath(".editorconfig"), "*.cs", "RCS1254", "suggestion")]);
+
+        Assert.Equal(!isSeverityAdded, overrides.Contains("RCS1254"));
+    }
+
+    [Theory]
     [InlineData("[A.cs]\ndotnet_diagnostic.RCS1001.severity = none\n", "*.cs")]
     [InlineData("[*A.cs]\ndotnet_diagnostic.RCS1001.severity = none\n", "*.cs")]
     [InlineData("[*.{cs,vb}]\ndotnet_diagnostic.RCS1001.severity = none\n", "*.{cs,vb}")]
@@ -356,7 +385,7 @@ public static class RulesConfiguratorTests
             [project],
             projects => LoadConfigurationAsync(projects, ruleIds));
 
-        ImmutableArray<RuleIssue> issues = new RulesAuditor(configuration).GetIssues();
+        ImmutableArray<RuleIssue> issues = await new RulesAuditor(configuration).GetIssuesAsync();
         Assert.Contains(issues, f => RuleIssueResolver.RequiresAnalysis(f));
 
         issues = await resolver.ResolveAsync(issues);

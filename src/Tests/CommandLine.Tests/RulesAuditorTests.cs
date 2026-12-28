@@ -559,7 +559,7 @@ public static class RulesAuditorTests
                 isComplete: isComplete,
                 fileSystemFilter: fileSystemFilter);
 
-            return getIssues?.Invoke(configuration) ?? new RulesAuditor(configuration).GetIssues();
+            return getIssues?.Invoke(configuration) ?? await new RulesAuditor(configuration).GetIssuesAsync();
         }
         finally
         {
@@ -596,7 +596,7 @@ public static class RulesAuditorTests
         string noWarn,
         params (string, bool)[] rules)
     {
-        return new RulesAuditor(await CreateConfigurationAsync(configFiles, sourceFiles, noWarn, rules)).GetIssues();
+        return await new RulesAuditor(await CreateConfigurationAsync(configFiles, sourceFiles, noWarn, rules)).GetIssuesAsync();
     }
 
     private static async Task<RulesConfiguration> CreateConfigurationAsync(

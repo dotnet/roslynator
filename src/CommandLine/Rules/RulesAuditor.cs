@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Roslynator.Metadata;
 
 namespace Roslynator.CommandLine.Rules;
@@ -24,7 +26,7 @@ internal sealed class RulesAuditor
         _configuration = configuration;
     }
 
-    public ImmutableArray<RuleIssue> GetIssues()
+    public async Task<ImmutableArray<RuleIssue>> GetIssuesAsync(CancellationToken cancellationToken = default)
     {
         var issues = new List<RuleIssue>();
 
@@ -91,8 +93,9 @@ internal sealed class RulesAuditor
             }
         }
 
-        return issues
-            .Select(f => RemoveForbiddenEdits(f, _configuration))
+        issues = issues.ConvertAll(f => RemoveForbiddenEdits(f, _configuration));
+
+        return (await RemoveOverridingEditsAsync(issues, cancellationToken))
             .OrderBy(f => f.Kind)
             .ThenBy(f => f.FilePath, StringComparer.Ordinal)
             .ThenBy(f => f.LineIndex)
@@ -143,17 +146,36 @@ internal sealed class RulesAuditor
             }
         }
 
-        if (issue.Kind == RuleIssueKind.IneffectiveOption
-            && issue.Edits.Any(f => configuration.IsOverriding(f)))
+        return issue;
+    }
+
+    // A rule is not enabled if it would change severity that is already configured for a source file.
+    private async Task<IEnumerable<RuleIssue>> RemoveOverridingEditsAsync(List<RuleIssue> issues, CancellationToken cancellationToken)
+    {
+        List<ConfigFileEdit> edits = issues
+            .Where(f => f.Kind == RuleIssueKind.IneffectiveOption)
+            .SelectMany(f => f.Edits)
+            .ToList();
+
+        if (edits.Count == 0)
+            return issues;
+
+        ILookup<string, string> overrides = await ProjectConfigEditor.FindOverridesAsync(_configuration.Projects, _configuration, edits, cancellationToken);
+
+        return issues.Select(issue =>
         {
+            if (issue.Kind != RuleIssueKind.IneffectiveOption
+                || !issue.Edits.Any(f => overrides.Contains(f.RuleId)))
+            {
+                return issue;
+            }
+
             return issue with
             {
-                Edits = issue.Edits.RemoveAll(f => configuration.IsOverriding(f)),
+                Edits = issue.Edits.RemoveAll(f => overrides.Contains(f.RuleId)),
                 Message = issue.Message + ". Enabling it here would override its severity that is already configured for some files",
             };
-        }
-
-        return issue;
+        });
     }
 
     private IEnumerable<RuleIssue> GetRulesWithoutAnalyzer(ConfigFile file)

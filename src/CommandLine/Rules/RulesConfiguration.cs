@@ -45,7 +45,7 @@ internal sealed class RulesConfiguration
     private readonly HashSet<string> _incompleteProjects = new(_pathComparer);
     private readonly Dictionary<string, ImmutableArray<string>> _otherProjects = [];
     private readonly HashSet<string> _filesWithExcludedSources = [];
-    private readonly HashSet<ConfigFileEdit> _overridingEdits = [];
+    private readonly List<Project> _loadedProjects = [];
 
     /// <summary>
     /// Initializes a new instance of <see cref="RulesConfiguration"/>.
@@ -61,6 +61,11 @@ internal sealed class RulesConfiguration
     public IReadOnlyCollection<RuleState> Rules => _rules.Values;
 
     public IReadOnlyCollection<ConfigFile> Files => _files.Values;
+
+    /// <summary>
+    /// Projects that contain rules. Project with multiple target frameworks is included multiple times.
+    /// </summary>
+    public IReadOnlyList<Project> Projects => _loadedProjects;
 
     public IReadOnlyCollection<string> SourceFiles => _sourceFiles;
 
@@ -99,6 +104,14 @@ internal sealed class RulesConfiguration
             : edit.RuleId;
     }
 
+    /// <summary>
+    /// Gets loaded config file, or <c>null</c> if the file is not used by the projects.
+    /// </summary>
+    public ConfigFile FindConfigFile(string path)
+    {
+        return _files.Values.FirstOrDefault(f => string.Equals(f.Path, path, _pathComparison));
+    }
+
     public string GetTitle(string id) => _rules[id].Descriptor.Title.ToString();
 
     public bool IsSourceFile(string path) => _sourceFiles.Contains(path);
@@ -109,11 +122,6 @@ internal sealed class RulesConfiguration
     /// Determines whether a config file is applied to a source file that is excluded by the filter.
     /// </summary>
     public bool HasExcludedSourceFiles(string configFilePath) => _filesWithExcludedSources.Contains(configFilePath);
-
-    /// <summary>
-    /// Determines whether severity, added next to an option of a rule, would override severity that is already configured for a source file.
-    /// </summary>
-    public bool IsOverriding(ConfigFileEdit edit) => _overridingEdits.Contains(edit);
 
     /// <summary>
     /// Gets names of projects that can use a config file and that were not added or not restored.
@@ -289,6 +297,8 @@ internal sealed class RulesConfiguration
         if (projectRules.IsEmpty)
             return;
 
+        _loadedProjects.Add(project);
+
         string projectDirectoryPath = Path.GetDirectoryName(project.FilePath);
         var projectFiles = new List<ConfigFile>();
 
@@ -369,13 +379,21 @@ internal sealed class RulesConfiguration
                 configuredIds.Add(id);
                 rule.IsConfigured = true;
             }
-            else if (IsSuppressedInBulk(rule.Descriptor, configOptions))
-            {
-                suppressedIds.Add(id);
-            }
             else
             {
-                rule.UnconfiguredFiles.Add(tree.FilePath);
+                ReportDiagnostic? bulkSeverity = GetBulkSeverity(rule.Descriptor, configOptions);
+
+                if (bulkSeverity is not null)
+                    rule.HasBulkSeverity = true;
+
+                if (bulkSeverity == ReportDiagnostic.Suppress)
+                {
+                    suppressedIds.Add(id);
+                }
+                else
+                {
+                    rule.UnconfiguredFiles.Add(tree.FilePath);
+                }
             }
 
             if (!rule.Descriptor.IsEffective(tree, compilationOptions, cancellationToken)
@@ -402,9 +420,7 @@ internal sealed class RulesConfiguration
             }
         }
 
-        ImmutableArray<ConfigSection> sections = context.SectionMatcher.GetSections(tree.FilePath).ToImmutableArray();
-
-        foreach (ConfigSection section in sections)
+        foreach (ConfigSection section in context.SectionMatcher.GetSections(tree.FilePath))
         {
             GetOrAdd(_filesBySection, section).Add(tree.FilePath);
 
@@ -416,37 +432,12 @@ internal sealed class RulesConfiguration
                     continue;
                 }
 
-                foreach (string id in context.RulesByOption[entry.Key].Select(f => f.Id).Where(f => configuredIds.Contains(f) || suppressedIds.Contains(f)))
-                {
-                    ConfigFileEdit edit = ConfigFileEdit.AddSeverity(section.File.Path, section.Name, id, "suggestion");
-
-                    if (!IsOverridden(edit, section.File, sections))
-                        _overridingEdits.Add(edit);
-                }
-
                 // A rule that is explicitly disabled is a decision of a user.
                 if (!context.RulesByOption[entry.Key].Any(f => effectiveIds.Contains(f.Id) || configuredIds.Contains(f.Id)))
                 {
                     GetOrAdd(GetOrAdd(_ineffectiveOptions, entry.Key), section).Add(tree.FilePath);
                 }
             }
-        }
-    }
-
-    // Determines whether a source file has a severity that has precedence over the severity added by the edit.
-    private static bool IsOverridden(ConfigFileEdit edit, ConfigFile file, ImmutableArray<ConfigSection> sections)
-    {
-        int lineIndex = file.GetInsertionLine(edit);
-
-        return sections.Any(section => section.File.Entries.Any(entry => entry.RuleId == edit.RuleId
-            && entry.Section == section.Name
-            && RoslynatorRules.IsValidSeverity(entry.Value)
-            && ((section.File == file) ? entry.LineIndex > lineIndex : HasPrecedence(section.File, file))));
-
-        static bool HasPrecedence(ConfigFile file, ConfigFile otherFile)
-        {
-            return !file.IsGlobal
-                && (otherFile.IsGlobal || Path.GetDirectoryName(file.Path).Length > Path.GetDirectoryName(otherFile.Path).Length);
         }
     }
 
@@ -469,9 +460,7 @@ internal sealed class RulesConfiguration
         if (IsConfigured(descriptor.Id, tree, project.CompilationOptions, cancellationToken))
             return descriptor.GetEffectiveSeverity(tree, project.CompilationOptions, cancellationToken);
 
-        return (IsSuppressedInBulk(descriptor, project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree)))
-            ? ReportDiagnostic.Suppress
-            : null;
+        return GetBulkSeverity(descriptor, project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree));
     }
 
     private static bool IsConfigured(string id, SyntaxTree tree, CompilationOptions compilationOptions, CancellationToken cancellationToken)
@@ -485,11 +474,25 @@ internal sealed class RulesConfiguration
 
     // Severity of a category or of all analyzers is applied only to rules that are enabled by default,
     // so it can disable a rule but it cannot enable it.
-    private static bool IsSuppressedInBulk(DiagnosticDescriptor descriptor, AnalyzerConfigOptions configOptions)
+    private static ReportDiagnostic? GetBulkSeverity(DiagnosticDescriptor descriptor, AnalyzerConfigOptions configOptions)
     {
-        return (configOptions.TryGetValue($"dotnet_analyzer_diagnostic.category-{descriptor.Category.ToLowerInvariant()}.severity", out string value)
-            || configOptions.TryGetValue("dotnet_analyzer_diagnostic.severity", out value))
-            && string.Equals(value, "none", StringComparison.OrdinalIgnoreCase);
+        if (!configOptions.TryGetValue($"dotnet_analyzer_diagnostic.category-{descriptor.Category.ToLowerInvariant()}.severity", out string value)
+            && !configOptions.TryGetValue("dotnet_analyzer_diagnostic.severity", out value))
+        {
+            return null;
+        }
+
+        ReportDiagnostic? severity = value.ToLowerInvariant() switch
+        {
+            "none" => ReportDiagnostic.Suppress,
+            "silent" => ReportDiagnostic.Hidden,
+            "suggestion" => ReportDiagnostic.Info,
+            "warning" => ReportDiagnostic.Warn,
+            "error" => ReportDiagnostic.Error,
+            _ => null,
+        };
+
+        return (descriptor.IsEnabledByDefault || severity == ReportDiagnostic.Suppress) ? severity : null;
     }
 
     private RuleState GetOrAddRule(DiagnosticDescriptor descriptor)

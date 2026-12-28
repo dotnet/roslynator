@@ -237,7 +237,7 @@ internal sealed class ConfigFile
     }
 
     // Returns index of a line after which the entry is placed. Severities are kept together and sorted by id, the same applies to options.
-    public int GetInsertionLine(ConfigFileEdit edit)
+    private int GetInsertionLine(ConfigFileEdit edit)
     {
         List<ConfigEntry> entries = Entries.Where(f => f.Section == edit.Section).ToList();
 
@@ -311,11 +311,26 @@ internal sealed class ConfigFile
         };
     }
 
-    public static void Update(string path, IEnumerable<ConfigFileEdit> edits)
+    /// <summary>
+    /// Applies edits to a file on a disk.
+    /// </summary>
+    /// <param name="path">Path to the file.</param>
+    /// <param name="edits">Edits to apply.</param>
+    /// <param name="original">Content the edits are based on, or <c>null</c> if the file did not exist.</param>
+    public static void Update(string path, IEnumerable<ConfigFileEdit> edits, ConfigFile original)
     {
         try
         {
-            UpdateCore(path, edits);
+            ConfigFile file = ReadUnchanged(path, original, out Encoding encoding);
+
+            if (file is null)
+            {
+                File.WriteAllText(path, Parse(path, "").ApplyEdits(edits));
+            }
+            else
+            {
+                File.WriteAllText(path, file.ApplyEdits(edits), encoding);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -323,17 +338,47 @@ internal sealed class ConfigFile
         }
     }
 
-    private static void UpdateCore(string path, IEnumerable<ConfigFileEdit> edits)
+    /// <summary>
+    /// Throws an exception if a file on a disk differs from the content that was used to create edits.
+    /// </summary>
+    public static void VerifyNotChanged(string path, ConfigFile original)
     {
-        if (!File.Exists(path))
+        try
         {
-            File.WriteAllText(path, Parse(path, "").ApplyEdits(edits));
-            return;
+            ReadUnchanged(path, original, out _);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UserErrorException($"Cannot read file '{path}': {ex.Message}", ex);
+        }
+    }
+
+    // Edits refer to lines of the original file and they were verified against its content.
+    private static ConfigFile ReadUnchanged(string path, ConfigFile original, out Encoding encoding)
+    {
+        encoding = null;
+        ConfigFile file = (File.Exists(path)) ? Parse(path, ReadText(path, out encoding)) : null;
+
+        if ((file is null) != (original is null)
+            || file?.HasSameContent(original) == false)
+        {
+            throw new UserErrorException($"File '{path}' was changed while the command was running so it was not updated. Run the command again.");
         }
 
+        return file;
+    }
+
+    // Other than ASCII characters are ignored because the original file could be decoded with a different encoding.
+    private bool HasSameContent(ConfigFile other)
+    {
+        return _lines.Select(f => GetAscii(f)).SequenceEqual(other._lines.Select(f => GetAscii(f)));
+
+        static string GetAscii(string line) => string.Concat(line.Where(f => f <= '\u007F'));
+    }
+
+    private static string ReadText(string path, out Encoding encoding)
+    {
         byte[] bytes = File.ReadAllBytes(path);
-        string text;
-        Encoding encoding;
 
         using (var stream = new MemoryStream(bytes))
             encoding = EncodingHelpers.DetectEncoding(stream);
@@ -341,22 +386,18 @@ internal sealed class ConfigFile
         if (encoding is not null)
         {
             int preambleLength = encoding.GetPreamble().Length;
-            text = encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
-        }
-        else
-        {
-            try
-            {
-                encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-                text = encoding.GetString(bytes);
-            }
-            catch (DecoderFallbackException)
-            {
-                encoding = _fallbackEncoding;
-                text = encoding.GetString(bytes);
-            }
+            return encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
         }
 
-        File.WriteAllText(path, Parse(path, text).ApplyEdits(edits), encoding);
+        try
+        {
+            encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+            return encoding.GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            encoding = _fallbackEncoding;
+            return encoding.GetString(bytes);
+        }
     }
 }

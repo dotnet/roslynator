@@ -35,7 +35,7 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
             return new RulesAuditCommandResult(CommandStatus.Fail, []);
         }
 
-        ImmutableArray<RuleIssue> issues = new RulesAuditor(configuration).GetIssues();
+        ImmutableArray<RuleIssue> issues = await new RulesAuditor(configuration).GetIssuesAsync(cancellationToken);
 
         if (Options.Fix
             && issues.Any(f => RuleIssueResolver.RequiresAnalysis(f)))
@@ -127,9 +127,15 @@ internal class RulesAuditCommand : RulesCommand<RulesAuditCommandResult>
 
     private static void FixIssues(ImmutableArray<RuleIssue> issues, RulesConfiguration configuration)
     {
-        foreach (IGrouping<string, ConfigFileEdit> grouping in issues.SelectMany(f => f.Edits).GroupBy(f => f.FilePath))
+        List<IGrouping<string, ConfigFileEdit>> groupings = issues.SelectMany(f => f.Edits).GroupBy(f => f.FilePath).ToList();
+
+        // Either all files are updated or none of them.
+        foreach (IGrouping<string, ConfigFileEdit> grouping in groupings)
+            ConfigFile.VerifyNotChanged(grouping.Key, configuration.FindConfigFile(grouping.Key));
+
+        foreach (IGrouping<string, ConfigFileEdit> grouping in groupings)
         {
-            ConfigFile.Update(grouping.Key, grouping);
+            ConfigFile.Update(grouping.Key, grouping, configuration.FindConfigFile(grouping.Key));
 
             WriteLine(Verbosity.Normal);
             WriteLine($"Updated '{configuration.GetDisplayPath(grouping.Key)}'", ConsoleColors.Green, Verbosity.Normal);

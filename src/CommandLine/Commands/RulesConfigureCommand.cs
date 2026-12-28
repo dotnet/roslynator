@@ -122,7 +122,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         }
         else if (edits.Any())
         {
-            ConfigFile.Update(configFilePath, edits);
+            ConfigFile.Update(configFilePath, edits, configuration.FindConfigFile(configFilePath));
             summary += $", updated '{configuration.GetDisplayPath(configFilePath)}'";
         }
 
@@ -183,6 +183,19 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
             return false;
         }
 
+        ConfigFile file = configuration.FindConfigFile(path);
+
+        if (file is not null)
+        {
+            // Path specified by a user can differ in casing.
+            path = file.Path;
+        }
+        else if (File.Exists(path))
+        {
+            WriteLine($"Config file '{path}' is not used by analyzed projects.", Colors.Message_Warning, Verbosity.Quiet);
+            return false;
+        }
+
         return true;
     }
 
@@ -218,6 +231,9 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
                 {
                     if (decision.OptionKey is not null)
                         WriteLine($"    {decision.OptionKey} = {decision.OptionValue}", Verbosity.Normal);
+
+                    if (decision.KeepsSeverity)
+                        WriteLine("    Only the option is added, severity is set by dotnet_analyzer_diagnostic", Verbosity.Normal);
 
                     string files = configuration.GetConfiguredFiles(decision.Id);
 
@@ -261,7 +277,15 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
 
     private void WriteBuildWarning(ImmutableArray<RuleDecision> decisions, IEnumerable<Project> projects)
     {
-        int count = decisions.Where(f => f.Kind == RuleDecisionKind.Enabled).Sum(f => f.FindingCount);
+        int keptCount = decisions.Where(f => f.Kind == RuleDecisionKind.Enabled && f.KeepsSeverity).Sum(f => f.FindingCount);
+
+        if (keptCount > 0)
+        {
+            WriteLine(Verbosity.Minimal);
+            WriteLine($"The rules whose severity is set by dotnet_analyzer_diagnostic report {FormatCount(keptCount, "place", "places")} in existing code. Build can fail if the severity is warning or error.", Colors.Message_Warning, Verbosity.Minimal);
+        }
+
+        int count = decisions.Where(f => f.Kind == RuleDecisionKind.Enabled && !f.KeepsSeverity).Sum(f => f.FindingCount);
 
         if (count == 0
             || Severity == RuleSeverity.Suggestion)

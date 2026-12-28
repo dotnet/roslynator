@@ -46,6 +46,11 @@ internal sealed class RuleState
     /// </summary>
     public bool IsUnconfigured => UnconfiguredFiles.Count > 0;
 
+    /// <summary>
+    /// Severity is set by <c>dotnet_analyzer_diagnostic</c> for at least one source file.
+    /// </summary>
+    public bool HasBulkSeverity { get; set; }
+
     public bool IsEffective => EffectiveFiles.Count > 0;
 
     /// <summary>

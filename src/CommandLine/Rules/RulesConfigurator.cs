@@ -215,7 +215,8 @@ internal sealed class RulesConfigurator
 
         foreach (RuleDecision decision in decisions.Where(f => f.Kind == RuleDecisionKind.Enabled))
         {
-            edits.Add(ConfigFileEdit.AddSeverity(configFilePath, section, decision.Id, severity));
+            if (!decision.KeepsSeverity)
+                edits.Add(ConfigFileEdit.AddSeverity(configFilePath, section, decision.Id, severity));
 
             if (decision.OptionKey is not null)
                 edits.Add(ConfigFileEdit.AddEntry(configFilePath, section, decision.OptionKey, decision.OptionValue));
