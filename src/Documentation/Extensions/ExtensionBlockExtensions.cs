@@ -41,6 +41,20 @@ internal static class ExtensionBlockExtensions
     }
 
     /// <summary>
+    /// Returns members that match the filter, except types and methods that the compiler generated for members of extension blocks.
+    /// </summary>
+    public static IEnumerable<ISymbol> GetDeclaredMembers(this INamedTypeSymbol typeSymbol, SymbolFilterOptions filter)
+    {
+        ImmutableHashSet<ISymbol> extensionImplementationMethods = typeSymbol.GetExtensionImplementationMethods();
+
+        return typeSymbol
+            .GetMembers()
+            .Where(f => !f.IsKind(SymbolKind.NamedType)
+                && filter.IsMatch(f)
+                && !extensionImplementationMethods.Contains(f));
+    }
+
+    /// <summary>
     /// Returns static methods that the compiler generated for members of extension blocks, e.g. <c>get_Length(string s)</c>.
     /// These methods are not marked as implicitly declared if they come from metadata.
     /// </summary>

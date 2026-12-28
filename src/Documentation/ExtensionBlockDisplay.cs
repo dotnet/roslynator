@@ -56,7 +56,7 @@ internal static class ExtensionBlockDisplay
     /// <summary>
     /// Removes the extension block from display parts of its member, e.g. <c>E.extension(string).Length</c> is changed to <c>E.Length</c>.
     /// </summary>
-    public static ImmutableArray<SymbolDisplayPart> RemoveExtensionBlock(ImmutableArray<SymbolDisplayPart> parts)
+    public static ImmutableArray<SymbolDisplayPart> RemoveExtensionBlock(this ImmutableArray<SymbolDisplayPart> parts)
     {
         (int start, _, int closeParen) = FindExtensionBlock(parts);
 

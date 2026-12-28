@@ -44,7 +44,7 @@ internal static class SymbolDefinitionDisplay
             typeSymbol = null;
 
             if (symbol.IsExtensionBlockMember())
-                parts = ExtensionBlockDisplay.RemoveExtensionBlock(parts);
+                parts = parts.RemoveExtensionBlock();
         }
 
         IEnumerable<AttributeData> attributes = (additionalOptions.HasOption(SymbolDisplayAdditionalOptions.IncludeAttributes))

@@ -618,17 +618,6 @@ internal abstract class SymbolDefinitionWriter : IDisposable
         }
     }
 
-    private protected IEnumerable<ISymbol> GetMembers(INamedTypeSymbol type)
-    {
-        ImmutableHashSet<ISymbol> extensionImplementationMethods = type.GetExtensionImplementationMethods();
-
-        return type
-            .GetMembers()
-            .Where(f => !f.IsKind(SymbolKind.NamedType)
-                && Filter.IsMatch(f)
-                && !extensionImplementationMethods.Contains(f));
-    }
-
     internal void WriteMembers(INamedTypeSymbol type, ImmutableArray<ISymbol> extensionBlockMembers = default)
     {
         switch (type.TypeKind)
@@ -641,7 +630,7 @@ internal abstract class SymbolDefinitionWriter : IDisposable
 
                 if (Filter.Includes(SymbolGroupFilter.Member))
                 {
-                    WriteMembers(GetMembers(type).OrderBy(f => f, Comparer.MemberComparer));
+                    WriteMembers(type.GetDeclaredMembers(Filter).OrderBy(f => f, Comparer.MemberComparer));
 
                     // extension block does not have a name so blocks are sorted by their declaration
                     types = type
