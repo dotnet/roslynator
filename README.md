@@ -2,7 +2,7 @@
 
 Roslynator is a set of code analysis tools for C#, powered by [Roslyn](https://github.com/dotnet/roslyn).
 
-Analyzers are not included in Roslynator IDE extensions. Use Roslynator NuGet packages (e.g. [Roslynator.Analyzers](https://www.nuget.org/packages/roslynator.analyzers)) for diagnostics.
+Analyzers are not included in Roslynator IDE extensions. Use NuGet packages [Roslynator.Analyzers](https://www.nuget.org/packages/roslynator.analyzers) and [Roslynator.Formatting.Analyzers](https://www.nuget.org/packages/roslynator.formatting.analyzers) for diagnostics.
 
 ## Tools
 
