@@ -87,7 +87,7 @@ internal class LogicalLinesOfCodeCommand : AbstractLinesOfCodeCommand<LinesOfCod
     {
         WriteLine($"Counting logical lines for solution '{solution.FilePath}'...", ConsoleColors.Cyan, Verbosity.Minimal);
 
-        IEnumerable<Project> projects = FilterProjects(solution).Where(f => IsSupported(f));
+        IEnumerable<Project> projects = FilterProjects(solution).Where(f => IsProjectSupported(f));
 
         Stopwatch stopwatch = Stopwatch.StartNew();
 

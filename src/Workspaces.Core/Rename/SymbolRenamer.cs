@@ -15,7 +15,7 @@ namespace Roslynator.Rename;
 public static class SymbolRenamer
 {
     /// <summary>
-    /// Renames symbols in the specified solution. Projects in an unsupported language (e.g. F#) are skipped.
+    /// Renames symbols in the specified solution.
     /// </summary>
     public static async Task RenameSymbolsAsync(
         Solution solution,
@@ -31,7 +31,7 @@ public static class SymbolRenamer
     }
 
     /// <summary>
-    /// Renames symbols in the specified projects. All projects must be in the same solution. Projects in an unsupported language (e.g. F#) are skipped.
+    /// Renames symbols in the specified projects. All projects must be in the same solution.
     /// </summary>
     /// <exception cref="ArgumentNullException"></exception>
     /// <exception cref="ArgumentException"></exception>

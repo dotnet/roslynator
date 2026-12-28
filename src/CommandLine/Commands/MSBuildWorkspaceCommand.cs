@@ -384,7 +384,7 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
     /// <summary>
     /// Returns <c>false</c> for a project that is loaded into the workspace but has no syntax trees and no compilation (F# project).
     /// </summary>
-    private protected static bool IsSupported(Project project)
+    private protected static bool IsProjectSupported(Project project)
     {
         if (project.SupportsCompilation
             && MefWorkspaceServices.Default.IsSupported(project.Language))
@@ -404,7 +404,7 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
         {
             Project project = projectOrSolution.AsProject();
 
-            if (!IsSupported(project))
+            if (!IsProjectSupported(project))
                 return ImmutableArray<Compilation>.Empty;
 
             WriteLine($"Compile '{project.Name}'", Verbosity.Minimal);
@@ -432,7 +432,7 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!IsSupported(project))
+                if (!IsProjectSupported(project))
                     continue;
 
                 WriteLine($"  Compile '{project.Name}'", Verbosity.Minimal);

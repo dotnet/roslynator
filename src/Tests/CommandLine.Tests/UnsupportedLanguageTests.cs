@@ -188,7 +188,7 @@ public sealed class UnsupportedLanguageTests : IDisposable
     [Fact]
     public void RenameSymbol_UnsupportedProjectDoesNotReferenceRenamedProject_NoWarning()
     {
-        Assert.Empty(RenameSymbolCommand.GetNotUpdatedProjects(_workspace.CurrentSolution, [_document.Project]));
+        Assert.Empty(RenameSymbolCommand.GetProjectsWithReferencesNotUpdated(_workspace.CurrentSolution, [_document.Project]));
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public sealed class UnsupportedLanguageTests : IDisposable
 
         Assert.Equal(
             new ProjectId[] { directId, transitiveId },
-            RenameSymbolCommand.GetNotUpdatedProjects(_workspace.CurrentSolution, [_document.Project]).Select(f => f.Id));
+            RenameSymbolCommand.GetProjectsWithReferencesNotUpdated(_workspace.CurrentSolution, [_document.Project]).Select(f => f.Id));
     }
 
     [Theory]

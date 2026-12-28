@@ -58,12 +58,12 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
         {
             Project project = projectOrSolution.AsProject();
 
-            if (!IsSupported(project))
+            if (!IsProjectSupported(project))
                 return new RenameSymbolCommandResult(CommandStatus.Success);
 
             Solution solution = project.Solution;
 
-            WriteNotUpdatedProjects(solution, [project]);
+            WarnAboutReferencesNotUpdated(solution, [project]);
 
             renamer = GetSymbolRenamer(solution);
 
@@ -82,10 +82,10 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
             Solution solution = projectOrSolution.AsSolution();
 
             ImmutableArray<Project> projects = solution.Projects
-                .Where(p => IsMatch(p) && IsSupported(p))
+                .Where(p => IsMatch(p) && IsProjectSupported(p))
                 .ToImmutableArray();
 
-            WriteNotUpdatedProjects(solution, projects);
+            WarnAboutReferencesNotUpdated(solution, projects);
 
             renamer = GetSymbolRenamer(solution);
 
@@ -125,13 +125,13 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
         }
     }
 
-    private void WriteNotUpdatedProjects(Solution solution, IEnumerable<Project> renamedProjects)
+    private void WarnAboutReferencesNotUpdated(Solution solution, IEnumerable<Project> renamedProjects)
     {
         // Local symbol cannot be referenced from another project.
         if ((ScopeFilter & (RenameScopeFilter.Type | RenameScopeFilter.Member)) == 0)
             return;
 
-        foreach (Project project in GetNotUpdatedProjects(solution, renamedProjects))
+        foreach (Project project in GetProjectsWithReferencesNotUpdated(solution, renamedProjects))
         {
             WriteLine(
                 $"References to renamed symbols will not be updated in '{project.Name}', language '{project.Language}' is not supported",
@@ -143,7 +143,7 @@ internal class RenameSymbolCommand : MSBuildWorkspaceCommand<RenameSymbolCommand
     /// <summary>
     /// Returns projects that can reference symbols from renamed projects but cannot be searched for references (F# project).
     /// </summary>
-    internal static ImmutableArray<Project> GetNotUpdatedProjects(Solution solution, IEnumerable<Project> renamedProjects)
+    internal static ImmutableArray<Project> GetProjectsWithReferencesNotUpdated(Solution solution, IEnumerable<Project> renamedProjects)
     {
         ProjectDependencyGraph dependencyGraph = solution.GetProjectDependencyGraph();
 
