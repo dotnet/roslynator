@@ -23,6 +23,8 @@ internal abstract class SymbolDefinitionComparer : IComparer<ISymbol>
 
     public static SymbolDefinitionComparer SystemFirstOmitContainingNamespace { get; } = new DefaultSymbolDefinitionComparer(SymbolDefinitionSortOptions.SystemFirst | SymbolDefinitionSortOptions.OmitContainingNamespace);
 
+    public static SymbolDefinitionComparer SystemFirstOmitContainingNamespaceAndType { get; } = new DefaultSymbolDefinitionComparer(SymbolDefinitionSortOptions.SystemFirst | SymbolDefinitionSortOptions.OmitContainingNamespace | SymbolDefinitionSortOptions.OmitContainingType);
+
     public SymbolDefinitionSortOptions Options { get; }
 
     public abstract IComparer<INamespaceSymbol> NamespaceComparer { get; }

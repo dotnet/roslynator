@@ -17,9 +17,14 @@ using Xunit;
 
 namespace Roslynator.CommandLine.Tests;
 
+[Collection(nameof(FixCommandTests))]
 public static class FixCommandTests
 {
     private const string UnusedVariable = "int unused;";
+
+    private const string SourceToFormat = "interface   I { }";
+
+    private static readonly string _rootPath = Path.Combine(Path.GetTempPath(), "FixCommandTests");
 
     private static readonly string _source = $"class C {{ void M() {{ {UnusedVariable} }} }}";
 
@@ -101,6 +106,80 @@ public static class FixCommandTests
         Assert.False(await IsFixedAsync(second));
     }
 
+    [Theory]
+    [InlineData("C1.cs", null)]
+    [InlineData(null, "Two.cs")]
+    public static async Task Project_FormatAndFileBanner_FileFilter(string include, string exclude)
+    {
+        using var workspace = new AdhocWorkspace();
+        ProjectId projectId = AddProject(workspace, "A", _source).Project.Id;
+        Document included = AddDocumentToFormat(workspace, projectId, "A", "C1");
+        Document excluded = AddDocumentToFormat(workspace, projectId, "A", "Two");
+
+        await FixAsync(
+            workspace.CurrentSolution.GetProject(projectId),
+            fileSystemFilter: CreateFileSystemFilter(Path.Combine(_rootPath, "A"), include, exclude),
+            format: true,
+            fileBanner: "Banner");
+
+        await VerifyFormattedWithBannerAsync(included);
+        await VerifyUnchangedAsync(excluded);
+    }
+
+    [Theory]
+    [InlineData("A/C1.cs", null)]
+    [InlineData(null, "B/**")]
+    public static async Task Solution_FormatAndFileBanner_FileFilter(string include, string exclude)
+    {
+        using var workspace = new AdhocWorkspace();
+        ProjectId first = AddProject(workspace, "A", _source).Project.Id;
+        ProjectId second = AddProject(workspace, "B", _source).Project.Id;
+        Document included = AddDocumentToFormat(workspace, first, "A", "C1");
+        Document excluded = AddDocumentToFormat(workspace, second, "B", "C1");
+
+        await FixAsync(
+            workspace.CurrentSolution,
+            fileSystemFilter: CreateFileSystemFilter(_rootPath, include, exclude),
+            format: true,
+            fileBanner: "Banner");
+
+        await VerifyFormattedWithBannerAsync(included);
+        await VerifyUnchangedAsync(excluded);
+    }
+
+    private static FileSystemFilter CreateFileSystemFilter(string rootDirectoryPath, string include, string exclude)
+    {
+        FileSystemFilter filter = FileSystemFilter.CreateOrDefault(
+            (include is not null) ? [include] : [],
+            (exclude is not null) ? [exclude] : []);
+
+        filter.RootDirectoryPath = rootDirectoryPath;
+
+        return filter;
+    }
+
+    private static Document AddDocumentToFormat(AdhocWorkspace workspace, ProjectId projectId, string directoryName, string name)
+    {
+        return workspace.AddDocument(DocumentInfo.Create(
+            DocumentId.CreateNewId(projectId),
+            $"{name}.cs",
+            loader: TextLoader.From(TextAndVersion.Create(SourceText.From(SourceToFormat), VersionStamp.Create())),
+            filePath: Path.Combine(_rootPath, directoryName, $"{name}.cs")));
+    }
+
+    private static async Task VerifyFormattedWithBannerAsync(Document document)
+    {
+        string text = await GetCurrentTextAsync(document);
+
+        Assert.StartsWith("//Banner", text);
+        Assert.EndsWith("interface I { }", text);
+    }
+
+    private static async Task VerifyUnchangedAsync(Document document)
+    {
+        Assert.Equal(SourceToFormat, await GetCurrentTextAsync(document));
+    }
+
     private static Document AddProject(AdhocWorkspace workspace, string name, string source, params ProjectId[] projectReferences)
     {
         Project project = workspace.AddProject(ProjectInfo.Create(
@@ -119,20 +198,30 @@ public static class FixCommandTests
 
     private static async Task<bool> IsFixedAsync(Document document)
     {
+        return !(await GetCurrentTextAsync(document)).Contains(UnusedVariable);
+    }
+
+    private static async Task<string> GetCurrentTextAsync(Document document)
+    {
         SourceText text = await document.Project.Solution.Workspace.CurrentSolution.GetDocument(document.Id).GetTextAsync();
 
-        return !text.ToString().Contains(UnusedVariable);
+        return text.ToString();
     }
 
     private static async Task<CommandStatus> FixAsync(
         ProjectOrSolution projectOrSolution,
         bool ignoreCompilerErrors = false,
-        IEnumerable<string> ignoredCompilerDiagnostics = null)
+        IEnumerable<string> ignoredCompilerDiagnostics = null,
+        FileSystemFilter fileSystemFilter = null,
+        bool format = false,
+        string fileBanner = null)
     {
         var options = new FixCommandLineOptions()
         {
             AnalyzerAssemblies = new string[] { typeof(FixCommandTests).Assembly.Location },
             BatchSize = -1,
+            FileBanner = fileBanner,
+            Format = format,
             IgnoreCompilerErrors = ignoreCompilerErrors,
             IgnoredCompilerDiagnostics = ignoredCompilerDiagnostics,
             MaxIterations = -1,
@@ -145,7 +234,7 @@ public static class FixCommandTests
             diagnosticFixerMap: [],
             fixAllScope: FixAllScope.Project,
             projectFilter: new ProjectFilter(null, null, null, null, null),
-            fileSystemFilter: null);
+            fileSystemFilter: fileSystemFilter);
 
         TextReader originalIn = Console.In;
 

@@ -156,4 +156,24 @@ class C
 }
 ");
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.SimplifyNullableOfT)]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("record")]
+    [InlineData("record struct")]
+    public async Task Test_PrimaryConstructor(string keyword)
+    {
+        await VerifyDiagnosticAsync($$"""
+using System;
+
+/// <summary>
+/// <see cref="C.M([|Nullable{int}|], [|System.Nullable{int}|])"/>
+/// </summary>
+{{keyword}} C(int a)
+{
+    public void M(int? x, int? y) => M(a, y);
+}
+""", options: Options.AddAllowedCompilerDiagnosticId("CS0518"));
+    }
 }

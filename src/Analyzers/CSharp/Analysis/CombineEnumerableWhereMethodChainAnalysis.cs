@@ -39,30 +39,16 @@ internal static class CombineEnumerableWhereMethodChainAnalysis
         if (!SymbolUtility.IsLinqExtensionOfIEnumerableOfT(methodSymbol2, "Where", parameterCount: 2))
             return;
 
-        if (SymbolUtility.IsPredicateFunc(
-            methodSymbol2.Parameters[1].Type,
-            methodSymbol2.TypeArguments[0]))
-        {
-            IMethodSymbol methodSymbol = semanticModel.GetReducedExtensionMethodInfo(invocationInfo.InvocationExpression, cancellationToken).Symbol;
+        // 'Where' with index cannot be combined because index in the second predicate refers to already filtered sequence.
+        if (!SymbolUtility.IsPredicateFunc(methodSymbol2.Parameters[1].Type, methodSymbol2.TypeArguments[0]))
+            return;
 
-            if (methodSymbol is not null
-                && SymbolUtility.IsLinqWhere(methodSymbol))
-            {
-                Analyze(context, invocationInfo, invocationInfo2);
-            }
-        }
-        else if (SymbolUtility.IsPredicateFunc(
-            methodSymbol2.Parameters[1].Type,
-            methodSymbol2.TypeArguments[0],
-            semanticModel.Compilation.GetSpecialType(SpecialType.System_Int32)))
-        {
-            IMethodSymbol methodSymbol = semanticModel.GetReducedExtensionMethodInfo(invocationInfo.InvocationExpression, cancellationToken).Symbol;
+        IMethodSymbol methodSymbol = semanticModel.GetReducedExtensionMethodInfo(invocationInfo.InvocationExpression, cancellationToken).Symbol;
 
-            if (methodSymbol is not null
-                && SymbolUtility.IsLinqWhereWithIndex(methodSymbol))
-            {
-                Analyze(context, invocationInfo, invocationInfo2);
-            }
+        if (methodSymbol is not null
+            && SymbolUtility.IsLinqWhere(methodSymbol))
+        {
+            Analyze(context, invocationInfo, invocationInfo2);
         }
     }
 

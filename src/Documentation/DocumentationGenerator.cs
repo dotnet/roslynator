@@ -161,8 +161,9 @@ public class DocumentationGenerator
         {
             IEnumerable<INamedTypeSymbol> typeSymbols = DocumentationModel.Types.Where(f => !Options.ShouldBeIgnored(f));
 
+            // GetContainingNamespaces does not return global namespace
             foreach (INamespaceSymbol namespaceSymbol in typeSymbols
-                .SelectMany(f => f.GetContainingNamespaces())
+                .SelectMany(f => f.GetContainingNamespaces().Prepend(f.ContainingNamespace))
                 .Distinct(MetadataNameEqualityComparer<INamespaceSymbol>.Instance))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -333,7 +334,8 @@ public class DocumentationGenerator
     private DocumentationGeneratorResult GenerateNamespace(INamespaceSymbol namespaceSymbol, IEnumerable<INamedTypeSymbol> types = null)
     {
         IEnumerable<INamedTypeSymbol> typeSymbols = (types ?? DocumentationModel.Types)
-            .Where(f => MetadataNameEqualityComparer<INamespaceSymbol>.Instance.Equals(f.ContainingNamespace, namespaceSymbol));
+            .Where(f => MetadataNameEqualityComparer<INamespaceSymbol>.Instance.Equals(f.ContainingNamespace, namespaceSymbol)
+                && !Options.ShouldBeIgnored(f));
 
         using (DocumentationWriter writer = CreateWriter(namespaceSymbol))
         {
@@ -344,7 +346,8 @@ public class DocumentationGenerator
             writer.WriteHeading(
                 1,
                 namespaceSymbol,
-                ((Options.IgnoredTitleParts & SymbolTitleParts.ContainingNamespace) != 0)
+                ((Options.IgnoredTitleParts & SymbolTitleParts.ContainingNamespace) != 0
+                    && !namespaceSymbol.IsGlobalNamespace)
                     ? TypeSymbolDisplayFormats.Name
                     : TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces,
                 addLink: false,
@@ -425,6 +428,7 @@ public class DocumentationGenerator
                         {
                             IEnumerable<INamespaceSymbol> namespaces = DocumentationModel
                                 .Types
+                                .Where(f => !Options.ShouldBeIgnored(f))
                                 .SelectMany(f => f.GetContainingNamespaces())
                                 .Where(f => MetadataNameEqualityComparer<INamespaceSymbol>.Instance.Equals(f.ContainingNamespace, namespaceSymbol))
                                 .Distinct(MetadataNameEqualityComparer<INamespaceSymbol>.Instance)
@@ -458,7 +462,7 @@ public class DocumentationGenerator
                 TypeKind typeKind)
             {
                 writer.WriteTable(
-                    types.Where(f => f.TypeKind == typeKind),
+                    types.Where(f => f.TypeKind == typeKind || (typeKind == TypeKind.Class && f.TypeKind == TypeKind.Module)),
                     Resources.GetPluralName(typeKind),
                     headingLevel: 2,
                     Resources.GetName(typeKind),
@@ -499,7 +503,7 @@ public class DocumentationGenerator
                     }
                     case NamespaceDocumentationParts.Classes:
                     {
-                        return typeSymbols.Any(f => f.TypeKind == TypeKind.Class);
+                        return typeSymbols.Any(f => f.TypeKind.Is(TypeKind.Class, TypeKind.Module));
                     }
                     case NamespaceDocumentationParts.Structs:
                     {
@@ -522,6 +526,7 @@ public class DocumentationGenerator
                         return !typeSymbols.Any()
                             && DocumentationModel
                                 .Types
+                                .Where(f => !Options.ShouldBeIgnored(f))
                                 .SelectMany(f => f.GetContainingNamespaces())
                                 .Any(f => MetadataNameEqualityComparer<INamespaceSymbol>.Instance.Equals(f.ContainingNamespace, namespaceSymbol));
                     }
@@ -570,12 +575,29 @@ public class DocumentationGenerator
                 writer.WriteContent(Array.Empty<string>(), includeLinkToRoot: true);
 
             writer.WriteTable(
+                DocumentationModel.GetExtensionProperties(typeSymbol),
+                heading: null,
+                headingLevel: -1,
+                Resources.ExtensionPropertyTitle,
+                Resources.SummaryTitle,
+                DocumentationDisplayFormats.SimpleDeclaration);
+
+            writer.WriteTable(
                 DocumentationModel.GetExtensionMethods(typeSymbol),
                 heading: null,
                 headingLevel: -1,
                 Resources.ExtensionMethodTitle,
                 Resources.SummaryTitle,
                 DocumentationDisplayFormats.SimpleDeclaration);
+
+            writer.WriteTable(
+                DocumentationModel.GetExtensionOperators(typeSymbol),
+                heading: null,
+                headingLevel: -1,
+                Resources.ExtensionOperatorTitle,
+                Resources.SummaryTitle,
+                DocumentationDisplayFormats.SimpleDeclaration,
+                SymbolDisplayAdditionalMemberOptions.UseOperatorName);
 
             writer.WriteEndDocument(typeSymbol, DocumentationFileKind.Type);
 
@@ -591,9 +613,11 @@ public class DocumentationGenerator
 
         if (EnabledAndSortedTypeParts.Contains(TypeDocumentationParts.Derived))
         {
-            derivedTypes = (Options.IncludeAllDerivedTypes)
-                ? DocumentationModel.GetAllDerivedTypes(typeSymbol).ToImmutableArray()
-                : DocumentationModel.GetDerivedTypes(typeSymbol).ToImmutableArray();
+            derivedTypes = ((Options.IncludeAllDerivedTypes)
+                ? DocumentationModel.GetAllDerivedTypes(typeSymbol)
+                : DocumentationModel.GetDerivedTypes(typeSymbol))
+                .Where(f => !Options.ShouldBeIgnored(f))
+                .ToImmutableArray();
         }
 
         bool includeInherited = typeModel.TypeKind != TypeKind.Interface || Options.IncludeInheritedInterfaceMembers;
@@ -623,7 +647,7 @@ public class DocumentationGenerator
                         IEnumerable<string> names = EnabledAndSortedTypeParts
                             .Where(f => HasContent(f))
                             .OrderBy(f => f, TypePartComparer)
-                            .Select(f => Resources.GetHeading(f));
+                            .SelectMany(f => GetHeadings(f));
 
                         if ((Options.IgnoredTypeParts & TypeDocumentationParts.Content) == 0)
                             writer.WriteContent(names, includeLinkToRoot: true);
@@ -766,7 +790,9 @@ public class DocumentationGenerator
                     }
                     case TypeDocumentationParts.ExtensionMethods:
                     {
+                        writer.WriteExtensionProperties(DocumentationModel.GetExtensionProperties(typeSymbol));
                         writer.WriteExtensionMethods(DocumentationModel.GetExtensionMethods(typeSymbol));
+                        writer.WriteExtensionOperators(DocumentationModel.GetExtensionOperators(typeSymbol));
                         break;
                     }
                     case TypeDocumentationParts.Classes:
@@ -825,6 +851,25 @@ public class DocumentationGenerator
             writer.WriteEndDocument(typeSymbol, DocumentationFileKind.Type);
 
             return CreateResult(writer, DocumentationFileKind.Type, typeSymbol);
+        }
+
+        IEnumerable<string> GetHeadings(TypeDocumentationParts part)
+        {
+            if (part == TypeDocumentationParts.ExtensionMethods)
+            {
+                if (DocumentationModel.GetExtensionProperties(typeSymbol).Any())
+                    yield return Resources.ExtensionPropertiesTitle;
+
+                if (DocumentationModel.GetExtensionMethods(typeSymbol).Any())
+                    yield return Resources.ExtensionMethodsTitle;
+
+                if (DocumentationModel.GetExtensionOperators(typeSymbol).Any())
+                    yield return Resources.ExtensionOperatorsTitle;
+            }
+            else
+            {
+                yield return Resources.GetHeading(part);
+            }
         }
 
         bool HasContent(TypeDocumentationParts part)
@@ -897,7 +942,7 @@ public class DocumentationGenerator
                 }
                 case TypeDocumentationParts.ExtensionMethods:
                 {
-                    return DocumentationModel.GetExtensionMethods(typeSymbol).Any();
+                    return GetHeadings(part).Any();
                 }
                 case TypeDocumentationParts.Classes:
                 {
@@ -935,7 +980,6 @@ public class DocumentationGenerator
     {
         foreach (IGrouping<string, ISymbol> grouping in typeModel
             .GetMembers(Options.IgnoredTypeParts)
-            .Where(s => !Options.ShouldBeIgnoredByLocation(s))
             .GroupBy(s => s.Name))
         {
             using (IEnumerator<ISymbol> en = grouping.GetEnumerator())
@@ -956,13 +1000,19 @@ public class DocumentationGenerator
                             writer.WriteLine();
                         }
 
-                        writer.WriteMemberTitle(symbol, isOverloaded);
+                        string kindName = Resources.GetName(symbol);
+
+                        // member of an extension block can have the same name as a member of a different kind
+                        if (grouping.Any(f => Resources.GetName(f) != kindName))
+                            kindName = Resources.MemberTitle;
+
+                        writer.WriteMemberTitle(symbol, isOverloaded, kindName);
 
                         if ((Options.IgnoredMemberParts & MemberDocumentationParts.Content) == 0)
                             writer.WriteContent(Array.Empty<string>(), includeLinkToRoot: true);
 
                         if ((Options.IgnoredMemberParts & MemberDocumentationParts.ContainingType) == 0)
-                            writer.WriteContainingType(symbol.ContainingType, Resources.ContainingTypeTitle);
+                            writer.WriteContainingType(symbol.GetContainingTypeOutsideExtensionBlock(), Resources.ContainingTypeTitle);
 
                         if ((Options.IgnoredMemberParts & MemberDocumentationParts.ContainingAssembly) == 0)
                             writer.WriteContainingAssembly(symbol.ContainingAssembly, Resources.AssemblyTitle);
@@ -971,13 +1021,15 @@ public class DocumentationGenerator
                         {
                             SymbolDisplayFormat format = DocumentationDisplayFormats.SimpleDeclaration;
 
-                            const SymbolDisplayAdditionalMemberOptions additionalOptions = SymbolDisplayAdditionalMemberOptions.UseItemPropertyName | SymbolDisplayAdditionalMemberOptions.UseOperatorName;
+                            const SymbolDisplayAdditionalMemberOptions additionalOptions = SymbolDisplayAdditionalMemberOptions.UseItemPropertyName
+                                | SymbolDisplayAdditionalMemberOptions.UseOperatorName
+                                | SymbolDisplayAdditionalMemberOptions.IncludeExtensionBlock;
 
                             writer.WriteTable(
                                 grouping,
                                 heading: Resources.OverloadsTitle,
                                 headingLevel: 2,
-                                header1: Resources.GetName(symbol),
+                                header1: kindName,
                                 header2: Resources.SummaryTitle,
                                 format: format,
                                 additionalOptions: additionalOptions);
@@ -1037,12 +1089,26 @@ public class DocumentationGenerator
                     }
                     case MemberDocumentationParts.TypeParameters:
                     {
-                        writer.WriteTypeParameters(symbol.GetTypeParameters());
+                        ImmutableArray<ITypeParameterSymbol> typeParameters = symbol.GetTypeParameters();
+
+                        if (symbol.IsExtensionBlockMember())
+                            typeParameters = symbol.ContainingType.TypeParameters.AddRange(typeParameters);
+
+                        writer.WriteTypeParameters(typeParameters);
                         break;
                     }
                     case MemberDocumentationParts.Parameters:
                     {
-                        writer.WriteParameters(symbol.GetParameters());
+                        ImmutableArray<IParameterSymbol> parameters = symbol.GetParameters();
+
+                        // parameter of the extension block does not have to have a name
+                        if (symbol.IsExtensionBlockMember()
+                            && symbol.ContainingType.ExtensionParameter.Name.Length > 0)
+                        {
+                            parameters = parameters.Insert(0, symbol.ContainingType.ExtensionParameter);
+                        }
+
+                        writer.WriteParameters(parameters);
                         break;
                     }
                     case MemberDocumentationParts.ReturnValue:

@@ -62,6 +62,8 @@ internal sealed class RequiredConfigOptionNotSetAnalyzer : AbstractRequiredConfi
                 Validate(ref context, compilationOptions, options, Flags.UseImplicitOrExplicitObjectCreation, ref flags, DiagnosticRules.UseImplicitOrExplicitObjectCreation, ConfigOptions.ObjectCreationTypeStyle);
                 Validate(ref context, compilationOptions, options, Flags.NormalizeUsageOfInfiniteLoop, ref flags, DiagnosticRules.NormalizeUsageOfInfiniteLoop, ConfigOptions.InfiniteLoopStyle);
                 Validate(ref context, compilationOptions, options, Flags.DocCommentSummaryStyle, ref flags, DiagnosticRules.FormatDocumentationCommentSummary, ConfigOptions.DocCommentSummaryStyle);
+                Validate(ref context, compilationOptions, options, Flags.AddOrRemoveTrailingComma, ref flags, DiagnosticRules.AddOrRemoveTrailingComma, ConfigOptions.TrailingCommaStyle);
+                Validate(ref context, compilationOptions, options, Flags.UseVarOrExplicitType, ref flags, DiagnosticRules.UseVarOrExplicitType, ConfigOptions.UseVar);
             });
         });
     }
@@ -103,20 +105,22 @@ internal sealed class RequiredConfigOptionNotSetAnalyzer : AbstractRequiredConfi
     [Flags]
     private enum Flags
     {
-        None,
-        AddOrRemoveAccessibilityModifiers,
-        AddOrRemoveParenthesesFromConditionInConditionalOperator,
-        ConfigureAwait,
-        DocCommentSummaryStyle,
-        IncludeParenthesesWhenCreatingNewObject,
-        NormalizeFormatOfEnumFlagValue,
-        NormalizeNullCheck,
-        NormalizeUsageOfInfiniteLoop,
-        UseAnonymousFunctionOrMethodGroup,
-        UseBlockBodyOrExpressionBody,
-        UseEmptyStringLiteralOrStringEmpty,
-        UseExplicitlyOrImplicitlyTypedArray,
-        UseHasFlagMethodOrBitwiseOperator,
-        UseImplicitOrExplicitObjectCreation,
+        None = 0,
+        AddOrRemoveAccessibilityModifiers = 1,
+        AddOrRemoveParenthesesFromConditionInConditionalOperator = 1 << 1,
+        AddOrRemoveTrailingComma = 1 << 2,
+        ConfigureAwait = 1 << 3,
+        DocCommentSummaryStyle = 1 << 4,
+        IncludeParenthesesWhenCreatingNewObject = 1 << 5,
+        NormalizeFormatOfEnumFlagValue = 1 << 6,
+        NormalizeNullCheck = 1 << 7,
+        NormalizeUsageOfInfiniteLoop = 1 << 8,
+        UseAnonymousFunctionOrMethodGroup = 1 << 9,
+        UseBlockBodyOrExpressionBody = 1 << 10,
+        UseEmptyStringLiteralOrStringEmpty = 1 << 11,
+        UseExplicitlyOrImplicitlyTypedArray = 1 << 12,
+        UseHasFlagMethodOrBitwiseOperator = 1 << 13,
+        UseImplicitOrExplicitObjectCreation = 1 << 14,
+        UseVarOrExplicitType = 1 << 15,
     }
 }

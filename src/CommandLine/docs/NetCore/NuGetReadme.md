@@ -4,7 +4,7 @@
 
 ## Requirements
 
-.NET SDK 8, 9, 10 or 11.
+.NET SDK 10 or 11.
 
 ## Installation
 
@@ -26,6 +26,16 @@ roslynator analyze
 Fix a project or solution:
 ```shell
 roslynator fix
+```
+
+Enable rules that your code already complies with (saved to `.editorconfig`):
+```shell
+roslynator rules configure
+```
+
+Find problems in the configuration of rules:
+```shell
+roslynator rules audit
 ```
 
 See the [CLI documentation](https://josefpihrt.github.io/docs/roslynator/cli) for the full list of commands.

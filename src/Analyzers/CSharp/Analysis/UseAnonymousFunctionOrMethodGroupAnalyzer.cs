@@ -546,6 +546,9 @@ public sealed class UseAnonymousFunctionOrMethodGroupAnalyzer : BaseDiagnosticAn
         if (methodSymbol is null)
             return;
 
+        if (IsEventHandler(expression, context.SemanticModel, context.CancellationToken))
+            return;
+
         ReportMethodGroup(context, expression);
     }
 
@@ -584,6 +587,9 @@ public sealed class UseAnonymousFunctionOrMethodGroupAnalyzer : BaseDiagnosticAn
         IMethodSymbol methodSymbol = context.SemanticModel.GetMethodSymbol(expression, context.CancellationToken);
 
         if (methodSymbol is null)
+            return;
+
+        if (IsEventHandler(expression, context.SemanticModel, context.CancellationToken))
             return;
 
         ReportMethodGroup(context, expression);
@@ -666,6 +672,9 @@ public sealed class UseAnonymousFunctionOrMethodGroupAnalyzer : BaseDiagnosticAn
         if (methodSymbol is null)
             return;
 
+        if (IsEventHandler(expression, context.SemanticModel, context.CancellationToken))
+            return;
+
         ReportMethodGroup(context, expression);
     }
 
@@ -710,6 +719,24 @@ public sealed class UseAnonymousFunctionOrMethodGroupAnalyzer : BaseDiagnosticAn
         ConvertMethodGroupToAnonymousFunctionAnalysis.IsFixable(simpleMemberAccess, context.SemanticModel, context.CancellationToken);
     }
 #endif
+    // Event handler converted to an anonymous function could not be unsubscribed.
+    private static bool IsEventHandler(ExpressionSyntax expression, SemanticModel semanticModel, CancellationToken cancellationToken)
+    {
+        expression = expression.WalkUpParentheses();
+
+        // c.E += new EventHandler(M)
+        if (expression.Parent is ArgumentSyntax { Parent.Parent: BaseObjectCreationExpressionSyntax objectCreation })
+            expression = objectCreation.WalkUpParentheses();
+
+        // c.E += x switch { 1 => M, _ => M2 }
+        while (expression.Parent is SwitchExpressionArmSyntax { Parent: SwitchExpressionSyntax switchExpression })
+            expression = switchExpression.WalkUpParentheses();
+
+        return expression.Parent is AssignmentExpressionSyntax assignment
+            && assignment.IsKind(SyntaxKind.AddAssignmentExpression, SyntaxKind.SubtractAssignmentExpression)
+            && semanticModel.GetSymbol(assignment.Left, cancellationToken)?.Kind == SymbolKind.Event;
+    }
+
     private static bool ConvertToAnonymousFunction(SyntaxNodeAnalysisContext context)
     {
         return context.PreferAnonymousFunctionOrMethodGroup() == true;

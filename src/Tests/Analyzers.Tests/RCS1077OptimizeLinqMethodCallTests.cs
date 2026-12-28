@@ -1128,38 +1128,6 @@ class C
 ");
     }
 
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
-    public async Task Test_CallConvertAllInsteadOfSelectAndToList_List()
-    {
-        await VerifyDiagnosticAndFixAsync(@"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M()
-    {
-        List<object> x = null;
-
-        List<string> x2 = x.[|Select(f => f.ToString()).ToList()|];
-    }
-}
-", @"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M()
-    {
-        List<object> x = null;
-
-        List<string> x2 = x.ConvertAll(f => f.ToString());
-    }
-}
-");
-    }
-
     [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
     [InlineData("items.FirstOrDefault(_ => true) == null")]
     [InlineData("items.FirstOrDefault(_ => true) is null")]
@@ -1555,204 +1523,45 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
-    public async Task Test_CallConvertAllInsteadOfSelectAndToList_List_SemicolonNotMoved()
+    public async Task TestNoDiagnostic_SelectAndToList_List()
     {
-        await VerifyDiagnosticAndFixAsync(@"
+        await VerifyNoDiagnosticAsync(@"
+using System.Collections.Generic;
+using System.Linq;
+
+class C
+{
+    void M(List<object> items)
+    {
+        List<string> x = items.Select(f => f.ToString()).ToList();
+    }
+}
+");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
+    [InlineData("OrderBy(f => f.Length)")]
+    [InlineData("OrderBy(f => f, default(IComparer<string>))")]
+    [InlineData("OrderByDescending(f => f.Length)")]
+    [InlineData("OrderByDescending(f => f, default(IComparer<string>))")]
+    public async Task TestNoDiagnostic_OrderByAndWhereWithIndex(string orderBy)
+    {
+        await VerifyNoDiagnosticAsync($@"
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
 class C
-{
-    void M(Action<Func<object>> action, List<object> items)
-    {
-        action(() =>
-        {
-            List<string> x = items
-                .[|Select(f => f.ToString())
-                .ToList()|];
+{{
+    void M()
+    {{
+        IEnumerable<string> x = null;
+        Func<string, int, bool> predicate = null;
 
-            return x;
-        });
-    }
-}
-", @"
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(Action<Func<object>> action, List<object> items)
-    {
-        action(() =>
-        {
-            List<string> x = items
-                .ConvertAll(f => f.ToString());
-
-            return x;
-        });
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
-    public async Task Test_CallConvertAllInsteadOfSelectAndToList_PreservesCommentInRemovedSegment()
-    {
-        await VerifyDiagnosticAndFixAsync(@"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        var x = items
-            .[|Select(f => f.ToString())
-            /* comment in removed segment */.ToList()|];
-    }
-}
-", @"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        var x = items
-            .ConvertAll(f => f.ToString())/* comment in removed segment */;
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
-    public async Task Test_CallConvertAllInsteadOfSelectAndToList_PreservesTrailingCommentAfterStatement()
-    {
-        await VerifyDiagnosticAndFixAsync(@"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        var x = items
-            .[|Select(f => f.ToString())
-            .ToList()|]; // trailing comment
-    }
-}
-", @"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        var x = items
-            .ConvertAll(f => f.ToString()); // trailing comment
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
-    public async Task Test_CallConvertAllInsteadOfSelectAndToList_IReadOnlyList()
-    {
-        await VerifyDiagnosticAndFixAsync(@"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        IReadOnlyList<string> x = items
-            .[|Select(f => f.ToString())
-            .ToList()|];
-    }
-}
-", @"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        IReadOnlyList<string> x = items
-            .ConvertAll(f => f.ToString());
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
-    public async Task Test_CallConvertAllInsteadOfSelectAndToList_PreservesSingleLineCommentInRemovedSegment()
-    {
-        await VerifyDiagnosticAndFixAsync(@"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        var x = items
-            .[|Select(f => f.ToString()) // keep this
-            .ToList()|];
-    }
-}
-", @"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        var x = items
-            .ConvertAll(f => f.ToString()) // keep this
-            ;
-    }
-}
-");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.OptimizeLinqMethodCall)]
-    public async Task Test_CallConvertAllInsteadOfSelectAndToList_PreservesMultipleCommentsInRemovedSegment()
-    {
-        await VerifyDiagnosticAndFixAsync(@"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        var x = items
-            .[|Select(f => f.ToString()) // first
-            // second
-            /* third */.ToList()|];
-    }
-}
-", @"
-using System.Collections.Generic;
-using System.Linq;
-
-class C
-{
-    void M(List<object> items)
-    {
-        var x = items
-            .ConvertAll(f => f.ToString()) // first
-            // second
-            /* third */;
-    }
-}
+        x = x.{orderBy}.Where((_, i) => i > 0);
+        x = x.{orderBy}.Where(predicate);
+    }}
+}}
 ");
     }
 }

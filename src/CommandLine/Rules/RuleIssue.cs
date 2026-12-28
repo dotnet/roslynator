@@ -12,12 +12,17 @@ internal sealed record RuleIssue(
     int? LineIndex = null)
 {
     /// <summary>
+    /// Id of the other rule if the issue is a conflict of two rules.
+    /// </summary>
+    public string ConflictingRuleId { get; init; }
+
+    /// <summary>
     /// Edits that fix the issue. It is empty if the issue cannot be fixed without analyzing source code.
     /// </summary>
     public ImmutableArray<ConfigFileEdit> Edits { get; init; } = [];
 
     /// <summary>
-    /// Indicates that a severity of a rule has not been decided. It is not a problem in the existing configuration.
+    /// Indicates that a severity or a required option of a rule has not been decided. It is not a problem in the existing configuration.
     /// </summary>
-    public bool IsUndecided => Kind is RuleIssueKind.PartiallyConfiguredRule or RuleIssueKind.UndecidedRule;
+    public bool IsUndecided => Kind is RuleIssueKind.UndecidedOption or RuleIssueKind.PartiallyConfiguredRule or RuleIssueKind.UndecidedRule;
 }

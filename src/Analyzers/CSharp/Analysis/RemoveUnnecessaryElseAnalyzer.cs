@@ -56,6 +56,9 @@ public sealed class RemoveUnnecessaryElseAnalyzer : BaseDiagnosticAnalyzer
         if (!ifStatement.IsTopmostIf())
             return false;
 
+        if (ifStatement.IsParentKind(SyntaxKind.GlobalStatement))
+            return false;
+
         StatementSyntax ifStatementStatement = ifStatement.Statement;
 
         if (ifStatementStatement is not BlockSyntax ifBlock)

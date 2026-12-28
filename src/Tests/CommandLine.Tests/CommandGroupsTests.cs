@@ -8,6 +8,7 @@ public static class CommandGroupsTests
 {
     [Theory]
     [InlineData("rules audit a.sln --fix", "rules audit|a.sln|--fix")]
+    [InlineData("rules configure a.sln --mode all", "rules configure|a.sln|--mode|all")]
     [InlineData("help rules audit", "help|rules audit")]
     [InlineData("rules", "rules")]
     [InlineData("rules --help", "rules|--help")]

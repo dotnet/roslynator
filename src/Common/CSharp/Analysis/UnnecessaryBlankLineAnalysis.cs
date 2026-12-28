@@ -21,6 +21,9 @@ internal abstract class UnnecessaryBlankLineAnalysis
         context.RegisterSyntaxNodeAction(f => AnalyzeRecordDeclaration(f), SyntaxKind.RecordDeclaration);
 #endif
         context.RegisterSyntaxNodeAction(f => AnalyzeInterfaceDeclaration(f), SyntaxKind.InterfaceDeclaration);
+#if ROSLYN_5_0
+        context.RegisterSyntaxNodeAction(f => AnalyzeExtensionBlockDeclaration(f), SyntaxKind.ExtensionBlockDeclaration);
+#endif
         context.RegisterSyntaxNodeAction(f => AnalyzeEnumDeclaration(f), SyntaxKind.EnumDeclaration);
         context.RegisterSyntaxNodeAction(f => AnalyzeNamespaceDeclaration(f), SyntaxKind.NamespaceDeclaration);
         context.RegisterSyntaxNodeAction(f => AnalyzeTryStatement(f), SyntaxKind.TryStatement);
@@ -91,6 +94,19 @@ internal abstract class UnnecessaryBlankLineAnalysis
             interfaceDeclaration.CloseBraceToken);
     }
 
+#if ROSLYN_5_0
+    private void AnalyzeExtensionBlockDeclaration(SyntaxNodeAnalysisContext context)
+    {
+        var extensionBlock = (ExtensionBlockDeclarationSyntax)context.Node;
+
+        AnalyzeDeclaration(
+            context,
+            extensionBlock.Members,
+            extensionBlock.OpenBraceToken,
+            extensionBlock.CloseBraceToken);
+    }
+
+#endif
     private void AnalyzeEnumDeclaration(SyntaxNodeAnalysisContext context)
     {
         var enumDeclaration = (EnumDeclarationSyntax)context.Node;

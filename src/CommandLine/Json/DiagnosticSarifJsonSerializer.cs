@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using Roslynator.CommandLine.Sarif;
@@ -67,7 +66,7 @@ internal static class DiagnosticSarifJsonSerializer
             run.Results.Add(new Result()
             {
                 RuleId = diagnostic.Descriptor.Id,
-                Message = new Message() { Text = diagnostic.Descriptor.Title.ToString(formatProvider) },
+                Message = new Message() { Text = diagnostic.GetMessageOrTitle(formatProvider) },
                 Level = GetLevel(diagnostic.Severity),
                 Locations = locations,
             });
@@ -97,7 +96,7 @@ internal static class DiagnosticSarifJsonSerializer
         rootObject.Runs = new Run[] { run };
         string report = JsonConvert.SerializeObject(rootObject, _jsonSerializerSettings);
 
-        File.WriteAllText(filePath, report, Encoding.UTF8);
+        File.WriteAllText(filePath, report, Encodings.UTF8NoBom);
     }
 
     private static string GetLevel(Microsoft.CodeAnalysis.DiagnosticSeverity severity)

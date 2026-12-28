@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\Core\IsExternalInit.cs" Link="IsExternalInit.cs" />
+    <Compile Include="..\Core\IsExternalInit.cs" Link="IsExternalInit.cs" />
   </ItemGroup>
 
 </Project>

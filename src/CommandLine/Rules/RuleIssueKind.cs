@@ -4,13 +4,15 @@ namespace Roslynator.CommandLine.Rules;
 
 internal enum RuleIssueKind
 {
-    RemovedRule,
+    RuleWithoutAnalyzer,
     DuplicateKey,
     EntryOutsideSection,
+    InvalidSeverity,
     InvalidOptionValue,
     IneffectiveOption,
     MissingRequiredOption,
     ConflictingRules,
+    UndecidedOption,
     PartiallyConfiguredRule,
     UndecidedRule,
 }

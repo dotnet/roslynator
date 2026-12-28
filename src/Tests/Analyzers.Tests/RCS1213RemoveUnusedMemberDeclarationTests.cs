@@ -471,4 +471,178 @@ internal struct InlineBuffer
 }
 ");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task Test_ExtensionBlock_Method()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+public static class E
+{
+    extension(string s)
+    {
+        public int M() => s.Length;
+
+        private int [|P|]() => s.Length;
+    }
+}
+""", """
+public static class E
+{
+    extension(string s)
+    {
+        public int M() => s.Length;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task Test_ExtensionBlock_Property()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+public static class E
+{
+    extension(string s)
+    {
+        public int M() => s.Length;
+
+        private int [|P|] => s.Length;
+    }
+}
+""", """
+public static class E
+{
+    extension(string s)
+    {
+        public int M() => s.Length;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task Test_ExtensionBlock_RecursiveMethod()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+public static class E
+{
+    extension(string s)
+    {
+        public int M() => s.Length;
+
+        private int [|P|](bool f) => (f) ? s.P(false) : E.P(s, true);
+    }
+}
+""", """
+public static class E
+{
+    extension(string s)
+    {
+        public int M() => s.Length;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task TestNoDiagnostic_ExtensionBlock()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System;
+using System.Collections.Generic;
+
+public static class E
+{
+    extension(string s)
+    {
+        private int Instance() => s.Length;
+
+        private int Property => s.Length;
+
+        private static int Static() => 0;
+
+        private int Implementation() => s.Length;
+
+        private int ImplementationWithoutType() => s.Length;
+
+        private int MethodGroup() => s.Length;
+
+        private int Generic<T>(T value) => s.Length;
+
+        public int M() => s.Instance() + s.Property + string.Static();
+    }
+
+    extension<T>(IEnumerable<T> items)
+    {
+        private int GenericBlock() => 0;
+
+        private int GenericBlockProperty => 0;
+
+        private int GenericBlockImplementation() => 0;
+    }
+
+    public static int M2(string s) => E.Implementation(s) + ImplementationWithoutType(s) + s.Generic<int>(1);
+
+    public static Func<string, int> M3() => E.MethodGroup;
+
+    public static int M4(List<int> x) => x.GenericBlock() + x.GenericBlockProperty + E.GenericBlockImplementation(x);
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task TestNoDiagnostic_MemberUsedInExtensionBlock()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System.Collections.Generic;
+
+public static class E
+{
+    private const int C = 1;
+
+    private static int M(string s) => s.Length;
+
+    extension<T>(IEnumerable<T> items) where T : class
+    {
+        public int M2(string s) => M(s) + C;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task Test_ExtensionBlock_NameOf_ContainingClassIsReceiver()
+    {
+        await VerifyDiagnosticAsync("""
+public static class E
+{
+    extension(object)
+    {
+        private static int P(int x) => x;
+
+        private static int [|Unused|]() => 1;
+    }
+
+    public static string M() => nameof(E.P);
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.RemoveUnusedMemberDeclaration)]
+    public async Task TestNoDiagnostic_ExtensionBlock_NameOf()
+    {
+        await VerifyNoDiagnosticAsync("""
+public static class E
+{
+    extension(string s)
+    {
+        private int P() => s.Length;
+    }
+
+    public static string M() => nameof(E.P);
+}
+""");
+    }
+#endif
 }

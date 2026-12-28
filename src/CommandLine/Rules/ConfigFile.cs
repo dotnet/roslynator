@@ -29,10 +29,14 @@ internal sealed class ConfigFile
 
     private readonly ImmutableArray<string> _lines;
 
-    private ConfigFile(string path, ImmutableArray<string> lines, ImmutableArray<ConfigEntry> entries)
+    // Name and index of a line for each section header
+    private readonly ImmutableArray<(string Name, int LineIndex)> _headers;
+
+    private ConfigFile(string path, ImmutableArray<string> lines, ImmutableArray<(string Name, int LineIndex)> headers, ImmutableArray<ConfigEntry> entries)
     {
         Path = path;
         _lines = lines;
+        _headers = headers;
         Entries = entries;
         IsRoot = HasGlobalProperty("root");
 
@@ -61,10 +65,16 @@ internal sealed class ConfigFile
             && string.Equals(f.Value, "true", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Determines whether the entry is ignored because it is not in a section.
+    /// </summary>
+    public bool IsOutsideSection(ConfigEntry entry) => entry.Section.Length == 0 && !IsGlobal;
+
     public static ConfigFile Parse(string path, string text)
     {
         ImmutableArray<string> lines = _lineRegex.Matches(text).Cast<Match>().Select(f => f.Value).ToImmutableArray();
         ImmutableArray<ConfigEntry>.Builder entries = ImmutableArray.CreateBuilder<ConfigEntry>();
+        ImmutableArray<(string, int)>.Builder headers = ImmutableArray.CreateBuilder<(string, int)>();
         var section = "";
 
         for (int i = 0; i < lines.Length; i++)
@@ -84,6 +94,7 @@ internal sealed class ConfigFile
             if (match.Success)
             {
                 section = match.Groups[1].Value;
+                headers.Add((section, i));
                 continue;
             }
 
@@ -103,77 +114,186 @@ internal sealed class ConfigFile
             }
         }
 
-        return new ConfigFile(path, lines, entries.ToImmutable());
+        return new ConfigFile(path, lines, headers.ToImmutable(), entries.ToImmutable());
     }
 
     public string ApplyEdits(IEnumerable<ConfigFileEdit> edits)
     {
-        var removedLines = new HashSet<int>();
-        var insertions = new SortedDictionary<int, SortedSet<string>>();
+        string newLine = GetNewLine();
+        var changedLines = new Dictionary<int, string>();
+        var insertions = new Dictionary<int, List<ConfigFileEdit>>();
+        var newSections = new List<string>();
 
-        foreach (ConfigFileEdit edit in edits)
+        foreach (ConfigFileEdit edit in edits.Distinct())
         {
-            if (edit.EnabledRuleId is null)
+            if (edit.LineIndex is not null)
             {
-                removedLines.Add(edit.LineIndex);
+                int lineIndex = edit.LineIndex.Value;
+
+                if (edit.Value is null)
+                {
+                    changedLines[lineIndex] = "";
+                }
+                else if (!changedLines.ContainsKey(lineIndex))
+                {
+                    changedLines[lineIndex] = ReplaceValue(_lines[lineIndex], edit.Value);
+                }
+            }
+            else if (edit.Section.Length > 0
+                && !_headers.Any(f => f.Name == edit.Section))
+            {
+                if (!newSections.Contains(edit.Section))
+                    newSections.Add(edit.Section);
             }
             else
             {
                 int index = GetInsertionLine(edit);
 
-                if (!insertions.TryGetValue(index, out SortedSet<string> ids))
+                if (!insertions.TryGetValue(index, out List<ConfigFileEdit> entries))
                 {
-                    ids = new SortedSet<string>(StringComparer.Ordinal);
-                    insertions[index] = ids;
+                    entries = new List<ConfigFileEdit>();
+                    insertions[index] = entries;
                 }
 
-                ids.Add(edit.EnabledRuleId);
+                entries.Add(edit);
             }
         }
 
-        string newLine = GetNewLine();
+        int newSectionIndex = GetNewSectionLine();
         var sb = new StringBuilder();
 
-        for (int i = 0; i < _lines.Length; i++)
+        for (int i = -1; i < _lines.Length; i++)
         {
-            if (!removedLines.Contains(i))
-                sb.Append(_lines[i]);
+            if (i >= 0)
+                sb.Append((changedLines.TryGetValue(i, out string changedLine)) ? changedLine : _lines[i]);
 
-            if (insertions.TryGetValue(i, out SortedSet<string> ids))
+            if (insertions.TryGetValue(i, out List<ConfigFileEdit> entries))
             {
-                bool endsWithNewLine = sb.Length == 0 || sb[sb.Length - 1] is '\r' or '\n';
+                bool endsWithNewLine = EndsWithNewLine(sb);
 
-                foreach (string id in ids)
+                foreach (string entry in GetSortedEntries(entries))
                 {
                     if (!endsWithNewLine)
                         sb.Append(newLine);
 
-                    sb.Append($"dotnet_diagnostic.{id}.severity = suggestion");
+                    sb.Append(entry);
 
                     if (endsWithNewLine)
                         sb.Append(newLine);
                 }
             }
+
+            if (i == newSectionIndex)
+            {
+                foreach (string section in newSections)
+                    AppendSection(section);
+            }
         }
 
         return sb.ToString();
+
+        void AppendSection(string section)
+        {
+            bool isLast = newSectionIndex == _lines.Length - 1;
+
+            if (isLast
+                && sb.Length > 0)
+            {
+                if (!EndsWithNewLine(sb))
+                    sb.Append(newLine);
+
+                sb.Append(newLine);
+            }
+
+            sb.Append($"[{section}]").Append(newLine);
+
+            foreach (string entry in GetSortedEntries(edits.Where(f => f.Section == section).Distinct()))
+                sb.Append(entry).Append(newLine);
+
+            if (!isLast)
+                sb.Append(newLine);
+        }
     }
 
-    // Keeps severities together and sorted by id. If there are no severities in the section, the new one is placed after the option.
+    private static bool EndsWithNewLine(StringBuilder sb)
+    {
+        return sb.Length == 0 || sb[sb.Length - 1] is '\r' or '\n';
+    }
+
+    // Options are placed before severities
+    private static IEnumerable<string> GetSortedEntries(IEnumerable<ConfigFileEdit> edits)
+    {
+        return edits
+            .OrderBy(f => f.RuleId is not null)
+            .ThenBy(f => f.Key, StringComparer.Ordinal)
+            .Select(f => $"{f.Key} = {f.Value}");
+    }
+
+    private static string ReplaceValue(string line, string value)
+    {
+        Group group = _propertyRegex.Match(line.TrimEnd('\r', '\n')).Groups[2];
+
+        return line.Remove(group.Index, group.Length).Insert(group.Index, value);
+    }
+
+    // Returns index of a line after which the entry is placed. Severities are kept together and sorted by id, the same applies to options.
     private int GetInsertionLine(ConfigFileEdit edit)
     {
-        string section = Entries.First(f => f.LineIndex == edit.LineIndex).Section;
+        List<ConfigEntry> entries = Entries.Where(f => f.Section == edit.Section).ToList();
 
-        ConfigEntry previousEntry = Entries
-            .Where(f => f.Section == section
-                && f.RuleId is not null
-                && RoslynatorRules.IsRoslynatorId(f.RuleId)
-                && string.CompareOrdinal(f.RuleId, edit.EnabledRuleId) < 0)
-            .OrderBy(f => f.RuleId, StringComparer.Ordinal)
+        if (entries.Count == 0)
+            return (edit.Section.Length > 0) ? _headers.Last(f => f.Name == edit.Section).LineIndex : -1;
+
+        List<ConfigEntry> severities = entries.Where(f => f.RuleId is not null && RoslynatorRules.IsRoslynatorId(f.RuleId)).ToList();
+        List<ConfigEntry> siblings = severities;
+        string key = edit.Key.ToLowerInvariant();
+
+        if (edit.RuleId is null)
+            siblings = entries.Where(f => f.Key.StartsWith("roslynator_", StringComparison.Ordinal)).ToList();
+
+        ConfigEntry previousEntry = siblings
+            .Where(f => string.CompareOrdinal(f.Key, key) < 0)
+            .OrderBy(f => f.Key, StringComparer.Ordinal)
             .ThenBy(f => f.LineIndex)
             .LastOrDefault();
 
-        return previousEntry?.LineIndex ?? edit.LineIndex;
+        if (previousEntry is not null)
+            return previousEntry.LineIndex;
+
+        ConfigEntry nextEntry = siblings.FirstOrDefault() ?? severities.FirstOrDefault();
+
+        return (nextEntry is not null)
+            ? GetLineBeforeComments(nextEntry.LineIndex)
+            : entries[entries.Count - 1].LineIndex;
+    }
+
+    // The last matching section wins, so a new section is placed before the existing ones that configure analyzers. It must not override them.
+    private int GetNewSectionLine()
+    {
+        foreach ((string name, int lineIndex) in _headers)
+        {
+            if (Entries.Any(f => f.Section == name
+                && (f.Key.StartsWith("roslynator_", StringComparison.Ordinal) || f.Key.StartsWith("dotnet_", StringComparison.Ordinal))))
+            {
+                return GetLineBeforeComments(lineIndex);
+            }
+        }
+
+        return _lines.Length - 1;
+    }
+
+    // Comments above a line belong to it
+    private int GetLineBeforeComments(int lineIndex)
+    {
+        int index = lineIndex - 1;
+
+        while (index >= 0
+            && _lines[index].TrimStart().FirstOrDefault() is '#' or ';')
+        {
+            index--;
+        }
+
+        return index;
     }
 
     private string GetNewLine()
@@ -191,11 +311,65 @@ internal sealed class ConfigFile
         };
     }
 
-    public static void Update(string path, IEnumerable<ConfigFileEdit> edits)
+    /// <summary>
+    /// Applies edits to a file on a disk.
+    /// </summary>
+    /// <param name="path">Path to the file.</param>
+    /// <param name="edits">Edits to apply.</param>
+    /// <param name="original">Content the edits are based on.</param>
+    public static void Update(string path, IEnumerable<ConfigFileEdit> edits, ConfigFile original)
+    {
+        try
+        {
+            ConfigFile file = ReadUnchanged(path, original, out Encoding encoding);
+
+            File.WriteAllText(path, file.ApplyEdits(edits), encoding);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UserErrorException($"Cannot update file '{path}': {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Throws an exception if a file on a disk differs from the content that was used to create edits.
+    /// </summary>
+    public static void VerifyNotChanged(string path, ConfigFile original)
+    {
+        try
+        {
+            ReadUnchanged(path, original, out _);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UserErrorException($"Cannot read file '{path}': {ex.Message}", ex);
+        }
+    }
+
+    // Edits refer to lines of the original file and they were verified against its content.
+    private static ConfigFile ReadUnchanged(string path, ConfigFile original, out Encoding encoding)
+    {
+        ConfigFile file = Parse(path, ReadText(path, out encoding));
+
+        if (!file.HasSameContent(original))
+        {
+            throw new UserErrorException($"File '{path}' was changed while the command was running so it was not updated. Run the command again.");
+        }
+
+        return file;
+    }
+
+    // Other than ASCII characters are ignored because the original file could be decoded with a different encoding.
+    private bool HasSameContent(ConfigFile other)
+    {
+        return _lines.Select(f => GetAscii(f)).SequenceEqual(other._lines.Select(f => GetAscii(f)));
+
+        static string GetAscii(string line) => string.Concat(line.Where(f => f <= '\u007F'));
+    }
+
+    private static string ReadText(string path, out Encoding encoding)
     {
         byte[] bytes = File.ReadAllBytes(path);
-        string text;
-        Encoding encoding;
 
         using (var stream = new MemoryStream(bytes))
             encoding = EncodingHelpers.DetectEncoding(stream);
@@ -203,22 +377,18 @@ internal sealed class ConfigFile
         if (encoding is not null)
         {
             int preambleLength = encoding.GetPreamble().Length;
-            text = encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
-        }
-        else
-        {
-            try
-            {
-                encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-                text = encoding.GetString(bytes);
-            }
-            catch (DecoderFallbackException)
-            {
-                encoding = _fallbackEncoding;
-                text = encoding.GetString(bytes);
-            }
+            return encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
         }
 
-        File.WriteAllText(path, Parse(path, text).ApplyEdits(edits), encoding);
+        try
+        {
+            encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+            return encoding.GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            encoding = _fallbackEncoding;
+            return encoding.GetString(bytes);
+        }
     }
 }

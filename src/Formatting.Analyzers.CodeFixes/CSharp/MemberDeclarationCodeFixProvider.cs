@@ -79,6 +79,10 @@ public sealed class MemberDeclarationCodeFixProvider : BaseCodeFixProvider
                     return interfaceDeclaration.WithCloseBraceToken(interfaceDeclaration.CloseBraceToken.AppendEndOfLineToLeadingTrivia());
                 case RecordDeclarationSyntax recordDeclaration:
                     return recordDeclaration.WithCloseBraceToken(recordDeclaration.CloseBraceToken.AppendEndOfLineToLeadingTrivia());
+#if ROSLYN_5_0
+                case ExtensionBlockDeclarationSyntax extensionBlock:
+                    return extensionBlock.WithCloseBraceToken(extensionBlock.CloseBraceToken.AppendEndOfLineToLeadingTrivia());
+#endif
                 default:
                     throw new InvalidOperationException();
             }

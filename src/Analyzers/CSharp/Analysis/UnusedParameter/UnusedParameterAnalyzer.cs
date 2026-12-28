@@ -104,6 +104,9 @@ public sealed class UnusedParameterAnalyzer : BaseDiagnosticAnalyzer
         if (!methodDeclaration.IsParentKind(
             SyntaxKind.ClassDeclaration,
             SyntaxKind.StructDeclaration,
+#if ROSLYN_5_0
+            SyntaxKind.ExtensionBlockDeclaration,
+#endif
 #if ROSLYN_4_0
             SyntaxKind.RecordStructDeclaration,
 #endif

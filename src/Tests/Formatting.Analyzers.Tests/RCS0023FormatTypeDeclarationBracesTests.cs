@@ -56,4 +56,39 @@ class C
 class C;
 ");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FormatTypeDeclarationBraces)]
+    public async Task Test_ExtensionBlock()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+static class E
+{
+    extension(string s)
+    [|{|] }
+}
+", @"
+static class E
+{
+    extension(string s)
+    {
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FormatTypeDeclarationBraces)]
+    public async Task TestNoDiagnostic_ExtensionBlock()
+    {
+        await VerifyNoDiagnosticAsync(@"
+static class E
+{
+    extension(string s)
+    {
+        public int P => 1;
+    }
+}
+");
+    }
+#endif
 }

@@ -414,4 +414,210 @@ internal struct InlineBuffer
 }
 ");
     }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("_f.Inc()")]
+    [InlineData("this._f.Inc()")]
+    [InlineData("(_f).Inc()")]
+    [InlineData("other?._f.Inc()")]
+    public async Task TestNoDiagnostic_RefExtensionMethodReceiver(string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+static class E
+{
+    public static void Inc(this ref int value) { value++; }
+}
+
+class C
+{
+    private int _f = 1;
+
+    int M(C other)
+    {
+        {{expression}};
+        return _f;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    public async Task Test_RefExtensionMethodReceiver_Constructor()
+    {
+        await VerifyDiagnosticAsync("""
+static class E
+{
+    public static void Inc(this ref int value) { value++; }
+}
+
+class C
+{
+    [|private int _f = 1;|]
+
+    public C()
+    {
+        _f.Inc();
+        this._f.Inc();
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("this int")]
+    [InlineData("this in int")]
+    public async Task Test_ExtensionMethodReceiver_NotRef(string parameter)
+    {
+        await VerifyDiagnosticAsync($$"""
+static class E
+{
+    public static int Get({{parameter}} value) => value;
+}
+
+class C
+{
+    [|private int _f = 1;|]
+
+    int M() => _f.Get() + this._f.Get();
+}
+""");
+    }
+
+#if ROSLYN_5_0
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("_f.Inc()")]
+    [InlineData("_f.IncP")]
+    public async Task TestNoDiagnostic_RefExtensionBlockReceiver(string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+static class E
+{
+    extension(ref int value)
+    {
+        public int Inc() { value++; return value; }
+
+        public int IncP { get { value++; return value; } }
+    }
+}
+
+class C
+{
+    private int _f = 1;
+
+    int M()
+    {
+        return {{expression}};
+    }
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("int")]
+    [InlineData("in int")]
+    public async Task Test_ExtensionBlockReceiver_NotRef(string parameter)
+    {
+        await VerifyDiagnosticAsync($$"""
+static class E
+{
+    extension({{parameter}} value)
+    {
+        public int Get() => value;
+
+        public int P => value;
+    }
+}
+
+class C
+{
+    [|private int _f = 1;|]
+
+    int M() => _f.Get() + this._f.P;
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("int", "_f.P = 1")]
+    [InlineData("in int", "this._f.P++")]
+    public async Task TestNoDiagnostic_ExtensionBlockReceiver_PropertyAssignment(string parameter, string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+static class E
+{
+    extension({{parameter}} i)
+    {
+        public int P { get => i; set { } }
+    }
+}
+
+class C
+{
+    private int _f = 1;
+
+    void M()
+    {
+        {{expression}};
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    public async Task Test_ExtensionBlockReceiver_PropertyAssignment()
+    {
+        await VerifyDiagnosticAsync("""
+static class E
+{
+    extension(int i)
+    {
+        public int P { get => i; set { } }
+    }
+
+    extension(string s)
+    {
+        public int P2 { get => s.Length; set { } }
+    }
+}
+
+class C
+{
+    [|private int _f = 1;|]
+    [|private string _s = "";|]
+
+    public C()
+    {
+        _f.P = 1;
+    }
+
+    void M()
+    {
+        _s.P2 = 1;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    public async Task TestNoDiagnostic_NullConditionalAssignment()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    private int _f = 1;
+
+    public C()
+    {
+    }
+
+    public C(C other)
+    {
+        other?._f = 2;
+    }
+
+    int M() => _f;
+}
+""");
+    }
+#endif
 }

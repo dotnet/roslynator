@@ -587,4 +587,25 @@ static class ConfigureAwaitExtensions
 }
 ", equivalenceKey: EquivalenceKey.Create(RefactoringId));
     }
+
+    [Theory, Trait(Traits.Refactoring, RefactoringIdentifiers.RemoveAsyncAwait)]
+    [InlineData("await foreach (var item in items) { }")]
+    [InlineData("await using (disposable) { }")]
+    public async Task TestNoRefactoring_AwaitForEachOrAwaitUsing(string statement)
+    {
+        await VerifyNoRefactoringAsync($$"""
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+class C
+{
+    [||]async Task<int> M(IAsyncEnumerable<int> items, IAsyncDisposable disposable)
+    {
+        {{statement}}
+        return await Task.FromResult(1);
+    }
+}
+""", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
 }

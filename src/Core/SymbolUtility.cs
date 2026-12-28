@@ -314,24 +314,6 @@ internal static class SymbolUtility
         return IsLinqExtensionOfIEnumerableOfTWithPredicate(methodSymbol, "Where", parameterCount: 2, allowImmutableArrayExtension: allowImmutableArrayExtension);
     }
 
-    internal static bool IsLinqWhereWithIndex(IMethodSymbol methodSymbol)
-    {
-        if (!IsLinqExtensionOfIEnumerableOfT(methodSymbol, "Where", parameterCount: 2, allowImmutableArrayExtension: false))
-            return false;
-
-        ITypeSymbol typeSymbol = methodSymbol.Parameters[1].Type;
-
-        if (!typeSymbol.HasMetadataName(MetadataNames.System_Func_T3))
-            return false;
-
-        ImmutableArray<ITypeSymbol> typeArguments = ((INamedTypeSymbol)typeSymbol).TypeArguments;
-
-        return typeArguments.Length == 3
-            && SymbolEqualityComparer.Default.Equals(typeArguments[0], methodSymbol.TypeArguments[0])
-            && typeArguments[1].SpecialType == SpecialType.System_Int32
-            && typeArguments[2].SpecialType == SpecialType.System_Boolean;
-    }
-
     internal static bool IsLinqSelect(IMethodSymbol methodSymbol, bool allowImmutableArrayExtension = false)
     {
         if (methodSymbol.DeclaredAccessibility != Accessibility.Public)
@@ -551,6 +533,9 @@ internal static class SymbolUtility
     // https://docs.microsoft.com/cs-cz/dotnet/csharp/programming-guide/main-and-command-args/
     public static bool CanBeEntryPoint(IMethodSymbol methodSymbol)
     {
+        if (methodSymbol.Name == WellKnownMemberNames.TopLevelStatementsEntryPointMethodName)
+            return true;
+
         if (methodSymbol.IsStatic
             && string.Equals(methodSymbol.Name, "Main", StringComparison.Ordinal)
             && methodSymbol.ContainingType?.TypeKind.Is(TypeKind.Class, TypeKind.Struct) == true

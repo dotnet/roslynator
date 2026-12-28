@@ -135,6 +135,45 @@ class C
 ", source, expected);
     }
 
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
+    [InlineData("int? x = [||];", "n != null ? n : 0", "n ?? 0")]
+    [InlineData("var x = [||];", "n.HasValue ? n : 0", "n ?? 0")]
+    [InlineData("int? x = [||];", "n.HasValue ? n : default", "n ?? default(int?)")]
+    [InlineData("int? x = [||];", "s.HasValue ? s : n", "(int?)s ?? n")]
+    [InlineData("long? x = [||];", "n.HasValue ? n : u", "(long?)n ?? u")]
+    [InlineData("string? x = [||];", "a != null ? a : null", "a ?? null")]
+    [InlineData("object? x = [||];", "a != null ? a : o", "(object?)a ?? o")]
+    public async Task Test_NullableEnabled(string statement, string source, string expected)
+    {
+        await VerifyDiagnosticAndFixAsync($$"""
+#nullable enable
+
+class C
+{
+    void M(int? n, short? s, uint u, string? a, object? o)
+    {
+        {{statement}}
+    }
+}
+""", source, expected);
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
+    public async Task Test_NullableValueType_DefaultLiteral()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+    int? M(int? n) => [|n.HasValue ? n : default|];
+}
+", @"
+class C
+{
+    int? M(int? n) => n ?? default(int?);
+}
+");
+    }
+
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
     public async Task TestNoDiagnostic()
     {

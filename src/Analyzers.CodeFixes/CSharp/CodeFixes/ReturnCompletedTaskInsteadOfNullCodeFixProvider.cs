@@ -70,6 +70,7 @@ public sealed class ReturnCompletedTaskInsteadOfNullCodeFixProvider : BaseCodeFi
         TypeSyntax taskType = typeSymbol
             .BaseTypesAndSelf()
             .First(f => f.HasMetadataName(MetadataNames.System_Threading_Tasks_Task))
+            .WithNullableAnnotation(NullableAnnotation.NotAnnotated)
             .ToTypeSyntax()
             .WithSimplifierAnnotation();
 

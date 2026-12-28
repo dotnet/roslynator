@@ -276,6 +276,15 @@ internal static class SymbolExtensions
             }
         }
 
+        if ((additionalOptions & SymbolDisplayAdditionalMemberOptions.IncludeExtensionBlock) != 0
+            && symbol.IsExtensionBlockMember())
+        {
+            parts = symbol.ContainingType
+                .GetExtensionBlockDisplayParts(format)
+                .Add(SymbolDisplayPartFactory.Punctuation("."))
+                .AddRange(parts);
+        }
+
         return parts;
     }
 
@@ -326,6 +335,29 @@ internal static class SymbolExtensions
         return (attributes is not null)
             ? attributes.ToImmutableArray()
             : ImmutableArray<AttributeInfo>.Empty;
+    }
+
+    /// <summary>
+    /// Unlike <see cref="FileSystemFilter.IsMatch(ISymbol)"/>, a symbol declared in multiple files (partial type) is excluded only if all of the files are excluded.
+    /// </summary>
+    public static bool ExcludesAllLocations(this FileSystemFilter filter, ISymbol symbol)
+    {
+        var isExcluded = false;
+
+        foreach (Location location in symbol.Locations)
+        {
+            SyntaxTree tree = location.SourceTree;
+
+            if (tree is not null)
+            {
+                if (filter.IsMatch(tree.FilePath))
+                    return false;
+
+                isExcluded = true;
+            }
+        }
+
+        return isExcluded;
     }
 
     public static IEnumerable<ISymbol> GetExplicitImplementations(this INamedTypeSymbol typeSymbol, bool includeAccessors = false)

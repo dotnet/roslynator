@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Xml.Linq;
@@ -350,7 +351,7 @@ public abstract class DocumentationWriter : IDisposable
         WriteSpace();
     }
 
-    internal void WriteMemberTitle(ISymbol symbol, bool isOverloaded)
+    internal void WriteMemberTitle(ISymbol symbol, bool isOverloaded, string kindName)
     {
         WriteStartHeading(1);
 
@@ -430,9 +431,18 @@ public abstract class DocumentationWriter : IDisposable
                 format = _nonOverloadedMemberDisplayFormat;
             }
 
-            WriteString(symbol.ToDisplayString(format, SymbolDisplayAdditionalMemberOptions.UseItemPropertyName | SymbolDisplayAdditionalMemberOptions.UseOperatorName));
+            ImmutableArray<SymbolDisplayPart> parts = symbol.ToDisplayParts(format, SymbolDisplayAdditionalMemberOptions.UseItemPropertyName | SymbolDisplayAdditionalMemberOptions.UseOperatorName);
+
+            // overloads can be declared in different extension blocks
+            if (isOverloaded
+                && symbol.IsExtensionBlockMember())
+            {
+                parts = parts.RemoveExtensionBlock();
+            }
+
+            WriteString(parts.ToDisplayString());
             WriteSpace();
-            WriteString(Resources.GetName(symbol));
+            WriteString(kindName);
         }
 
         WriteEndHeading();
@@ -542,7 +552,40 @@ public abstract class DocumentationWriter : IDisposable
 
         string text = StringBuilderCache.GetStringAndFree(sb);
 
+        if (symbol.IsExtensionBlockMember())
+            text = WrapInExtensionBlock(text);
+
         WriteCodeBlock(text, LanguageNames.CSharp);
+
+        string WrapInExtensionBlock(string memberText)
+        {
+            ImmutableArray<SymbolDisplayPart> blockParts = SymbolDefinitionDisplay.GetDisplayParts(
+                symbol.ContainingType,
+                DocumentationDisplayFormats.FullDeclaration,
+                additionalOptions: additionalOptions,
+                shouldDisplayAttribute: (s, a) => DocumentationModel.Filter.IsMatch(s, a));
+
+            sb = StringBuilderCache.GetInstance(blockParts.Length + memberText.Length);
+
+            AppendParts(blockParts, removeContainingNamespace: false);
+
+            sb.AppendLine();
+            sb.AppendLine("{");
+
+            using (var reader = new StringReader(memberText))
+            {
+                string line;
+                while ((line = reader.ReadLine()) is not null)
+                {
+                    sb.Append("    ");
+                    sb.AppendLine(line);
+                }
+            }
+
+            sb.Append('}');
+
+            return StringBuilderCache.GetStringAndFree(sb);
+        }
 
         void AppendParts(ImmutableArray<SymbolDisplayPart> parts, bool removeContainingNamespace)
         {
@@ -1118,6 +1161,29 @@ public abstract class DocumentationWriter : IDisposable
             DocumentationDisplayFormats.SimpleDeclaration);
     }
 
+    internal void WriteExtensionProperties(IEnumerable<IPropertySymbol> extensionProperties)
+    {
+        WriteTable(
+            extensionProperties,
+            Resources.ExtensionPropertiesTitle,
+            2,
+            Resources.PropertyTitle,
+            Resources.SummaryTitle,
+            DocumentationDisplayFormats.SimpleDeclaration);
+    }
+
+    internal void WriteExtensionOperators(IEnumerable<IMethodSymbol> extensionOperators)
+    {
+        WriteTable(
+            extensionOperators,
+            Resources.ExtensionOperatorsTitle,
+            2,
+            Resources.OperatorTitle,
+            Resources.SummaryTitle,
+            DocumentationDisplayFormats.SimpleDeclaration,
+            SymbolDisplayAdditionalMemberOptions.UseOperatorName);
+    }
+
     internal virtual void WriteNestedTypes(
         IEnumerable<INamedTypeSymbol> types,
         TypeKind typeKind,
@@ -1375,6 +1441,8 @@ public abstract class DocumentationWriter : IDisposable
         bool canIncludeInterfaceImplementation = true,
         INamedTypeSymbol containingType = null)
     {
+        additionalOptions |= SymbolDisplayAdditionalMemberOptions.IncludeExtensionBlock;
+
         using (IEnumerator<ISymbol> en = symbols
             .OrderBy(f => f.ToDisplayString(format, additionalOptions))
             .GetEnumerator())
@@ -1420,7 +1488,7 @@ public abstract class DocumentationWriter : IDisposable
                     WriteObsolete(symbol);
 
                     bool isInherited = containingType is not null
-                        && !SymbolEqualityComparer.Default.Equals(symbol.ContainingType, containingType);
+                        && !SymbolEqualityComparer.Default.Equals(symbol.GetContainingTypeOutsideExtensionBlock(), containingType);
 
                     if (symbol.Kind == SymbolKind.Parameter)
                     {
@@ -2009,9 +2077,10 @@ public abstract class DocumentationWriter : IDisposable
         string GetLocalLinkTarget()
         {
             if (symbol.Kind == SymbolKind.Method
-                || (symbol.Kind == SymbolKind.Property && ((IPropertySymbol)symbol).IsIndexer))
+                || (symbol.Kind == SymbolKind.Property && ((IPropertySymbol)symbol).IsIndexer)
+                || CanSharePageWithMemberOfDifferentKind())
             {
-                TypeDocumentationModel typeModel = DocumentationModel.GetTypeModel(symbol.ContainingType);
+                TypeDocumentationModel typeModel = DocumentationModel.GetTypeModel(symbol.GetContainingTypeOutsideExtensionBlock());
 
                 IEnumerable<ISymbol> members = GetMembers(typeModel);
 
@@ -2031,8 +2100,23 @@ public abstract class DocumentationWriter : IDisposable
             return null;
         }
 
+        // member of an extension block can have the same name as any other member of the containing type
+        bool CanSharePageWithMemberOfDifferentKind()
+        {
+            return symbol.IsExtensionBlockMember()
+                || (symbol.IsKind(SymbolKind.Event, SymbolKind.Field, SymbolKind.Method, SymbolKind.Property)
+                    && symbol.ContainingType?.MightContainExtensionMethods == true
+                    && DocumentationModel
+                        .GetTypeModel(symbol.ContainingType)
+                        .Members
+                        .Any(f => f.Name == symbol.Name && f.IsExtensionBlockMember()));
+        }
+
         IEnumerable<ISymbol> GetMembers(TypeDocumentationModel model)
         {
+            if (CanSharePageWithMemberOfDifferentKind())
+                return model.GetMembers(Options.IgnoredTypeParts);
+
             switch (symbol.Kind)
             {
                 case SymbolKind.Method:

@@ -1,6 +1,7 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System.Collections.Generic;
+using System.Linq;
 using CommandLine;
 using Microsoft.CodeAnalysis;
 
@@ -33,7 +34,7 @@ public abstract class AbstractAnalyzeCommandLineOptions : MSBuildCommandLineOpti
     public bool IgnoreAnalyzerReferences { get; set; }
 
     [Option(
-        longName: "ignored-diagnostics",
+        longName: OptionNames.IgnoredDiagnostics,
         HelpText = "Defines diagnostics that should not be reported.",
         MetaValue = "<DIAGNOSTIC_ID>")]
     public IEnumerable<string> IgnoredDiagnostics { get; set; }
@@ -45,10 +46,19 @@ public abstract class AbstractAnalyzeCommandLineOptions : MSBuildCommandLineOpti
     public string SeverityLevel { get; set; }
 
     [Option(
-        longName: "supported-diagnostics",
+        longName: OptionNames.SupportedDiagnostics,
         HelpText = "Defines diagnostics that should be reported.",
         MetaValue = "<DIAGNOSTIC_ID>")]
     public IEnumerable<string> SupportedDiagnostics { get; set; }
+
+    internal void ValidateDiagnosticIds()
+    {
+        if (SupportedDiagnostics.Any()
+            && IgnoredDiagnostics.Any())
+        {
+            throw new UserErrorException($"It is not allowed to specify both '--{OptionNames.SupportedDiagnostics}' and '--{OptionNames.IgnoredDiagnostics}'.");
+        }
+    }
 
     internal bool TryParseDiagnosticSeverity(DiagnosticSeverity defaultValue, out DiagnosticSeverity value)
     {

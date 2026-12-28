@@ -4,6 +4,8 @@ dotnet build generate_ref_docs.sln --no-restore -c Release -v minimal /m
 dotnet restore "$PSScriptRoot/../src/CommandLine.sln" -v minimal /m
 dotnet build "$PSScriptRoot/../src/CommandLine.sln" --no-restore -c Release -v minimal /m
 
+if (Test-Path "build/ref") { Remove-Item "build/ref" -Recurse -Force }
+
 & "$PSScriptRoot/../src/CommandLine/bin/Release/net10.0/Roslynator" generate-doc generate_ref_docs.sln `
  --properties Configuration=Release `
  -o "build/ref" `

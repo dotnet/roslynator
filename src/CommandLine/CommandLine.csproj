@@ -134,7 +134,7 @@
     <ProjectReference Include="..\VisualBasic\VisualBasic.csproj" />
     <ProjectReference Include="..\Workspaces.Core\Workspaces.Core.csproj" />
     <ProjectReference Include="..\Documentation\Documentation.csproj" />
-    <ProjectReference Include="..\Tools\Metadata\Metadata.csproj" />
+    <ProjectReference Include="..\Metadata\Metadata.csproj" />
   </ItemGroup>
 
   <ItemGroup>

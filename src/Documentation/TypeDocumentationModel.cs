@@ -18,15 +18,19 @@ public sealed class TypeDocumentationModel : IEquatable<TypeDocumentationModel>
 
     internal TypeDocumentationModel(
         INamedTypeSymbol typeSymbol,
-        SymbolFilterOptions filter)
+        SymbolFilterOptions filter,
+        FileSystemFilter fileSystemFilter = null)
     {
         Symbol = typeSymbol;
         Filter = filter;
+        FileSystemFilter = fileSystemFilter;
     }
 
     public INamedTypeSymbol Symbol { get; }
 
     internal SymbolFilterOptions Filter { get; }
+
+    internal FileSystemFilter FileSystemFilter { get; }
 
     public TypeKind TypeKind => Symbol.TypeKind;
 
@@ -59,7 +63,13 @@ public sealed class TypeDocumentationModel : IEquatable<TypeDocumentationModel>
         {
             if (_members.IsDefault)
             {
-                _members = Symbol.GetMembers(f => Filter.IsMatch(f));
+                ImmutableHashSet<ISymbol> extensionImplementationMethods = Symbol.GetExtensionImplementationMethods();
+
+                _members = Symbol
+                    .GetMembers(f => Filter.IsMatch(f) && !extensionImplementationMethods.Contains(f))
+                    .Concat(Symbol.GetExtensionBlocks(Filter).SelectMany(f => f.Members))
+                    .Where(f => !IsDeclaredInExcludedFile(f))
+                    .ToImmutableArray();
             }
 
             return _members;
@@ -78,7 +88,7 @@ public sealed class TypeDocumentationModel : IEquatable<TypeDocumentationModel>
                 }
                 else
                 {
-                    _membersIncludingInherited = Symbol.GetMembers(f => Filter.IsMatch(f), includeInherited: true);
+                    _membersIncludingInherited = Symbol.GetMembers(f => Filter.IsMatch(f) && !IsDeclaredInExcludedFile(f), includeInherited: true);
                 }
             }
 
@@ -90,6 +100,13 @@ public sealed class TypeDocumentationModel : IEquatable<TypeDocumentationModel>
     private string DebuggerDisplay
     {
         get { return $"{Symbol.Kind} {Symbol.ToDisplayString(Roslynator.SymbolDisplayFormats.Test)}"; }
+    }
+
+    // Members inherited from another type are not checked
+    private bool IsDeclaredInExcludedFile(ISymbol member)
+    {
+        return SymbolEqualityComparer.Default.Equals(member.GetContainingTypeOutsideExtensionBlock(), Symbol)
+            && FileSystemFilter?.ExcludesAllLocations(member) == true;
     }
 
     private ImmutableArray<ISymbol> GetMembers(bool includeInherited)
@@ -319,7 +336,7 @@ public sealed class TypeDocumentationModel : IEquatable<TypeDocumentationModel>
 
     public IEnumerable<ISymbol> GetExplicitImplementations()
     {
-        return Symbol.GetExplicitImplementations();
+        return Symbol.GetExplicitImplementations().Where(f => !IsDeclaredInExcludedFile(f));
     }
 
     public IEnumerable<INamedTypeSymbol> GetImplementedInterfaces(bool omitIEnumerable = false)

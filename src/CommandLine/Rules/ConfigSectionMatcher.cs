@@ -14,9 +14,11 @@ namespace Roslynator.CommandLine.Rules;
 /// </summary>
 internal sealed class ConfigSectionMatcher
 {
-    private const string KeyPrefix = "section_";
+    private const string SectionKeyPrefix = "section_";
+    private const string FileKeyPrefix = "file_";
 
     private readonly AnalyzerConfigSet _configSet;
+    private readonly ImmutableArray<ConfigFile> _files;
     private readonly ImmutableArray<ConfigSection> _sections;
     private readonly ImmutableArray<ConfigSection> _globalSections;
 
@@ -27,16 +29,21 @@ internal sealed class ConfigSectionMatcher
         ImmutableArray<ConfigSection>.Builder sections = ImmutableArray.CreateBuilder<ConfigSection>();
         ImmutableArray<AnalyzerConfig>.Builder configs = ImmutableArray.CreateBuilder<AnalyzerConfig>();
 
-        foreach (ConfigFile file in files.Where(f => !f.IsGlobal))
+        _files = files.Where(f => !f.IsGlobal).ToImmutableArray();
+
+        for (int i = 0; i < _files.Length; i++)
         {
+            ConfigFile file = _files[i];
             var sb = new StringBuilder();
 
             if (file.IsRoot)
                 sb.Append("root = true\n");
 
+            sb.Append($"[*]\n{FileKeyPrefix}{i} = true\n");
+
             foreach (string name in file.Entries.Select(f => f.Section).Where(f => f.Length > 0).Distinct())
             {
-                sb.Append($"[{name}]\n{KeyPrefix}{sections.Count} = true\n");
+                sb.Append($"[{name}]\n{SectionKeyPrefix}{sections.Count} = true\n");
                 sections.Add(new ConfigSection(file, name));
             }
 
@@ -50,9 +57,23 @@ internal sealed class ConfigSectionMatcher
 
     public IEnumerable<ConfigSection> GetSections(string filePath)
     {
-        return _configSet.GetOptionsForSourcePath(filePath).AnalyzerOptions.Keys
-            .Where(f => f.StartsWith(KeyPrefix, StringComparison.Ordinal))
-            .Select(f => _sections[int.Parse(f.Substring(KeyPrefix.Length))])
+        return GetIndexes(filePath, SectionKeyPrefix)
+            .Select(f => _sections[f])
             .Concat(_globalSections);
+    }
+
+    /// <summary>
+    /// Gets .editorconfig files that are applied to a source file, even if none of their sections matches the file.
+    /// </summary>
+    public IEnumerable<ConfigFile> GetFiles(string filePath)
+    {
+        return GetIndexes(filePath, FileKeyPrefix).Select(f => _files[f]);
+    }
+
+    private IEnumerable<int> GetIndexes(string filePath, string keyPrefix)
+    {
+        return _configSet.GetOptionsForSourcePath(filePath).AnalyzerOptions.Keys
+            .Where(f => f.StartsWith(keyPrefix, StringComparison.Ordinal))
+            .Select(f => int.Parse(f.Substring(keyPrefix.Length)));
     }
 }

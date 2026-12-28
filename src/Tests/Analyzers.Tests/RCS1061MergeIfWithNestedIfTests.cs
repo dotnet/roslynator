@@ -70,4 +70,38 @@ class C
 }
 """);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MergeIfWithNestedIf)]
+    public async Task TestNoDiagnostic_SwitchSection_ConflictingLocalVariableInOtherSection()
+    {
+        await VerifyNoDiagnosticAsync(@"
+class C
+{
+    void M(bool a, object o, int i)
+    {
+        switch (i)
+        {
+            case 1:
+                if (a)
+                {
+                    if (o is string x)
+                    {
+                        M2(x);
+                    }
+                }
+
+                break;
+            case 2:
+            {
+                string x = null;
+                M2(x);
+                break;
+            }
+        }
+    }
+
+    void M2(string x) { }
+}
+");
+    }
 }

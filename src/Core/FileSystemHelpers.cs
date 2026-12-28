@@ -15,6 +15,8 @@ internal static class FileSystemHelpers
 
     public static StringComparison Comparison { get; } = (IsCaseSensitive) ? StringComparison.CurrentCulture : StringComparison.CurrentCultureIgnoreCase;
 
+    public static StringComparison OrdinalComparison { get; } = (IsCaseSensitive) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
     private static bool GetIsCaseSensitive()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -35,6 +37,15 @@ internal static class FileSystemHelpers
     {
         return ch == Path.DirectorySeparatorChar
             || ch == Path.AltDirectorySeparatorChar;
+    }
+
+    public static bool ContainsFile(string directoryPath, string filePath)
+    {
+        // root directory such as '/' or 'C:\' already ends with a separator
+        if (!IsDirectorySeparator(directoryPath[directoryPath.Length - 1]))
+            directoryPath += Path.DirectorySeparatorChar;
+
+        return filePath.StartsWith(directoryPath, OrdinalComparison);
     }
 
     public static bool TryGetNormalizedFullPath(string path, out string? result)
