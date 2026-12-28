@@ -236,6 +236,77 @@ public sealed class GenerateDocCommandTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(output, "N", "P")));
     }
 
+    [Theory]
+    [InlineData(nameof(DocumentationHost.GitHub), nameof(FilesLayout.Hierarchical), "README.md", "Global/C")]
+    [InlineData(nameof(DocumentationHost.GitHub), nameof(FilesLayout.FlatNamespaces), "README.md", "C")]
+    [InlineData(nameof(DocumentationHost.Docusaurus), nameof(FilesLayout.Hierarchical), "index.md", "Global/C")]
+    [InlineData(nameof(DocumentationHost.Docusaurus), nameof(FilesLayout.FlatNamespaces), "index.md", "C")]
+    [InlineData(nameof(DocumentationHost.Sphinx), nameof(FilesLayout.Hierarchical), "index.md", "Global/C")]
+    [InlineData(nameof(DocumentationHost.Sphinx), nameof(FilesLayout.FlatNamespaces), "index.md", "C")]
+    public async Task GlobalNamespace(string host, string filesLayout, string fileName, string typePath)
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            Enum.Parse<DocumentationHost>(host),
+            filesLayout: Enum.Parse<FilesLayout>(filesLayout),
+            files:
+            [
+                ("C.cs", "public class C { public int F; }"),
+                ("D.cs", "namespace N; public class D { }"),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string namespacePath = Path.Combine(output, "Global", fileName);
+        string content = File.ReadAllText(namespacePath);
+
+        Assert.Contains($"[C]({((typePath == "C") ? "../C" : "C")}/{fileName})", content);
+        Assert.DoesNotContain("[D]", content);
+
+        if (host == nameof(DocumentationHost.Docusaurus))
+            Assert.Contains("sidebar_label: <global namespace>", content);
+
+        AssertLink(Path.Combine(output, fileName), $"Global/{fileName}", namespacePath);
+
+        AssertLink(
+            Path.Combine(output, typePath, fileName),
+            (typePath == "C") ? $"../Global/{fileName}" : $"../{fileName}",
+            namespacePath);
+    }
+
+    [Fact]
+    public async Task GlobalNamespace_IgnoredTitleParts()
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            ignoredTitleParts: SymbolTitleParts.ContainingNamespace,
+            files: [("C.cs", "public class C { }")]);
+
+        Assert.Equal(CommandStatus.Success, status);
+        Assert.Contains(@"# \<global namespace\>", File.ReadAllText(Path.Combine(output, "Global", "README.md")));
+    }
+
+    [Fact]
+    public async Task GlobalNamespace_NoTypes()
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(output);
+
+        Assert.Equal(CommandStatus.Success, status);
+        Assert.False(Directory.Exists(Path.Combine(output, "Global")));
+    }
+
+    private static void AssertLink(string filePath, string url, string expectedPath)
+    {
+        Assert.Contains($"]({url})", File.ReadAllText(filePath));
+        Assert.Equal(Path.GetFullPath(expectedPath), Path.GetFullPath(Path.Combine(Path.GetDirectoryName(filePath), url)));
+    }
+
     private string CreateDirectory(string name)
     {
         return Directory.CreateDirectory(Path.Combine(_rootPath, name)).FullName;
@@ -249,6 +320,8 @@ public sealed class GenerateDocCommandTests : IDisposable
         FileSystemFilter fileSystemFilter = null,
         string[] ignoredNames = null,
         bool includeAllDerivedTypes = false,
+        FilesLayout filesLayout = FilesLayout.Hierarchical,
+        SymbolTitleParts ignoredTitleParts = SymbolTitleParts.None,
         (string name, string source)[] files = null)
     {
         using var workspace = new AdhocWorkspace();
@@ -297,12 +370,12 @@ public sealed class GenerateDocCommandTests : IDisposable
             ignoredTypeParts: TypeDocumentationParts.None,
             ignoredMemberParts: MemberDocumentationParts.None,
             ignoredCommonParts: CommonDocumentationParts.None,
-            ignoredTitleParts: SymbolTitleParts.None,
+            ignoredTitleParts: ignoredTitleParts,
             omitMemberParts: OmitMemberParts.None,
             includeContainingNamespaceFilter: IncludeContainingNamespaceFilter.None,
             visibility: Visibility.Public,
             documentationHost: host,
-            filesLayout: FilesLayout.Hierarchical,
+            filesLayout: filesLayout,
             groupByCommonNamespace: false,
             inheritanceStyle: InheritanceStyle.Horizontal,
             projectFilter: new ProjectFilter(null, null, null, null, null),
