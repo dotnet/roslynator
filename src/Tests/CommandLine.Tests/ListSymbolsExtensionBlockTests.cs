@@ -199,6 +199,85 @@ public static class E
         Assert.Contains("public void M([XAttribute] int p);", text);
     }
 
+    [Theory]
+    [InlineData("(int, int) M([X] int a, [X] (int, int) b)", "(int, int) M([XAttribute] int a, [XAttribute] (int, int) b);")]
+    [InlineData("(int, int)[] M<T>([X] T a) where T : new()", "(int, int)[] M<T>([XAttribute] T a) where T : new();")]
+    public static void ParameterAttributes_ReturnTypeIsTuple(string declaration, string expected)
+    {
+        string source = $$"""
+public class XAttribute : System.Attribute { }
+
+public static class E
+{
+    extension(string s) { public {{declaration}} => default; }
+}
+
+public class C
+{
+    public {{declaration}} => default;
+}
+""";
+        string text = ListSymbols(CreateCompilation(source).Assembly);
+
+        Assert.Contains("\n    public " + expected, text);
+        Assert.Contains("\n  public " + expected, text);
+    }
+
+    [Fact]
+    public static void ParameterAttributes_ReturnTypeIsArray()
+    {
+        const string source = """
+public class XAttribute : System.Attribute { }
+
+public class C
+{
+    public int[] this[[X] int i] => null;
+}
+""";
+        Assert.Contains("public int[] this[[XAttribute] int i] { get; }", ListSymbols(CreateCompilation(source).Assembly));
+    }
+
+    [Fact]
+    public static void WrapParameters_ReturnTypeIsTuple()
+    {
+        const string source = "public class C { public (int, int) M(int a, (int, int) b) => default; }";
+
+        using var stringWriter = new StringWriter();
+        using var writer = new SymbolDefinitionTextWriter(
+            stringWriter,
+            CreateFilter(),
+            new DefinitionListFormat(wrapListOptions: WrapListOptions.Parameters));
+
+        writer.WriteDocument([CreateCompilation(source).Assembly]);
+
+        Assert.Contains("public (int, int) M(\n    int a,\n    (int, int) b);", Normalize(stringWriter.ToString()));
+    }
+
+    [Fact]
+    public static void Metadata_ReturnTypeIsTupleAndParameterIsNullable()
+    {
+        const string source = """
+#nullable enable
+public static class E
+{
+    extension(string s) { public (int Index, int Length) Find(string? value) => default; }
+}
+""";
+        string text = ListSymbols(EmitAndLoad(CreateCompilation(source)));
+
+        Assert.Contains("public (int Index, int Length) Find([", text);
+    }
+
+    [Fact]
+    public static void InvalidBlock_IsOmitted()
+    {
+        const string source = "public static class E { extension(__arglist) { public int P => 0; } }";
+
+        Compilation compilation = CreateCompilation(source, allowErrors: true);
+
+        Assert.Equal("public static class E", ListSymbols(compilation.Assembly));
+    }
+
     [Fact]
     public static void Json_MembersAreInBlock()
     {
@@ -244,7 +323,7 @@ public static class E
         return text.Replace("\r\n", "\n").Trim('\n');
     }
 
-    private static CSharpCompilation CreateCompilation(string source)
+    private static CSharpCompilation CreateCompilation(string source, bool allowErrors = false)
     {
         CSharpCompilation compilation = CSharpCompilation.Create(
             "Test",
@@ -252,7 +331,8 @@ public static class E
             GetReferences(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        Assert.Empty(compilation.GetDiagnostics().Where(f => f.Severity == DiagnosticSeverity.Error));
+        if (!allowErrors)
+            Assert.Empty(compilation.GetDiagnostics().Where(f => f.Severity == DiagnosticSeverity.Error));
 
         return compilation;
     }

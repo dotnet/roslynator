@@ -422,6 +422,19 @@ public static class E
         Assert.DoesNotContain("P2", page);
     }
 
+    [Fact]
+    public async Task ExtensionBlock_InvalidBlockIsOmitted()
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            files: [("E.cs", "namespace N; public static class E { extension(__arglist) { public int P => 0; } }")]);
+
+        Assert.Equal(CommandStatus.Success, status);
+        Assert.DoesNotContain("extension", ReadPage(output, "N", "E"));
+    }
+
     private async Task<string> GenerateExtensionBlockDocAsync(FilesLayout filesLayout = FilesLayout.Hierarchical)
     {
         const string source = """
@@ -750,6 +763,67 @@ End Namespace
 
         Assert.True(File.Exists(Path.Combine(output, typePath, url)));
         Assert.Equal(2, content.Split($"]({url}").Length - 1);
+    }
+
+    [Fact]
+    public async Task VisualBasic_Module()
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            language: LanguageNames.VisualBasic,
+            files:
+            [
+                ("M.vb", """
+Namespace N
+    Public Class C
+    End Class
+
+    Public Module M
+        <System.Runtime.CompilerServices.Extension>
+        Public Sub A(c As C)
+        End Sub
+    End Module
+End Namespace
+"""),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+        Assert.True(File.Exists(Path.Combine(output, "N", "M", "README.md")));
+        Assert.Contains("[M](M/README.md)", File.ReadAllText(Path.Combine(output, "N", "README.md")));
+        Assert.Contains("../M/A/README.md", File.ReadAllText(Path.Combine(output, "N", "C", "README.md")));
+    }
+
+    [Fact]
+    public async Task Sphinx_OverloadLinkTargetIsOnSeparateLine()
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            DocumentationHost.Sphinx,
+            files:
+            [
+                ("A.cs", """
+namespace N;
+
+public class Foo { }
+
+public static class A
+{
+    public static void Go(this Foo f) { }
+    public static void Go(this string s) { }
+}
+"""),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        string[] lines = File.ReadAllLines(Path.Combine(output, "N", "A", "Go", "index.md"));
+
+        Assert.Equal(2, lines.Count(f => f.EndsWith(")=")));
+        Assert.All(lines.Where(f => f.EndsWith(")=")), f => Assert.Matches(@"^\(\d+\)=$", f));
     }
 
     private async Task<string> GenerateFlatNamespacesDocAsync(string source)

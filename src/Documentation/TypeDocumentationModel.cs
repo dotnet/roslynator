@@ -65,18 +65,11 @@ public sealed class TypeDocumentationModel : IEquatable<TypeDocumentationModel>
             {
                 ImmutableHashSet<ISymbol> extensionImplementationMethods = Symbol.GetExtensionImplementationMethods();
 
-                _members = Symbol.GetMembers(f => Filter.IsMatch(f)
-                    && !IsDeclaredInExcludedFile(f)
-                    && !extensionImplementationMethods.Contains(f));
-
-                if (Symbol.TypeKind == TypeKind.Class)
-                {
-                    _members = _members.AddRange(Symbol
-                        .GetTypeMembers()
-                        .Where(f => f.IsExtensionBlock())
-                        .SelectMany(f => f.GetMembers())
-                        .Where(f => Filter.IsMatch(f) && !IsDeclaredInExcludedFile(f)));
-                }
+                _members = Symbol
+                    .GetMembers(f => Filter.IsMatch(f) && !extensionImplementationMethods.Contains(f))
+                    .Concat(Symbol.GetExtensionBlocks(Filter).SelectMany(f => f.Members))
+                    .Where(f => !IsDeclaredInExcludedFile(f))
+                    .ToImmutableArray();
             }
 
             return _members;

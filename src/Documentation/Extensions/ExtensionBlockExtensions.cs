@@ -46,7 +46,7 @@ internal static class ExtensionBlockExtensions
     {
         return typeSymbol
             .GetTypeMembers()
-            .Where(f => f.IsExtensionBlock())
+            .Where(f => f.IsExtensionBlock() && f.ExtensionParameter is not null) // parameter is null if the block is invalid
             .GroupBy(f => f.MetadataName, StringComparer.Ordinal)
             .Select(g => (Block: g.First(), Members: g.SelectMany(f => f.GetMembers()).Where(f => filter.IsMatch(f)).ToImmutableArray()))
             .Where(f => f.Members.Any());
