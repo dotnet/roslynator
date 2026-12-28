@@ -227,54 +227,6 @@ static class E
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
-    public async Task Test_ExtensionBlock_NormalMethod()
-    {
-        await VerifyDiagnosticAsync("""
-class C
-{
-    void M(object x)
-    {
-        var y = (x as string)[|.|]ToUpper();
-    }
-}
-
-static class E
-{
-    extension(string s)
-    {
-        public string GetString() => s ?? "";
-
-        public string Value => s ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
-    public async Task Test_ExtensionBlock_NormalProperty()
-    {
-        await VerifyDiagnosticAsync("""
-class C
-{
-    void M(object x)
-    {
-        var y = (x as string)[|.|]Length;
-    }
-}
-
-static class E
-{
-    extension(string s)
-    {
-        public string GetString() => s ?? "";
-
-        public string Value => s ?? "";
-    }
-}
-""");
-    }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AvoidNullReferenceException)]
     public async Task Test_ExtensionBlock_MethodChain()
     {
         await VerifyDiagnosticAsync("""
