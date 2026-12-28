@@ -14,6 +14,7 @@ using Xunit;
 
 namespace Roslynator.CommandLine.Tests;
 
+[Collection(nameof(FixCommandTests))] // Both classes replace Console.In
 public class CodeAnalyzerTests
 {
     private const string Source = @"class C
@@ -44,6 +45,24 @@ public class CodeAnalyzerTests
         VerifyDiagnostics(result.CompilerDiagnostics, ("CS0649", 3));
         VerifyDiagnostics(result.Diagnostics, ("RCS9999", 0));
         Assert.Equal(logAnalyzerExecutionTime, result.Telemetry.Any());
+    }
+
+    [Fact]
+    public async Task CompilerDiagnostic_Suppressed_IsNotReportedWithIgnoredDiagnostics()
+    {
+        ProjectAnalysisResult result = await AnalyzeAsync(Source, new CodeAnalyzerOptions(ignoredDiagnosticIds: ["RCS9999"]));
+
+        VerifyDiagnostics(result.CompilerDiagnostics, ("CS0649", 3));
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public async Task CompilerDiagnostic_Suppressed_IsNotReportedWithSupportedDiagnostics()
+    {
+        ProjectAnalysisResult result = await AnalyzeAsync(Source, new CodeAnalyzerOptions(supportedDiagnosticIds: ["CS0649"]));
+
+        VerifyDiagnostics(result.CompilerDiagnostics, ("CS0649", 3));
+        Assert.Empty(result.Diagnostics);
     }
 
     [Fact]
@@ -119,7 +138,19 @@ public class CodeAnalyzerTests
 
         var codeAnalyzer = new CodeAnalyzer(new AnalyzerLoader(assemblies, options), options: options);
 
-        return await codeAnalyzer.AnalyzeProjectAsync(project);
+        TextReader originalIn = Console.In;
+
+        try
+        {
+            // Debug build of CodeAnalyzer asks whether to stop.
+            Console.SetIn(new StringReader("N"));
+
+            return await codeAnalyzer.AnalyzeProjectAsync(project);
+        }
+        finally
+        {
+            Console.SetIn(originalIn);
+        }
     }
 
 #pragma warning disable RS1036, RS1038, RS1041, RS2008 // Rules for projects that ship analyzers
