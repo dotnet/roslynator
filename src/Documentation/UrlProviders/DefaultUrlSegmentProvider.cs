@@ -42,65 +42,19 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
         if (FilesLayout == FilesLayout.FlatNamespaces
             && CommonNamespaces.Count == 0)
         {
-            return ImmutableArray.Create(symbol.ToDisplayString(TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces));
+            return ImmutableArray.Create(GetFlatName(symbol));
         }
 
         ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>();
 
-        if (symbol.Kind == SymbolKind.Method
-            && ((IMethodSymbol)symbol).MethodKind == MethodKind.Constructor)
-        {
-            builder.Add(WellKnownNames.ConstructorName);
-        }
-        else if (symbol.Kind == SymbolKind.Field)
-        {
-            builder.Add(symbol.Name);
-        }
-        else if (symbol.IsKind(SymbolKind.Method, SymbolKind.Property, SymbolKind.Event))
-        {
-            ISymbol explicitImplementation = symbol.GetFirstExplicitInterfaceImplementation();
-
-            if (explicitImplementation is not null)
-            {
-                string name = explicitImplementation
-                    .ToDisplayParts(DocumentationDisplayFormats.ExplicitImplementationFullName, SymbolDisplayAdditionalMemberOptions.UseItemPropertyName)
-                    .Where(part => part.Kind != SymbolDisplayPartKind.Space)
-                    .Select(part => (part.IsPunctuation()) ? part.WithText("-") : part)
-                    .ToImmutableArray()
-                    .ToDisplayString();
-
-                builder.Add(name);
-            }
-            else if (symbol is IPropertySymbol { IsIndexer: true })
-            {
-                builder.Add("Item");
-            }
-            else
-            {
-                builder.Add(symbol.Name);
-            }
-        }
-        else if (symbol.IsKind(SymbolKind.NamedType))
-        {
-            int arity = symbol.GetArity();
-
-            if (arity > 0)
-            {
-                builder.Add(symbol.Name + "-" + arity.ToString(CultureInfo.InvariantCulture));
-            }
-            else
-            {
-                builder.Add(symbol.Name);
-            }
-        }
+        if (symbol.Kind != SymbolKind.Namespace)
+            builder.Add(GetName(symbol));
 
         INamedTypeSymbol containingType = symbol.ContainingType;
 
         while (containingType is not null)
         {
-            int arity = containingType.Arity;
-
-            builder.Add((arity > 0) ? containingType.Name + "-" + arity.ToString(CultureInfo.InvariantCulture) : containingType.Name);
+            builder.Add(GetName(containingType));
 
             containingType = containingType.ContainingType;
         }
@@ -169,5 +123,69 @@ internal class DefaultUrlSegmentProvider : UrlSegmentProvider
         builder.Reverse();
 
         return builder.ToImmutableArray();
+    }
+
+    private static string GetFlatName(ISymbol symbol)
+    {
+        if (symbol.Kind == SymbolKind.Namespace)
+            return symbol.ToDisplayString(TypeSymbolDisplayFormats.Name_ContainingTypes_Namespaces);
+
+        string name;
+
+        if (symbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
+        {
+            name = symbol.ContainingType.Name;
+        }
+        else if (symbol is IPropertySymbol { IsIndexer: true, ExplicitInterfaceImplementations.IsEmpty: true })
+        {
+            name = "this";
+        }
+        else
+        {
+            name = GetName(symbol);
+        }
+
+        ISymbol containingSymbol = (ISymbol)symbol.ContainingType ?? symbol.ContainingNamespace;
+
+        return (containingSymbol is null or INamespaceSymbol { IsGlobalNamespace: true })
+            ? name
+            : GetFlatName(containingSymbol) + "." + name;
+    }
+
+    private static string GetName(ISymbol symbol)
+    {
+        if (symbol is INamedTypeSymbol { Arity: > 0 } typeSymbol)
+            return typeSymbol.Name + "-" + typeSymbol.Arity.ToString(CultureInfo.InvariantCulture);
+
+        if (symbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
+            return WellKnownNames.ConstructorName;
+
+        if (symbol.IsKind(SymbolKind.Method, SymbolKind.Property, SymbolKind.Event))
+        {
+            ISymbol explicitImplementation = symbol.GetFirstExplicitInterfaceImplementation();
+
+            if (explicitImplementation is not null)
+            {
+                // name of an operator contains characters that are not valid in a path
+                return (explicitImplementation is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion })
+                    ? GetExplicitImplementationName(explicitImplementation.ContainingType) + "-" + explicitImplementation.Name
+                    : GetExplicitImplementationName(explicitImplementation);
+            }
+
+            if (symbol is IPropertySymbol { IsIndexer: true })
+                return "Item";
+        }
+
+        return symbol.Name;
+    }
+
+    private static string GetExplicitImplementationName(ISymbol symbol)
+    {
+        return symbol
+            .ToDisplayParts(DocumentationDisplayFormats.ExplicitImplementationFullName, SymbolDisplayAdditionalMemberOptions.UseItemPropertyName)
+            .Where(part => part.Kind != SymbolDisplayPartKind.Space)
+            .Select(part => (part.IsPunctuation()) ? part.WithText("-") : part)
+            .ToImmutableArray()
+            .ToDisplayString();
     }
 }
