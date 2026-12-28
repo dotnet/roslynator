@@ -63,12 +63,6 @@ internal static class DocumentationDisplayFormats
         delegateStyle: SymbolDisplayDelegateStyle.NameAndParameters,
         parameterOptions: SymbolDisplayParameterOptions.IncludeType);
 
-    public static SymbolDisplayFormat ExplicitImplementationFullName { get; } = Default.Update(
-        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
-        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
-        memberOptions: SymbolDisplayMemberOptions.IncludeExplicitInterface
-            | SymbolDisplayMemberOptions.IncludeContainingType);
-
     public static SymbolDisplayFormat MemberTitle { get; } = Default.Update(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypes,
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
