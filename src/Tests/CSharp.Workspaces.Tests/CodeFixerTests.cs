@@ -98,12 +98,39 @@ public class CodeFixerTests
     }
 
     [Fact]
-    public async Task FixProject_FixesCompilerDiagnosticWhenSuppressorThrows()
+    public async Task FixProject_StopsOnSuppressedWarningReportedAsError()
     {
-        (ProjectFixResult result, string source) = await FixProjectAsync(0, new CodeFixerOptions(), ThrowVariable);
+        (ProjectFixResult result, string source) = await FixProjectAsync(
+            0,
+            new CodeFixerOptions(),
+            SuppressedVariable,
+            generalDiagnosticOption: ReportDiagnostic.Error);
 
-        Assert.Equal(ProjectFixKind.Success, result.Kind);
-        Assert.DoesNotContain(ThrowVariable, source);
+        Assert.Equal(ProjectFixKind.CompilerError, result.Kind);
+        Assert.Contains(SuppressedVariable, source);
+    }
+
+    [Fact]
+    public async Task FixProject_FixesCompilerDiagnosticAndLogsExceptionWhenSuppressorThrows()
+    {
+        TextWriterWithVerbosity originalOut = Logger.Out;
+        await using var stringWriter = new StringWriter();
+        await using var writer = new TextWriterWithVerbosity(stringWriter) { Verbosity = Verbosity.Diagnostic };
+
+        try
+        {
+            Logger.Out = writer;
+
+            (ProjectFixResult result, string source) = await FixProjectAsync(0, new CodeFixerOptions(), ThrowVariable);
+
+            Assert.Equal(ProjectFixKind.Success, result.Kind);
+            Assert.DoesNotContain(ThrowVariable, source);
+            Assert.Contains("AD0001", stringWriter.ToString());
+        }
+        finally
+        {
+            Logger.Out = originalOut;
+        }
     }
 
     private static async Task VerifySuppressedVariableIsNotFixedAsync(CodeFixerOptions options)
@@ -116,7 +143,11 @@ public class CodeFixerTests
         Assert.DoesNotContain(UnusedVariable, source);
     }
 
-    private static async Task<(ProjectFixResult result, string source)> FixProjectAsync(int errorCount, CodeFixerOptions options, string variables = UnusedVariable)
+    private static async Task<(ProjectFixResult result, string source)> FixProjectAsync(
+        int errorCount,
+        CodeFixerOptions options,
+        string variables = UnusedVariable,
+        ReportDiagnostic generalDiagnosticOption = ReportDiagnostic.Default)
     {
         string errors = string.Concat(Enumerable.Range(1, errorCount).Select(f => $"Missing{f}(); "));
 
@@ -127,7 +158,7 @@ public class CodeFixerTests
             "Test",
             "Test",
             LanguageNames.CSharp,
-            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, generalDiagnosticOption: generalDiagnosticOption),
             metadataReferences: CSharpTestOptions.Default.MetadataReferences));
         Document document = workspace.AddDocument(
             project.Id,
