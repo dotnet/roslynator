@@ -30,8 +30,11 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
 
     public override void VisitAssignedExpression(ExpressionSyntax expression)
     {
-        if (IsLocalReference(expression))
+        if (IsLocalReference(expression)
+            || IsMemberOfValueTypeLocal(expression))
+        {
             Result = true;
+        }
     }
 
     public override void VisitArgument(ArgumentSyntax node)
@@ -52,16 +55,10 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
         {
             if (node.IsParentKind(SyntaxKind.SimpleMemberAccessExpression))
             {
-                var methodSymbol = SemanticModel.GetSymbol(node.Parent, CancellationToken) as IMethodSymbol;
+                ISymbol symbol = SemanticModel.GetSymbol(node.Parent, CancellationToken);
 
-                if (methodSymbol?
-                    .ReducedFrom?
-                    .Parameters
-                    .FirstOrDefault()?
-                    .IsRefOrOut() == true)
-                {
+                if (GetReceiverParameter(symbol)?.IsRefOrOut() == true)
                     Result = true;
-                }
             }
             else if (node.IsParentKind(SyntaxKind.AddressOfExpression))
             {
@@ -70,6 +67,23 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
         }
 
         base.VisitIdentifierName(node);
+    }
+
+    private static IParameterSymbol GetReceiverParameter(ISymbol symbol)
+    {
+#if ROSLYN_5_0
+        if (symbol?.ContainingType?.TypeKind == TypeKind.Extension)
+            return symbol.ContainingType.ExtensionParameter;
+#endif
+        return (symbol as IMethodSymbol)?.ReducedFrom?.Parameters.FirstOrDefault();
+    }
+
+    // Extension property can be assigned through a variable of a value type but not through a constant (CS0131).
+    private bool IsMemberOfValueTypeLocal(ExpressionSyntax expression)
+    {
+        return expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax identifierName }
+            && IsLocalReference(identifierName)
+            && Identifiers[identifierName.Identifier.ValueText].Type.IsValueType;
     }
 
     private bool IsLocalReference(SyntaxNode node)
