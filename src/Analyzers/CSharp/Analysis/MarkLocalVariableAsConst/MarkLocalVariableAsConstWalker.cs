@@ -52,16 +52,10 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
         {
             if (node.IsParentKind(SyntaxKind.SimpleMemberAccessExpression))
             {
-                var methodSymbol = SemanticModel.GetSymbol(node.Parent, CancellationToken) as IMethodSymbol;
+                ISymbol symbol = SemanticModel.GetSymbol(node.Parent, CancellationToken);
 
-                if (methodSymbol?
-                    .ReducedFrom?
-                    .Parameters
-                    .FirstOrDefault()?
-                    .IsRefOrOut() == true)
-                {
+                if (GetReceiverParameter(symbol)?.IsRefOrOut() == true)
                     Result = true;
-                }
             }
             else if (node.IsParentKind(SyntaxKind.AddressOfExpression))
             {
@@ -70,6 +64,15 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
         }
 
         base.VisitIdentifierName(node);
+    }
+
+    private static IParameterSymbol GetReceiverParameter(ISymbol symbol)
+    {
+#if ROSLYN_5_0
+        if (symbol?.ContainingType?.TypeKind == TypeKind.Extension)
+            return symbol.ContainingType.ExtensionParameter;
+#endif
+        return (symbol as IMethodSymbol)?.ReducedFrom?.Parameters.FirstOrDefault();
     }
 
     private bool IsLocalReference(SyntaxNode node)

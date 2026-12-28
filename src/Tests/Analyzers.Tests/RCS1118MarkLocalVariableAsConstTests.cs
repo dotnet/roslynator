@@ -192,4 +192,138 @@ public static class C
     }
 }");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task TestNoDiagnostic_RefReceiver_ExtensionBlockMethod()
+    {
+        await VerifyNoDiagnosticAsync("""
+public static class E
+{
+    extension(ref int s)
+    {
+        public void Inc() { s++; }
+    }
+}
+
+public class C
+{
+    public int M()
+    {
+        int a = 1;
+        a.Inc();
+        return a;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task TestNoDiagnostic_RefReceiver_ExtensionBlockProperty()
+    {
+        await VerifyNoDiagnosticAsync("""
+public static class E
+{
+    extension(ref int s)
+    {
+        public int IncP { get { s++; return s; } }
+    }
+}
+
+public class C
+{
+    public int M()
+    {
+        int a = 1;
+        int b = a.IncP;
+        return a;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task Test_ByValueReceiver_ExtensionBlockMethod()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+public static class E
+{
+    extension(int s)
+    {
+        public void Inc() { s++; }
+    }
+}
+
+public class C
+{
+    public int M()
+    {
+        [|int|] a = 1;
+        a.Inc();
+        return a;
+    }
+}
+""", """
+public static class E
+{
+    extension(int s)
+    {
+        public void Inc() { s++; }
+    }
+}
+
+public class C
+{
+    public int M()
+    {
+        const int a = 1;
+        a.Inc();
+        return a;
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
+    public async Task Test_ByValueReceiver_ExtensionBlockProperty()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+public static class E
+{
+    extension(int s)
+    {
+        public int IncP { get { s++; return s; } }
+    }
+}
+
+public class C
+{
+    public int M()
+    {
+        [|int|] a = 1;
+        int b = a.IncP;
+        return a;
+    }
+}
+""", """
+public static class E
+{
+    extension(int s)
+    {
+        public int IncP { get { s++; return s; } }
+    }
+}
+
+public class C
+{
+    public int M()
+    {
+        const int a = 1;
+        int b = a.IncP;
+        return a;
+    }
+}
+""");
+    }
+#endif
 }
