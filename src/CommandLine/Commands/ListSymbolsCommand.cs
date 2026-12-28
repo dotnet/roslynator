@@ -268,9 +268,7 @@ internal class ListSymbolsCommand : MSBuildWorkspaceCommand<CommandResult>
                         .Where(m => !m.IsKind(SymbolKind.NamedType)
                             && filter.IsMatch(m)
                             && !extensionImplementationMethods.Contains(m))
-                        .Concat(t.GetExtensionBlocks(filter)
-                            .SelectMany(b => b.GetExtensionBlockMembers())
-                            .Where(m => filter.IsMatch(m)));
+                        .Concat(t.GetExtensionBlocks(filter).SelectMany(b => b.Members));
                 })
                 .ToArray();
 
