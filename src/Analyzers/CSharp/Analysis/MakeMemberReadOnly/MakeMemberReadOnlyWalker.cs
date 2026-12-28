@@ -151,20 +151,14 @@ internal class MakeMemberReadOnlyWalker : AssignedExpressionWalker
 
     private static bool RequiresWritableReceiver(ISymbol symbol, bool isAssigned)
     {
-        if (symbol is IMethodSymbol { ReducedFrom: IMethodSymbol reducedFrom })
-            return reducedFrom.Parameters[0].RefKind == RefKind.Ref;
+        IParameterSymbol parameter = symbol.GetExtensionReceiverParameter();
 
-#if ROSLYN_5_0
-        if (symbol?.IsStatic == false
-            && symbol.ContainingType is { TypeKind: TypeKind.Extension, ExtensionParameter: IParameterSymbol parameter })
-        {
-            // property of a value type cannot be assigned on a read-only field even if the receiver is not passed by 'ref'
-            return parameter.RefKind == RefKind.Ref
-                || (isAssigned && !parameter.Type.IsReferenceType);
-        }
-#endif
+        if (parameter is null)
+            return false;
 
-        return false;
+        // property of a value type cannot be assigned on a read-only field even if the receiver is not passed by 'ref'
+        return parameter.RefKind == RefKind.Ref
+            || (isAssigned && !parameter.Type.IsReferenceType);
     }
 
     public override void VisitLocalFunctionStatement(LocalFunctionStatementSyntax node)

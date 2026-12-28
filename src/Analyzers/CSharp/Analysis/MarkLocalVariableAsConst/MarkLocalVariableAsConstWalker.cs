@@ -1,7 +1,6 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -57,7 +56,7 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
             {
                 ISymbol symbol = SemanticModel.GetSymbol(node.Parent, CancellationToken);
 
-                if (GetReceiverParameter(symbol)?.IsRefOrOut() == true)
+                if (symbol.GetExtensionReceiverParameter()?.IsRefOrOut() == true)
                     Result = true;
             }
             else if (node.IsParentKind(SyntaxKind.AddressOfExpression))
@@ -67,15 +66,6 @@ internal class MarkLocalVariableAsConstWalker : AssignedExpressionWalker
         }
 
         base.VisitIdentifierName(node);
-    }
-
-    private static IParameterSymbol GetReceiverParameter(ISymbol symbol)
-    {
-#if ROSLYN_5_0
-        if (symbol?.ContainingType?.TypeKind == TypeKind.Extension)
-            return symbol.ContainingType.ExtensionParameter;
-#endif
-        return (symbol as IMethodSymbol)?.ReducedFrom?.Parameters.FirstOrDefault();
     }
 
     // Extension property can be assigned through a variable of a value type but not through a constant (CS0131).

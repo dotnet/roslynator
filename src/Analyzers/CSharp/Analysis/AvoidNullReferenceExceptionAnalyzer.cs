@@ -54,7 +54,7 @@ public sealed class AvoidNullReferenceExceptionAnalyzer : BaseDiagnosticAnalyzer
                 return;
 
             // containing type of a member declared in an extension block is the block itself
-            if (IsExtensionMember(methodSymbol2)
+            if (methodSymbol2.GetExtensionReceiverParameter() is not null
                 && !(methodSymbol2.ContainingType.ContainingType ?? methodSymbol2.ContainingType).HasMetadataName(MetadataNames.System_Linq_Enumerable))
             {
                 return;
@@ -217,19 +217,10 @@ public sealed class AvoidNullReferenceExceptionAnalyzer : BaseDiagnosticAnalyzer
         if (!typeSymbol.IsReferenceType && !typeSymbol.IsValueType)
             return;
 
-        if (IsExtensionMember(semanticModel.GetSymbol(topExpression, cancellationToken)))
+        if (semanticModel.GetSymbol(topExpression, cancellationToken).GetExtensionReceiverParameter() is not null)
             return;
 
         ReportDiagnostic(context, expression);
-    }
-
-    private static bool IsExtensionMember(ISymbol symbol)
-    {
-#if ROSLYN_5_0
-        if (symbol?.ContainingType?.TypeKind == TypeKind.Extension)
-            return true;
-#endif
-        return symbol is IMethodSymbol { IsExtensionMethod: true };
     }
 
     private static ExpressionSyntax GetAccessExpression(ExpressionSyntax expression)

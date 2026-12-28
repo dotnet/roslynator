@@ -653,6 +653,27 @@ public static class SymbolExtensions
 
         return null;
     }
+
+    /// <summary>
+    /// Returns receiver parameter of an extension member that is accessed as an instance member,
+    /// i.e. first parameter of a reduced extension method or a parameter of an extension block that contains the (non-static) member.
+    /// Otherwise, returns null.
+    /// </summary>
+    internal static IParameterSymbol? GetExtensionReceiverParameter(this ISymbol? symbol)
+    {
+        if (symbol is IMethodSymbol { ReducedFrom: IMethodSymbol reducedFrom })
+            return reducedFrom.Parameters[0];
+
+#if ROSLYN_5_0
+        if (symbol?.IsStatic == false
+            && symbol.ContainingType?.TypeKind == TypeKind.Extension)
+        {
+            return symbol.ContainingType.ExtensionParameter;
+        }
+#endif
+
+        return null;
+    }
     #endregion ISymbol
 
     #region IAssemblySymbol
