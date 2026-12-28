@@ -99,6 +99,14 @@ public sealed class RemoveRedundantOverridingMemberAnalyzer : BaseDiagnosticAnal
         }
 #endif
 
+        // removing GetHashCode would cause CS0659
+        if (methodSymbol.Name == "GetHashCode"
+            && !methodSymbol.Parameters.Any()
+            && OverridesObjectEquals(methodSymbol.ContainingType))
+        {
+            return;
+        }
+
         if (!CheckParameters(methodDeclaration.ParameterList, invocationInfo.ArgumentList, semanticModel, cancellationToken))
             return;
 
@@ -110,6 +118,20 @@ public sealed class RemoveRedundantOverridingMemberAnalyzer : BaseDiagnosticAnal
             DiagnosticRules.RemoveRedundantOverridingMember,
             methodDeclaration,
             CSharpFacts.GetTitle(methodDeclaration));
+    }
+
+    private static bool OverridesObjectEquals(INamedTypeSymbol typeSymbol)
+    {
+        foreach (ISymbol member in typeSymbol.GetMembers("Equals"))
+        {
+            if (member is IMethodSymbol { IsOverride: true, Parameters.Length: 1 } methodSymbol
+                && methodSymbol.Parameters[0].Type.SpecialType == SpecialType.System_Object)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool CheckModifiers(SyntaxTokenList modifiers)
