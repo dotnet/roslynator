@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
+using Roslynator.Metadata;
 
 namespace Roslynator.CommandLine.Rules;
 
@@ -59,7 +60,7 @@ internal sealed class RulesAuditor
         get
         {
             return _rules.Keys
-                .Where(f => !RoslynatorRules.Metadata.ContainsKey(f))
+                .Where(f => !RoslynatorRules.Analyzers.ContainsKey(f))
                 .OrderBy(f => f, StringComparer.Ordinal);
         }
     }
@@ -99,7 +100,7 @@ internal sealed class RulesAuditor
             projectRules,
             projectRules
                 .Where(f => f.Metadata is not null)
-                .SelectMany(f => f.Metadata.Options.Select(option => (option.Key, Rule: f)))
+                .SelectMany(f => f.Metadata.ConfigOptions.Select(option => (option.Key, Rule: f)))
                 .ToLookup(f => f.Key, f => f.Rule),
             new ConfigSectionMatcher(projectFiles));
 
@@ -216,7 +217,7 @@ internal sealed class RulesAuditor
     {
         if (!_rules.TryGetValue(descriptor.Id, out RuleState rule))
         {
-            RoslynatorRules.Metadata.TryGetValue(descriptor.Id, out RuleMetadata metadata);
+            RoslynatorRules.Analyzers.TryGetValue(descriptor.Id, out AnalyzerMetadata metadata);
 
             rule = new RuleState(descriptor, metadata);
             _rules.Add(descriptor.Id, rule);
@@ -240,7 +241,7 @@ internal sealed class RulesAuditor
 
         foreach (RuleState rule in _rules.Values.Where(f => f.ProjectsWithoutRequiredOption.Count > 0))
         {
-            IEnumerable<string> options = rule.RequiredOptions.Select(f => $"{f} = {RoslynatorRules.Options[f].DisplayValues}");
+            IEnumerable<string> options = rule.RequiredOptions.Select(f => $"{f} = {RoslynatorRules.Options[f].DefaultValuePlaceholder}");
 
             issues.Add(new RuleIssue(
                 RuleIssueKind.MissingRequiredOption,
@@ -269,7 +270,7 @@ internal sealed class RulesAuditor
 
             if (rule.Descriptor.IsEnabledByDefault
                 || !rule.IsUnconfigured
-                || rule.Metadata?.IsRemoved == true
+                || (rule.Metadata is not null && RoslynatorRules.IsRemoved(rule.Metadata))
                 || reportedIds.Contains(id))
             {
                 continue;
@@ -315,7 +316,7 @@ internal sealed class RulesAuditor
         foreach (ConfigEntry entry in file.Entries.Where(f => IsRemovedRule(f)))
         {
             var message = "Rule does not exist in analyzers used by audited projects";
-            string obsoleteMessage = RoslynatorRules.Metadata[entry.RuleId].ObsoleteMessage;
+            string obsoleteMessage = RoslynatorRules.Analyzers[entry.RuleId].ObsoleteMessage;
 
             if (!string.IsNullOrEmpty(obsoleteMessage))
                 message += $" ({obsoleteMessage})";
@@ -335,8 +336,8 @@ internal sealed class RulesAuditor
     {
         return entry.RuleId is not null
             && !_rules.ContainsKey(entry.RuleId)
-            && RoslynatorRules.Metadata.TryGetValue(entry.RuleId, out RuleMetadata metadata)
-            && metadata.IsRemoved;
+            && RoslynatorRules.Analyzers.TryGetValue(entry.RuleId, out AnalyzerMetadata metadata)
+            && RoslynatorRules.IsRemoved(metadata);
     }
 
     private IEnumerable<RuleIssue> GetDuplicateKeys(ConfigFile file)
@@ -375,13 +376,13 @@ internal sealed class RulesAuditor
                     file.Path,
                     entry.LineIndex);
             }
-            else if (RoslynatorRules.Options.TryGetValue(entry.Key, out OptionMetadata option)
-                && !option.IsValid(entry.Value))
+            else if (RoslynatorRules.Options.TryGetValue(entry.Key, out AnalyzerOptionMetadata option)
+                && !RoslynatorRules.IsValidValue(option, entry.Value))
             {
                 yield return new RuleIssue(
                     RuleIssueKind.InvalidOptionValue,
                     null,
-                    $"{entry.Key} has invalid value '{entry.Value}'. Allowed values are {option.DisplayValues}",
+                    $"{entry.Key} has invalid value '{entry.Value}'. Allowed values are {option.DefaultValuePlaceholder}",
                     file.Path,
                     entry.LineIndex);
             }
@@ -409,7 +410,7 @@ internal sealed class RulesAuditor
             string key = kvp.Key;
 
             List<(RuleState Rule, bool IsRequired)> rules = _rules.Values
-                .Where(f => f.Metadata?.Options.Any(option => option.Key == key) == true)
+                .Where(f => f.Metadata?.ConfigOptions.Any(option => option.Key == key) == true)
                 .Select(f => (f, f.RequiredOptions.Contains(key)))
                 .ToList();
 
@@ -560,18 +561,18 @@ internal sealed class RulesAuditor
 
     private sealed class RuleState
     {
-        public RuleState(DiagnosticDescriptor descriptor, RuleMetadata metadata)
+        public RuleState(DiagnosticDescriptor descriptor, AnalyzerMetadata metadata)
         {
             Descriptor = descriptor;
             Metadata = metadata;
 
-            RequiredOptions = metadata?.Options.Where(f => f.IsRequired).Select(f => f.Key).ToImmutableArray()
+            RequiredOptions = metadata?.ConfigOptions.Where(f => f.IsRequired).Select(f => f.Key).ToImmutableArray()
                 ?? ImmutableArray<string>.Empty;
         }
 
         public DiagnosticDescriptor Descriptor { get; }
 
-        public RuleMetadata Metadata { get; }
+        public AnalyzerMetadata Metadata { get; }
 
         public ImmutableArray<string> RequiredOptions { get; }
 

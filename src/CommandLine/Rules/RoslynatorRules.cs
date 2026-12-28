@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Roslynator.Metadata;
 
 namespace Roslynator.CommandLine.Rules;
 
@@ -17,13 +18,15 @@ internal static class RoslynatorRules
 {
     private static readonly Regex _idRegex = new(@"\ARCS\d{4}\z", RegexOptions.CultureInvariant);
 
-    private static readonly Lazy<ImmutableDictionary<string, RuleMetadata>> _metadata = new(() => LoadMetadata());
+    private static readonly Lazy<ImmutableDictionary<string, AnalyzerMetadata>> _analyzers = new(
+        () => MetadataFile.ReadAnalyzers(LoadDocument("Analyzers.xml")).ToImmutableDictionary(f => f.Id));
 
-    private static readonly Lazy<ImmutableDictionary<string, OptionMetadata>> _options = new(() => LoadOptions());
+    private static readonly Lazy<ImmutableDictionary<string, AnalyzerOptionMetadata>> _options = new(
+        () => MetadataFile.ReadOptions(LoadDocument("ConfigOptions.xml")).ToImmutableDictionary(f => f.Key));
 
-    public static ImmutableDictionary<string, RuleMetadata> Metadata => _metadata.Value;
+    public static ImmutableDictionary<string, AnalyzerMetadata> Analyzers => _analyzers.Value;
 
-    public static ImmutableDictionary<string, OptionMetadata> Options => _options.Value;
+    public static ImmutableDictionary<string, AnalyzerOptionMetadata> Options => _options.Value;
 
     /// <summary>
     /// Options that only supplement other options, so they do not indicate that a rule should be enabled.
@@ -46,35 +49,19 @@ internal static class RoslynatorRules
 
     public static bool IsRoslynatorId(string id) => _idRegex.IsMatch(id);
 
-    private static ImmutableDictionary<string, RuleMetadata> LoadMetadata()
+    public static bool IsRemoved(AnalyzerMetadata analyzer) => analyzer.Status != AnalyzerStatus.Enabled;
+
+    public static bool IsValidValue(AnalyzerOptionMetadata option, string value)
     {
-        return LoadDocument("Analyzers.xml").Root.Elements("Analyzer")
-            .Select(element => new RuleMetadata(
-                element.Element("Id").Value,
-                element.Element("Status")?.Value is "Obsolete" or "Disabled",
-                element.Element("ObsoleteMessage")?.Value,
-                element.Element("ConfigOptions")?
-                    .Elements("Option")
-                    .Select(f => new RuleOption("roslynator_" + f.Attribute("Key").Value, (bool?)f.Attribute("IsRequired") ?? false))
-                    .ToImmutableArray()
-                    ?? ImmutableArray<RuleOption>.Empty))
-            .ToImmutableDictionary(f => f.Id);
-    }
+        if (option.Values.Count > 0)
+            return option.Values.Any(f => string.Equals(f.Value, value, StringComparison.OrdinalIgnoreCase));
 
-    private static ImmutableDictionary<string, OptionMetadata> LoadOptions()
-    {
-        return LoadDocument("ConfigOptions.xml").Root.Elements("Option")
-            .Select(element =>
-            {
-                string key = element.Element("Key")?.Value
-                    ?? Regex.Replace(element.Attribute("Id").Value, @"(?<=\p{Ll})(?=\p{Lu})", "_").ToLowerInvariant();
-
-                ImmutableArray<string> values = element.Element("Values")?.Elements("Value").Select(f => f.Value).ToImmutableArray()
-                    ?? ((element.Element("ValuePlaceholder")?.Value == "true|false") ? ["true", "false"] : []);
-
-                return new OptionMetadata("roslynator_" + key, values);
-            })
-            .ToImmutableDictionary(f => f.Key);
+        return option.DefaultValuePlaceholder switch
+        {
+            "true|false" => bool.TryParse(value, out _),
+            "<NUM>" => int.TryParse(value, out _),
+            _ => true,
+        };
     }
 
     private static XDocument LoadDocument(string name)

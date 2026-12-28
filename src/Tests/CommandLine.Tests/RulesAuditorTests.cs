@@ -9,6 +9,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Roslynator.CommandLine.Rules;
+using Roslynator.Metadata;
 using Xunit;
 
 namespace Roslynator.CommandLine.Tests;
@@ -22,12 +23,12 @@ public static class RulesAuditorTests
     {
         foreach ((string id1, string id2) in RoslynatorRules.Conflicts)
         {
-            Assert.False(RoslynatorRules.Metadata[id1].IsRemoved);
-            Assert.False(RoslynatorRules.Metadata[id2].IsRemoved);
+            Assert.False(RoslynatorRules.IsRemoved(RoslynatorRules.Analyzers[id1]));
+            Assert.False(RoslynatorRules.IsRemoved(RoslynatorRules.Analyzers[id2]));
         }
 
-        Assert.True(RoslynatorRules.Metadata["RCS0004"].IsRemoved);
-        Assert.Contains(new RuleOption("roslynator_empty_string_style", true), RoslynatorRules.Metadata["RCS1078"].Options);
+        Assert.True(RoslynatorRules.IsRemoved(RoslynatorRules.Analyzers["RCS0004"]));
+        Assert.Contains(new AnalyzerConfigOption("roslynator_empty_string_style", true), RoslynatorRules.Analyzers["RCS1078"].ConfigOptions);
     }
 
     [Fact]
@@ -245,6 +246,18 @@ public static class RulesAuditorTests
 
         Assert.Equal(RuleIssueKind.InvalidOptionValue, issue.Kind);
         Assert.Contains("literal", issue.Message);
+    }
+
+    [Theory]
+    [InlineData("roslynator_max_line_length", "140", true)]
+    [InlineData("roslynator_max_line_length", "long", false)]
+    [InlineData("roslynator_configure_await", "True", true)]
+    [InlineData("roslynator_configure_await", "yes", false)]
+    [InlineData("roslynator_empty_string_style", "field", true)]
+    [InlineData("roslynator_empty_string_style", "yes", false)]
+    public static void IsValidValue(string key, string value, bool expected)
+    {
+        Assert.Equal(expected, RoslynatorRules.IsValidValue(RoslynatorRules.Options[key], value));
     }
 
     [Fact]
