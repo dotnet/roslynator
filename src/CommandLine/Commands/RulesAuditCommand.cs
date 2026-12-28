@@ -91,7 +91,7 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
         foreach (IGrouping<RuleIssueKind, RuleIssue> grouping in issues.GroupBy(f => f.Kind))
         {
             WriteLine(Verbosity.Normal);
-            WriteLine($"{GetHeading(grouping.Key)} ({grouping.Count()})", ConsoleColors.Yellow, Verbosity.Normal);
+            WriteLine($"{GetHeading(grouping.Key)} ({grouping.Count()}):", ConsoleColors.Yellow, Verbosity.Normal);
 
             foreach (RuleIssue issue in grouping)
             {
@@ -112,15 +112,15 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
     {
         return kind switch
         {
-            RuleIssueKind.RemovedRule => "Removed rules",
+            RuleIssueKind.RuleWithoutAnalyzer => "Configured rules with no matching analyzer",
             RuleIssueKind.DuplicateKey => "Duplicate keys",
             RuleIssueKind.EntryOutsideSection => "Entries outside of a section",
             RuleIssueKind.InvalidOptionValue => "Invalid option values",
             RuleIssueKind.IneffectiveOption => "Options of disabled rules",
             RuleIssueKind.MissingRequiredOption => "Missing required options",
             RuleIssueKind.ConflictingRules => "Conflicting rules",
-            RuleIssueKind.PartiallyConfiguredRule => "Rules disabled by default with severity configured only for some files",
-            RuleIssueKind.UndecidedRule => "Rules disabled by default without configured severity",
+            RuleIssueKind.PartiallyConfiguredRule => "Rules disabled by default, configured only for some files",
+            RuleIssueKind.UndecidedRule => "Rules disabled by default, not configured",
             _ => throw new InvalidOperationException($"Unknown enum value '{kind}'."),
         };
     }
@@ -182,8 +182,8 @@ internal class RulesAuditCommand : MSBuildWorkspaceCommand<RulesAuditCommandResu
 
         if (undecidedCount > 0)
         {
-            WriteLine($"{undecidedCount} {((undecidedCount == 1) ? "rule" : "rules")} without decision", ConsoleColors.Green, Verbosity.Minimal);
-            WriteLine("Set severity of a rule to 'none' to keep it disabled and to exclude it from the audit.", Verbosity.Normal);
+            WriteLine($"{undecidedCount} {((undecidedCount == 1) ? "rule" : "rules")} disabled by default and not fully configured", ConsoleColors.Green, Verbosity.Minimal);
+            WriteLine("Enable a rule or set its severity to 'none' to exclude it from the audit.", Verbosity.Normal);
         }
     }
 }

@@ -138,8 +138,27 @@ public static class RulesAuditorTests
 
         ImmutableArray<RuleIssue> issues = await AuditAsync(config, ("RCS1001", true));
 
-        Assert.Equal(RuleIssueKind.RemovedRule, Assert.Single(issues).Kind);
+        Assert.Equal(RuleIssueKind.RuleWithoutAnalyzer, Assert.Single(issues).Kind);
         Assert.Equal("dotnet_diagnostic.RCS1001.severity = none", Fix(config, issues));
+    }
+
+    [Theory]
+    [InlineData("RCS1999")]
+    [InlineData("RCS10011")]
+    public static async Task UnknownRule_IsNotRemoved(string id)
+    {
+        RuleIssue issue = Assert.Single(await AuditAsync($"dotnet_diagnostic.{id}.severity = none", ("RCS1001", true)));
+
+        Assert.Equal((RuleIssueKind.RuleWithoutAnalyzer, id), (issue.Kind, issue.RuleId));
+        Assert.Empty(issue.Edits);
+    }
+
+    [Theory]
+    [InlineData("RCS0044")]
+    [InlineData("CA1000")]
+    public static async Task RuleFromPackageThatIsNotReferenced_IsIgnored(string id)
+    {
+        Assert.Empty(await AuditAsync($"dotnet_diagnostic.{id}.severity = none", ("RCS1001", true)));
     }
 
     [Fact]
@@ -329,7 +348,7 @@ public static class RulesAuditorTests
             noWarn: null,
             ("RCS1001", true)));
 
-        Assert.Equal(RuleIssueKind.RemovedRule, issue.Kind);
+        Assert.Equal(RuleIssueKind.RuleWithoutAnalyzer, issue.Kind);
         Assert.Empty(issue.Edits);
     }
 

@@ -18,6 +18,8 @@ internal static class RoslynatorRules
 {
     private static readonly Regex _idRegex = new(@"\ARCS\d{4}\z", RegexOptions.CultureInvariant);
 
+    private static readonly Regex _idWithAnyNumberRegex = new(@"\ARCS\d+\z", RegexOptions.CultureInvariant);
+
     private static readonly Lazy<ImmutableDictionary<string, AnalyzerMetadata>> _analyzers = new(
         () => MetadataFile.ReadAnalyzers(LoadDocument("Analyzers.xml")).ToImmutableDictionary(f => f.Id));
 
@@ -48,6 +50,11 @@ internal static class RoslynatorRules
     ];
 
     public static bool IsRoslynatorId(string id) => _idRegex.IsMatch(id);
+
+    /// <summary>
+    /// Determines whether the id looks like an id of a Roslynator rule, even if it has wrong number of digits.
+    /// </summary>
+    public static bool HasRoslynatorPrefix(string id) => _idWithAnyNumberRegex.IsMatch(id);
 
     public static bool IsRemoved(AnalyzerMetadata analyzer) => analyzer.Status != AnalyzerStatus.Enabled;
 

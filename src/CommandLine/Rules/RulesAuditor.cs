@@ -232,7 +232,7 @@ internal sealed class RulesAuditor
 
         foreach (ConfigFile file in _files.Values)
         {
-            issues.AddRange(GetRemovedRules(file));
+            issues.AddRange(GetRulesWithoutAnalyzer(file));
             issues.AddRange(GetDuplicateKeys(file));
             issues.AddRange(GetInvalidEntries(file));
         }
@@ -307,37 +307,52 @@ internal sealed class RulesAuditor
         };
     }
 
-    private IEnumerable<RuleIssue> GetRemovedRules(ConfigFile file)
+    private IEnumerable<RuleIssue> GetRulesWithoutAnalyzer(ConfigFile file)
     {
         // The file can be used by a project that is not audited and that uses older version of analyzers.
         bool isShared = _isPartial
             && !IsSameOrSubdirectory(_rootDirectoryPath, Path.GetDirectoryName(file.Path));
 
-        foreach (ConfigEntry entry in file.Entries.Where(f => IsRemovedRule(f)))
+        foreach (ConfigEntry entry in file.Entries.Where(f => IsRuleWithoutAnalyzer(f)))
         {
-            var message = "Rule does not exist in analyzers used by audited projects";
-            string obsoleteMessage = RoslynatorRules.Analyzers[entry.RuleId].ObsoleteMessage;
+            string message;
 
-            if (!string.IsNullOrEmpty(obsoleteMessage))
-                message += $" ({obsoleteMessage})";
+            // Unknown id can be a typo, so it is not known what should be done with the entry.
+            var canRemove = false;
 
-            if (isShared)
-                message += ". Audit the whole solution to remove it";
-
-            yield return new RuleIssue(RuleIssueKind.RemovedRule, entry.RuleId, message, file.Path, entry.LineIndex)
+            if (RoslynatorRules.Analyzers.TryGetValue(entry.RuleId, out AnalyzerMetadata metadata))
             {
-                Edits = (isShared) ? [] : [new ConfigFileEdit(file.Path, entry.LineIndex)],
+                message = metadata.Title;
+
+                if (!string.IsNullOrEmpty(metadata.ObsoleteMessage))
+                    message += $" ({metadata.ObsoleteMessage})";
+
+                if (isShared)
+                    message += ". Audit the whole solution to remove it";
+
+                canRemove = !isShared;
+            }
+            else
+            {
+                message = "Unknown id, check that it is correct";
+            }
+
+            yield return new RuleIssue(RuleIssueKind.RuleWithoutAnalyzer, entry.RuleId, message, file.Path, entry.LineIndex)
+            {
+                Edits = (canRemove) ? [new ConfigFileEdit(file.Path, entry.LineIndex)] : [],
             };
         }
     }
 
+    // An existing rule is ignored because its package just does not have to be referenced.
     // The entry still has an effect if a project uses older version of analyzers.
-    private bool IsRemovedRule(ConfigEntry entry)
+    private bool IsRuleWithoutAnalyzer(ConfigEntry entry)
     {
         return entry.RuleId is not null
+            && RoslynatorRules.HasRoslynatorPrefix(entry.RuleId)
             && !_rules.ContainsKey(entry.RuleId)
-            && RoslynatorRules.Analyzers.TryGetValue(entry.RuleId, out AnalyzerMetadata metadata)
-            && RoslynatorRules.IsRemoved(metadata);
+            && (!RoslynatorRules.Analyzers.TryGetValue(entry.RuleId, out AnalyzerMetadata metadata)
+                || RoslynatorRules.IsRemoved(metadata));
     }
 
     private IEnumerable<RuleIssue> GetDuplicateKeys(ConfigFile file)
@@ -400,7 +415,7 @@ internal sealed class RulesAuditor
         return file.Entries.Where(f => ((f.RuleId is not null)
             ? RoslynatorRules.IsRoslynatorId(f.RuleId)
             : f.Key.StartsWith("roslynator_", StringComparison.Ordinal))
-            && !IsRemovedRule(f));
+            && !IsRuleWithoutAnalyzer(f));
     }
 
     private IEnumerable<RuleIssue> GetIneffectiveOptions()

@@ -156,20 +156,20 @@ Porovnává konfiguraci s metadaty a vypíše seznam problémů. Hodí se hlavn�
 1. vypnutá pravidla, o kterých v konfiguraci není žádný záznam, a zvlášť ta, která ho mají jen pro některé soubory,
 2. zapnutá pravidla, kterým chybí povinná option,
 3. nastavené options, jejichž pravidlo je vypnuté,
-4. záznamy pro zrušená pravidla,
+4. záznamy pro pravidla, ke kterým není analyzér: zrušená pravidla a neznámá id, třeba překlepy,
 5. duplicitní klíče a pravidla, která si odporují,
 6. neplatné hodnoty options a záznamy mimo sekci, které se v `.editorconfig` ignorují.
 
 Ukázka výstupu:
 
 ```text
-Removed rules (1)
-  .editorconfig(105): RCS0004 Rule does not exist in analyzers used by audited projects
+Configured rules with no matching analyzer (1):
+  .editorconfig(105): RCS0022 Add new line after opening brace of empty block (Use RCS0021 instead)
 
-Options of disabled rules (1)
+Options of disabled rules (1):
   .editorconfig(80): roslynator_equals_token_new_line is set but RCS0052 is not enabled
 
-Rules disabled by default without configured severity (1)
+Rules disabled by default, not configured (1):
   RCS1174 Remove redundant async/await
 ```
 
@@ -181,6 +181,7 @@ Audit bez parametrů nic nemění, aby šel bezpečně pustit v CI. S `--fix` pr
 | Option je nastavená, pravidlo nemá záznam | zapne pravidlo ve všech sekcích, kde je to potřeba, a vypíše ho. Výjimka je `roslynator_tab_length`, tu používají i opravy a refaktoringy |
 | Option je nastavená, pravidlo má `none` | nic, je to rozhodnutí uživatele a audit to nehlásí |
 | Záznam pro zrušené pravidlo | smaže ho, a pokud má pravidlo náhradu, vypíše ji |
+| Záznam s neznámým id | nic, může to být překlep a uživatel mohl myslet jiné pravidlo |
 | Duplicitní klíč | nechá poslední výskyt, ten dnes platí |
 | Zapnutá protichůdná pravidla | zjistí z kódu, které nechat, druhému nastaví `none` |
 | Vypnuté pravidlo bez záznamu | nic, odkáže na `rules configure` |
