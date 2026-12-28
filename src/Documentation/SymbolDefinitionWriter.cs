@@ -678,7 +678,7 @@ internal abstract class SymbolDefinitionWriter : IDisposable
 
         void WriteMembers()
         {
-            // members of an extension block can come from several blocks with the same declaration
+            // members of merged extension blocks have different containing types and type comparer does not support extension blocks
             IComparer<ISymbol> memberComparer = (type.IsExtensionBlock())
                 ? SymbolDefinitionComparer.SystemFirstOmitContainingNamespaceAndType.MemberComparer
                 : Comparer.MemberComparer;
