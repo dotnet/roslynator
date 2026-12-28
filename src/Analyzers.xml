@@ -7904,6 +7904,26 @@ string s = """
     </Samples>
   </Analyzer>
   <Analyzer>
+    <Id>RCS1269</Id>
+    <Identifier>ComparedTypeDoesNotImplementIComparable</Identifier>
+    <Title>Compared type does not implement IComparable</Title>
+    <MessageFormat>Type '{0}' does not implement 'IComparable' or 'IComparable&lt;T&gt;'</MessageFormat>
+    <DefaultSeverity>Info</DefaultSeverity>
+    <IsEnabledByDefault>true</IsEnabledByDefault>
+    <Summary>This analyzer reports a call to `Min`, `Max`, `MinBy`, `MaxBy`, `Order`, `OrderDescending`, `OrderBy`, `OrderByDescending`, `ThenBy` or `ThenByDescending` from `System.Linq.Enumerable` that compares values with the default comparer when the type of the compared values implements neither `IComparable` nor `IComparable&lt;T&gt;`. Such a call compiles but throws an exception at run time as soon as two values are compared.</Summary>
+    <Samples>
+      <Sample>
+        <Before><![CDATA[record Price(decimal Value);
+record OrderItem(int Id, Price Price);
+
+// ...
+
+var cheapest = items.MinBy(i => i.Price);]]></Before>
+      </Sample>
+    </Samples>
+    <Remarks>Calls that pass a comparer are not reported. A compared type that is `object`, `dynamic`, an interface, a type parameter or an abstract class is not reported because the actual values may be comparable.</Remarks>
+  </Analyzer>
+  <Analyzer>
     <Id>RCS9001</Id>
     <Identifier>UsePatternMatching</Identifier>
     <Title>Use pattern matching</Title>

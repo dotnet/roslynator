@@ -3323,5 +3323,17 @@ namespace Roslynator
             helpLinkUri:        DiagnosticIdentifiers.SimplifyNumericComparison, 
             customTags:         []);
 
+        /// <summary>RCS1269</summary>
+        public static readonly DiagnosticDescriptor ComparedTypeDoesNotImplementIComparable = DiagnosticDescriptorFactory.Create(
+            id:                 DiagnosticIdentifiers.ComparedTypeDoesNotImplementIComparable, 
+            title:              "Compared type does not implement IComparable", 
+            messageFormat:      "Type '{0}' does not implement 'IComparable' or 'IComparable<T>'", 
+            category:           DiagnosticCategories.Roslynator, 
+            defaultSeverity:    DiagnosticSeverity.Info, 
+            isEnabledByDefault: true, 
+            description:        null, 
+            helpLinkUri:        DiagnosticIdentifiers.ComparedTypeDoesNotImplementIComparable, 
+            customTags:         []);
+
     }
 }
