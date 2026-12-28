@@ -196,7 +196,7 @@ internal class CodeAnalyzer
 
         LogHelpers.WriteDiagnostics(diagnostics, baseDirectoryPath: projectDirectoryPath, formatProvider: FormatProvider, indentation: "  ", verbosity: Verbosity.Normal);
 
-        return ProjectAnalysisResult.Create(project, compilerDiagnostics, diagnostics, telemetry);
+        return ProjectAnalysisResult.Create(project, compilerDiagnostics, diagnostics, telemetry, FormatProvider);
     }
 
     private IEnumerable<Diagnostic> FilterDiagnostics(IEnumerable<Diagnostic> diagnostics, Project project, CancellationToken cancellationToken = default)
