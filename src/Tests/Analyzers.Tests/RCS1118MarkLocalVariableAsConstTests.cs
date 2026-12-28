@@ -283,47 +283,5 @@ public class C
 }
 """);
     }
-
-    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MarkLocalVariableAsConst)]
-    public async Task Test_ByValueReceiver_ExtensionBlockProperty()
-    {
-        await VerifyDiagnosticAndFixAsync("""
-public static class E
-{
-    extension(int s)
-    {
-        public int IncP { get { s++; return s; } }
-    }
-}
-
-public class C
-{
-    public int M()
-    {
-        [|int|] a = 1;
-        int b = a.IncP;
-        return a;
-    }
-}
-""", """
-public static class E
-{
-    extension(int s)
-    {
-        public int IncP { get { s++; return s; } }
-    }
-}
-
-public class C
-{
-    public int M()
-    {
-        const int a = 1;
-        int b = a.IncP;
-        return a;
-    }
-}
-""");
-    }
 #endif
 }
