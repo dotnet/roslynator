@@ -174,6 +174,7 @@ public abstract class DocumentationResources
         switch (typeKind)
         {
             case TypeKind.Class:
+            case TypeKind.Module:
                 return ClassTitle;
             case TypeKind.Delegate:
                 return DelegateTitle;
@@ -193,6 +194,7 @@ public abstract class DocumentationResources
         switch (typeKind)
         {
             case TypeKind.Class:
+            case TypeKind.Module:
                 return ClassesTitle;
             case TypeKind.Delegate:
                 return DelegatesTitle;
