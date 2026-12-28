@@ -155,4 +155,33 @@ enum E
 }
 ");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.AddBlankLineBetweenDeclarationAndDocumentationComment)]
+    public async Task Test_ExtensionBlock()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+static class E
+{
+    extension(string s)
+    {
+        public int M1() => 1;[|
+|]        /// <summary>x</summary>
+        public int M2() => 1;
+    }
+}
+", @"
+static class E
+{
+    extension(string s)
+    {
+        public int M1() => 1;
+
+        /// <summary>x</summary>
+        public int M2() => 1;
+    }
+}
+");
+    }
+#endif
 }

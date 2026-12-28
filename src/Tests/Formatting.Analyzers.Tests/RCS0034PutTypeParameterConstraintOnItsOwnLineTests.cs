@@ -213,4 +213,41 @@ public interface IInterface<TType, TKey> : IBaseInterface<TType, TKey>
 {
 }");
     }
+
+#if ROSLYN_5_0
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.PutTypeParameterConstraintOnItsOwnLine)]
+    public async Task Test_ExtensionBlock()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+static class E
+{
+    extension<T1, T2>((T1, T2) x)[| |]where T1 : struct[| |]where T2 : struct
+    {
+    }
+}
+", @"
+static class E
+{
+    extension<T1, T2>((T1, T2) x)
+        where T1 : struct
+        where T2 : struct
+    {
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.PutTypeParameterConstraintOnItsOwnLine)]
+    public async Task TestNoDiagnostic_ExtensionBlock_SingleConstraint()
+    {
+        await VerifyNoDiagnosticAsync(@"
+static class E
+{
+    extension<T>(T x) where T : struct
+    {
+    }
+}
+");
+    }
+#endif
 }
