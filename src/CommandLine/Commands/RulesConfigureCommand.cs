@@ -126,7 +126,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
     {
         if (Options.ConfigFile is null)
         {
-            path = configuration.FindCommonConfigFile();
+            path = configuration.FindCommonConfigFile() ?? configuration.GetNewConfigFilePath();
             return true;
         }
 
@@ -196,7 +196,12 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         string text = $"{FormatCount(decisions.Count, "rule", "rules")} {((isUpdated) ? "enabled" : "would be enabled")}";
 
         if (configFilePath is not null)
+        {
             text += $" in '{configuration.GetDisplayPath(configFilePath)}'";
+
+            if (configuration.FindConfigFile(configFilePath) is null)
+                text += " (new file)";
+        }
 
         WriteLine(text + ":", ConsoleColors.Green, Verbosity.Minimal);
 

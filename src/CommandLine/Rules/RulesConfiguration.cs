@@ -185,6 +185,21 @@ internal sealed class RulesConfiguration
     }
 
     /// <summary>
+    /// Gets path to .editorconfig that can be created in the root directory of the repository,
+    /// or <c>null</c> if there already is .editorconfig in the repository or if the new file would not be applied to all source files.
+    /// </summary>
+    public string GetNewConfigFilePath()
+    {
+        string path = Path.Combine(_repositoryDirectoryPath, ".editorconfig");
+
+        return (!File.Exists(path)
+            && !_filesByConfigFile.Keys.Any(f => IsInRepository(f.Path))
+            && IsCommonConfigFile(path))
+            ? path
+            : null;
+    }
+
+    /// <summary>
     /// Determines whether .editorconfig, which does not have to exist, is applied to all source files.
     /// </summary>
     public bool IsCommonConfigFile(string path)

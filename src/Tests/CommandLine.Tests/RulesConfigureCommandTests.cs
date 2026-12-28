@@ -53,6 +53,36 @@ public sealed class RulesConfigureCommandTests : IDisposable
         Assert.Contains("dotnet_diagnostic.RCS1056.severity = suggestion", ReadConfig());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NoConfigFile_FileIsCreatedInRepositoryRoot(bool dryRun)
+    {
+        string path = Path.Combine(_directoryPath, ".editorconfig");
+        File.Delete(path);
+
+        Assert.Equal(CommandStatus.Success, await ExecuteAsync(CreateProject(hasConfig: false), new RulesConfigureCommandLineOptions() { DryRun = dryRun }));
+        Assert.Equal(!dryRun, File.Exists(path));
+
+        if (!dryRun)
+            Assert.Contains("[*.cs]\n", ReadConfig().Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public async Task ConfigFileIsNotAppliedToAllFiles_FileIsNotCreated()
+    {
+        File.Delete(Path.Combine(_directoryPath, ".editorconfig"));
+
+        Project project = CreateProject(hasConfig: false)
+            .AddDocument("C3.cs", "class C3 { }", filePath: WriteFile("A/Sub/C3.cs", "class C3 { }"))
+            .Project
+            .AddAnalyzerConfigDocument(".editorconfig", SourceText.From(Config), filePath: WriteFile("A/Sub/.editorconfig", Config))
+            .Project;
+
+        Assert.Equal(CommandStatus.Fail, await ExecuteAsync(project));
+        Assert.False(File.Exists(Path.Combine(_directoryPath, ".editorconfig")));
+    }
+
     [Fact]
     public async Task ConfigFileOfProject_IsCreated()
     {
@@ -78,7 +108,7 @@ public sealed class RulesConfigureCommandTests : IDisposable
         return (await command.ExecuteAsync(new ProjectOrSolution(project))).Status;
     }
 
-    private Project CreateProject()
+    private Project CreateProject(bool hasConfig = true)
     {
         string projectPath = WriteFile("A/A.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
 
@@ -90,8 +120,10 @@ public sealed class RulesConfigureCommandTests : IDisposable
             .AddProject(ProjectInfo.Create(projectId, VersionStamp.Create(), "A", "A", LanguageNames.CSharp, filePath: projectPath)
                 .WithCompilationOutputInfo(default(CompilationOutputInfo).WithAssemblyPath(Path.Combine(_directoryPath, "A/obj/Debug/A.dll"))))
             .AddDocument(DocumentId.CreateNewId(projectId), "C1.cs", "class C1 { }", filePath: WriteFile("A/C1.cs", "class C1 { }"))
-            .AddDocument(DocumentId.CreateNewId(projectId), "C2.cs", "class C2 { }", filePath: WriteFile("A/C2.cs", "class C2 { }"))
-            .AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), ".editorconfig", SourceText.From(Config), filePath: Path.Combine(_directoryPath, ".editorconfig"));
+            .AddDocument(DocumentId.CreateNewId(projectId), "C2.cs", "class C2 { }", filePath: WriteFile("A/C2.cs", "class C2 { }"));
+
+        if (hasConfig)
+            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), ".editorconfig", SourceText.From(Config), filePath: Path.Combine(_directoryPath, ".editorconfig"));
 
         return solution.GetProject(projectId);
     }
