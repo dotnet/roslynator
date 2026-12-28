@@ -51,7 +51,7 @@ internal static class Program
                 return ExitCodes.Success;
             }
 
-            args = CommandGroups.JoinCommandName(args);
+            args = CommandGroups.ResolveCommandName(args);
 
             if (CommandGroups.TryGetGroupWithoutCommand(args, out string commandGroup))
             {

@@ -70,6 +70,7 @@ internal static class Program
 
                 writer.WriteCommandHeading(command, application);
                 writer.WriteCommandDescription(command);
+                writer.WriteCommandAlias(command, application);
 
                 if (!string.IsNullOrEmpty(command.ObsoleteMessage))
                 {

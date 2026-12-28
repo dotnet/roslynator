@@ -30,6 +30,18 @@ public class MarkdownDocumentationWriter
         _writer.WriteLine();
     }
 
+    public void WriteCommandAlias(Command command, CommandLineApplication application)
+    {
+        if (!string.IsNullOrEmpty(command.Alias))
+        {
+            _writer.WriteString("For backward compatibility, this command can also be run as ");
+            _writer.WriteInlineCode(application.Name + " " + command.Alias);
+            _writer.WriteString(".");
+            _writer.WriteLine();
+            _writer.WriteLine();
+        }
+    }
+
     public void WriteCommandSynopsis(Command command, CommandLineApplication application)
     {
         _writer.WriteHeading2("Synopsis");

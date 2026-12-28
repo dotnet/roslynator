@@ -13,20 +13,35 @@ public static class CommandGroupsTests
     [InlineData("rules --help", "rules|--help")]
     [InlineData("analyze rules audit", "analyze|rules|audit")]
     [InlineData("help", "help")]
-    public static void JoinCommandName(string args, string expected)
+    [InlineData("symbol find a.sln --unused", "symbol find|a.sln|--unused")]
+    [InlineData("symbol list a.sln", "symbol list|a.sln")]
+    [InlineData("symbol rename a.sln", "symbol rename|a.sln")]
+    [InlineData("symbol help", "symbol|help")]
+    [InlineData("find-symbol a.sln --unused", "symbol find|a.sln|--unused")]
+    [InlineData("list-symbols a.sln", "symbol list|a.sln")]
+    [InlineData("rename-symbol --help", "symbol rename|--help")]
+    [InlineData("help rename-symbol", "help|symbol rename")]
+    [InlineData("analyze find-symbol", "analyze|find-symbol")]
+    public static void ResolveCommandName(string args, string expected)
     {
-        Assert.Equal(expected.Split('|'), CommandGroups.JoinCommandName(args.Split(' ')));
+        Assert.Equal(expected.Split('|'), CommandGroups.ResolveCommandName(args.Split(' ')));
     }
 
     [Theory]
     [InlineData("rules", true)]
     [InlineData("rules --help", true)]
     [InlineData("help rules", true)]
+    [InlineData("symbol", true)]
+    [InlineData("symbol help", true)]
+    [InlineData("symbol --help", true)]
+    [InlineData("help symbol", true)]
+    [InlineData("symbol find", false)]
+    [InlineData("find-symbol", false)]
     [InlineData("rules audit", false)]
     [InlineData("help rules audit", false)]
     [InlineData("analyze rules", false)]
     public static void TryGetGroupWithoutCommand(string args, bool expected)
     {
-        Assert.Equal(expected, CommandGroups.TryGetGroupWithoutCommand(CommandGroups.JoinCommandName(args.Split(' ')), out _));
+        Assert.Equal(expected, CommandGroups.TryGetGroupWithoutCommand(CommandGroups.ResolveCommandName(args.Split(' ')), out _));
     }
 }

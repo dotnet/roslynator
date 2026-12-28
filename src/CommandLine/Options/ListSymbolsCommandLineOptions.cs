@@ -7,7 +7,8 @@ using Roslynator.Documentation;
 namespace Roslynator.CommandLine;
 
 // OmitAssemblies, PreferredCulture
-[Verb("list-symbols", HelpText = "Lists symbols from the specified project or solution.")]
+[CommandAlias("list-symbols")]
+[Verb(CommandGroups.Symbol + " list", HelpText = "Lists symbols from the specified project or solution.")]
 public class ListSymbolsCommandLineOptions : MSBuildCommandLineOptions
 {
     [Value(
