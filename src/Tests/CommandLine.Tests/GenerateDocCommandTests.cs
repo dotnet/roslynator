@@ -508,6 +508,36 @@ End Namespace
     }
 
     [Fact]
+    public async Task VisualBasic_Module()
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            language: LanguageNames.VisualBasic,
+            files:
+            [
+                ("M.vb", """
+Namespace N
+    Public Class C
+    End Class
+
+    Public Module M
+        <System.Runtime.CompilerServices.Extension>
+        Public Sub A(c As C)
+        End Sub
+    End Module
+End Namespace
+"""),
+            ]);
+
+        Assert.Equal(CommandStatus.Success, status);
+        Assert.True(File.Exists(Path.Combine(output, "N", "M", "README.md")));
+        Assert.Contains("[M](M/README.md)", File.ReadAllText(Path.Combine(output, "N", "README.md")));
+        Assert.Contains("../M/A/README.md", File.ReadAllText(Path.Combine(output, "N", "C", "README.md")));
+    }
+
+    [Fact]
     public async Task Sphinx_OverloadLinkTargetIsOnSeparateLine()
     {
         string output = CreateDirectory("doc");

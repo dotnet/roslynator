@@ -78,6 +78,7 @@ internal class TypeKindComparer : IComparer<TypeKind>, IEqualityComparer<TypeKin
         switch (typeKind)
         {
             case TypeKind.Class:
+            case TypeKind.Module:
                 return 1;
             case TypeKind.Struct:
                 return 2;
