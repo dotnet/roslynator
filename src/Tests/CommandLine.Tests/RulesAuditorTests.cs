@@ -432,8 +432,8 @@ public static class RulesAuditorTests
     }
 
     [Theory]
-    [InlineData("dotnet_diagnostic.RCS1001.severity = error\ndotnet_diagnostic.RCS1001.severity = eror", RuleIssueKind.InvalidSeverity)]
-    [InlineData("roslynator_empty_string_style = literal\nroslynator_empty_string_style = litral", RuleIssueKind.InvalidOptionValue)]
+    [InlineData("dotnet_diagnostic.RCS1001.severity = error\ndotnet_diagnostic.RCS1001.severity = unknown", RuleIssueKind.InvalidSeverity)]
+    [InlineData("roslynator_empty_string_style = literal\nroslynator_empty_string_style = unknown", RuleIssueKind.InvalidOptionValue)]
     public static async Task DuplicateKeyWithInvalidValue_ValidValueIsPreserved(string config, object kind)
     {
         RuleIssue issue = Assert.Single(await AuditAsync(config, ("RCS1001", true)));
