@@ -49,6 +49,12 @@ internal static class RoslynatorRules
         ("RCS1031", "RCS1111"),
     ];
 
+    /// <summary>
+    /// Rules that require specific line endings. Line endings in a working copy can be changed by Git,
+    /// so it is not possible to deduce from source files which rule should be enabled.
+    /// </summary>
+    public static ImmutableHashSet<string> LineEndingRules { get; } = ["RCS0044", "RCS0045"];
+
     public static bool IsRoslynatorId(string id) => _idRegex.IsMatch(id);
 
     /// <summary>
@@ -69,6 +75,17 @@ internal static class RoslynatorRules
             "<NUM>" => int.TryParse(value, out _),
             _ => true,
         };
+    }
+
+    /// <summary>
+    /// Gets all values of an option, or empty array if the option is a number.
+    /// </summary>
+    public static ImmutableArray<string> GetValues(AnalyzerOptionMetadata option)
+    {
+        if (option.Values.Count > 0)
+            return option.Values.Select(f => f.Value).ToImmutableArray();
+
+        return (option.DefaultValuePlaceholder == "true|false") ? ["true", "false"] : [];
     }
 
     private static XDocument LoadDocument(string name)

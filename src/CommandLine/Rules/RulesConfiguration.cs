@@ -1,0 +1,458 @@
+// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
+
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
+using Roslynator.Metadata;
+
+namespace Roslynator.CommandLine.Rules;
+
+/// <summary>
+/// Collects configuration of rules that is applied to source files. Source code is not analyzed.
+/// </summary>
+internal sealed class RulesConfiguration
+{
+    private static readonly StringComparison _pathComparison = (FileSystemHelpers.IsCaseSensitive)
+        ? StringComparison.Ordinal
+        : StringComparison.OrdinalIgnoreCase;
+
+    private readonly string _rootDirectoryPath;
+    private readonly string _repositoryDirectoryPath;
+    private readonly FileSystemFilter _fileSystemFilter;
+    private readonly Dictionary<string, RuleState> _rules = [];
+    private readonly Dictionary<string, ConfigFile> _files = [];
+    private readonly HashSet<string> _sourceFiles = [];
+    private readonly Dictionary<ConfigFile, HashSet<string>> _filesByConfigFile = [];
+    private readonly Dictionary<ConfigSection, HashSet<string>> _filesBySection = [];
+    private readonly Dictionary<(string Id1, string Id2), RuleConflict> _conflicts = [];
+    private readonly Dictionary<string, Dictionary<ConfigSection, HashSet<string>>> _ineffectiveOptions = [];
+
+    /// <summary>
+    /// Initializes a new instance of <see cref="RulesConfiguration"/>.
+    /// </summary>
+    /// <param name="rootDirectoryPath">Path to a directory of a project or solution.</param>
+    /// <param name="fileSystemFilter">Filter of source files.</param>
+    public RulesConfiguration(string rootDirectoryPath, FileSystemFilter fileSystemFilter = null)
+    {
+        _rootDirectoryPath = rootDirectoryPath;
+        _repositoryDirectoryPath = FindRepositoryDirectory(rootDirectoryPath) ?? rootDirectoryPath;
+        _fileSystemFilter = fileSystemFilter;
+    }
+
+    public IReadOnlyCollection<RuleState> Rules => _rules.Values;
+
+    public IReadOnlyCollection<ConfigFile> Files => _files.Values;
+
+    public IReadOnlyCollection<string> SourceFiles => _sourceFiles;
+
+    public IReadOnlyDictionary<(string Id1, string Id2), RuleConflict> Conflicts => _conflicts;
+
+    /// <summary>
+    /// Source files where an option is set and no rule that uses the option is enabled or configured.
+    /// </summary>
+    public IReadOnlyDictionary<string, Dictionary<ConfigSection, HashSet<string>>> IneffectiveOptions => _ineffectiveOptions;
+
+    /// <summary>
+    /// Rules that are newer than the command-line tool, so it is not known whether they require an option.
+    /// </summary>
+    public IEnumerable<string> UnknownRules
+    {
+        get
+        {
+            return _rules.Values
+                .Where(f => f.Metadata is null)
+                .Select(f => f.Id)
+                .OrderBy(f => f, StringComparer.Ordinal);
+        }
+    }
+
+    public RuleState GetRule(string id) => _rules[id];
+
+    public bool TryGetRule(string id, out RuleState rule) => _rules.TryGetValue(id, out rule);
+
+    public string GetTitle(string id) => _rules[id].Descriptor.Title.ToString();
+
+    public bool IsSourceFile(string path) => _sourceFiles.Contains(path);
+
+    public bool IsInRepository(string path) => IsSameOrSubdirectory(_repositoryDirectoryPath, Path.GetDirectoryName(path));
+
+    public bool IsInRootDirectory(string path) => IsSameOrSubdirectory(_rootDirectoryPath, Path.GetDirectoryName(path));
+
+    /// <summary>
+    /// Gets text with paths of config files that contain severity of a rule, or <c>null</c> if there is no such file.
+    /// </summary>
+    public string GetConfiguredFiles(string id)
+    {
+        List<string> paths = _files.Values
+            .Where(f => f.Entries.Any(entry => entry.RuleId == id && !f.IsOutsideSection(entry)))
+            .Select(f => GetDisplayPath(f.Path))
+            .ToList();
+
+        return (paths.Count > 0) ? Join(paths) : null;
+    }
+
+    /// <summary>
+    /// Joins values and omits the ones that exceed the limit.
+    /// </summary>
+    public static string Join(IReadOnlyCollection<string> values)
+    {
+        const int maxCount = 3;
+
+        string text = string.Join(", ", values.OrderBy(f => f, StringComparer.Ordinal).Take(maxCount));
+
+        return (values.Count > maxCount)
+            ? $"{text} and {values.Count - maxCount} more"
+            : text;
+    }
+
+    /// <summary>
+    /// Finds the topmost .editorconfig in the repository that is applied to all source files.
+    /// </summary>
+    public string FindCommonConfigFile()
+    {
+        return _filesByConfigFile
+            .Where(f => f.Value.Count == _sourceFiles.Count && IsInRepository(f.Key.Path))
+            .Select(f => f.Key.Path)
+            .OrderBy(f => f.Length)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Determines whether .editorconfig, which does not have to exist, is applied to all source files.
+    /// </summary>
+    public bool IsCommonConfigFile(string path)
+    {
+        string directoryPath = Path.GetDirectoryName(path);
+
+        return _sourceFiles.All(f => IsSameOrSubdirectory(directoryPath, Path.GetDirectoryName(f)))
+            && !_filesByConfigFile.Keys.Any(f => f.IsRoot
+                && !string.Equals(f.Path, path, _pathComparison)
+                && IsSameOrSubdirectory(directoryPath, Path.GetDirectoryName(f.Path)));
+    }
+
+    /// <summary>
+    /// Gets a section for entries that should be applied to all C# files.
+    /// </summary>
+    public string GetCommonSection(string configFilePath)
+    {
+        const string defaultName = "*.cs";
+
+        List<ConfigSection> sections = _filesBySection
+            .Where(f => string.Equals(f.Key.File.Path, configFilePath, _pathComparison)
+                && f.Value.Count == _sourceFiles.Count
+                && f.Key.Name.All(ch => ch != '/'))
+            .Select(f => f.Key)
+            .OrderBy(f => f.File.Entries.First(entry => entry.Section == f.Name).LineIndex)
+            .ToList();
+
+        // The last matching section wins.
+        ConfigSection section = sections.LastOrDefault(f => f.File.Entries.Any(entry => entry.Section == f.Name
+            && entry.RuleId is not null
+            && RoslynatorRules.IsRoslynatorId(entry.RuleId)));
+
+        if (section.File is null)
+            section = sections.LastOrDefault(f => f.Name != "*");
+
+        return section.Name ?? defaultName;
+    }
+
+    /// <summary>
+    /// Gets sections with severity of a rule that are applied to specified source files.
+    /// </summary>
+    public Dictionary<ConfigSection, HashSet<string>> GetSeveritySections(string id, IEnumerable<string> sourceFiles)
+    {
+        var sections = new Dictionary<ConfigSection, HashSet<string>>();
+
+        foreach (KeyValuePair<ConfigSection, HashSet<string>> kvp in _filesBySection)
+        {
+            if (kvp.Key.File.Entries.Any(f => f.Section == kvp.Key.Name && f.RuleId == id))
+            {
+                var files = new HashSet<string>(kvp.Value);
+                files.IntersectWith(sourceFiles);
+
+                if (files.Count > 0)
+                    sections.Add(kvp.Key, files);
+            }
+        }
+
+        return sections;
+    }
+
+    /// <summary>
+    /// Selects as few sections as possible, starting with the one that is applied to most of the files.
+    /// </summary>
+    public static IEnumerable<ConfigSection> GetCoveringSections(IEnumerable<KeyValuePair<ConfigSection, HashSet<string>>> sections)
+    {
+        var coveredPaths = new HashSet<string>();
+
+        foreach (KeyValuePair<ConfigSection, HashSet<string>> section in sections
+            .OrderByDescending(f => f.Value.Count)
+            .ThenBy(f => f.Key.File.Path.Length)
+            .ThenBy(f => f.Key.File.Path, StringComparer.Ordinal))
+        {
+            int count = coveredPaths.Count;
+            coveredPaths.UnionWith(section.Value);
+
+            if (coveredPaths.Count > count)
+                yield return section.Key;
+        }
+    }
+
+    public async Task AddProjectAsync(Project project, IEnumerable<DiagnosticDescriptor> descriptors, CancellationToken cancellationToken = default)
+    {
+        ImmutableArray<RuleState> projectRules = descriptors
+            .Where(f => RoslynatorRules.IsRoslynatorId(f.Id))
+            .GroupBy(f => f.Id)
+            .Select(f => GetOrAddRule(f.First()))
+            .ToImmutableArray();
+
+        if (projectRules.IsEmpty)
+            return;
+
+        string projectDirectoryPath = Path.GetDirectoryName(project.FilePath);
+        var projectFiles = new List<ConfigFile>();
+
+        foreach (AnalyzerConfigDocument document in project.AnalyzerConfigDocuments)
+        {
+            if (!IsUserConfigFile(document.FilePath, projectDirectoryPath))
+                continue;
+
+            if (!_files.TryGetValue(document.FilePath, out ConfigFile file))
+            {
+                SourceText text = await document.GetTextAsync(cancellationToken);
+
+                file = ConfigFile.Parse(document.FilePath, text.ToString());
+                _files.Add(document.FilePath, file);
+            }
+
+            projectFiles.Add(file);
+        }
+
+        var context = new ProjectContext(
+            project,
+            projectRules,
+            projectRules
+                .Where(f => f.Metadata is not null)
+                .SelectMany(f => f.Metadata.ConfigOptions.Select(option => (option.Key, Rule: f)))
+                .ToLookup(f => f.Key, f => f.Rule),
+            new ConfigSectionMatcher(projectFiles));
+
+        foreach (Document document in project.Documents)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Files generated during a build and files from packages are not affected by configuration of a repository.
+            if (!IsUserSourceFile(document.FilePath, project, projectDirectoryPath)
+                || _fileSystemFilter?.IsMatch(document.FilePath) == false)
+            {
+                continue;
+            }
+
+            SyntaxTree tree = await document.GetSyntaxTreeAsync(cancellationToken);
+
+            AddSyntaxTree(tree, context, cancellationToken);
+        }
+    }
+
+    private void AddSyntaxTree(SyntaxTree tree, ProjectContext context, CancellationToken cancellationToken)
+    {
+        Project project = context.Project;
+        CompilationOptions compilationOptions = project.CompilationOptions;
+        AnalyzerConfigOptions configOptions = project.AnalyzerOptions.AnalyzerConfigOptionsProvider.GetOptions(tree);
+        var effectiveIds = new HashSet<string>();
+        var configuredIds = new HashSet<string>();
+
+        _sourceFiles.Add(tree.FilePath);
+
+        foreach (ConfigFile file in context.SectionMatcher.GetFiles(tree.FilePath))
+            GetOrAdd(_filesByConfigFile, file).Add(tree.FilePath);
+
+        foreach (RuleState rule in context.Rules)
+        {
+            string id = rule.Id;
+            bool isRequiredOptionMissing = rule.RequiredOptions.Any()
+                && !rule.RequiredOptions.Any(f => configOptions.TryGetValue(f, out _));
+
+            // It is sufficient to set one of required options.
+            if (isRequiredOptionMissing)
+                rule.FilesWithoutRequiredOption.Add(tree.FilePath);
+
+            if (IsConfigured(id, tree, compilationOptions, cancellationToken))
+            {
+                configuredIds.Add(id);
+                rule.IsConfigured = true;
+            }
+            else
+            {
+                rule.UnconfiguredFiles.Add(tree.FilePath);
+            }
+
+            if (!rule.Descriptor.IsEffective(tree, compilationOptions, cancellationToken)
+                || (!configuredIds.Contains(id) && IsSuppressedInBulk(rule.Descriptor, configOptions)))
+            {
+                continue;
+            }
+
+            rule.EffectiveFiles.Add(tree.FilePath);
+            effectiveIds.Add(id);
+
+            if (isRequiredOptionMissing)
+                rule.ProjectsWithoutRequiredOption.Add(project.Name);
+        }
+
+        foreach ((string id1, string id2) in RoslynatorRules.Conflicts)
+        {
+            if (effectiveIds.Contains(id1)
+                && effectiveIds.Contains(id2))
+            {
+                RuleConflict conflict = GetOrAdd(_conflicts, (id1, id2));
+                conflict.Projects.Add(project.Name);
+                conflict.Files.Add(tree.FilePath);
+            }
+        }
+
+        foreach (ConfigSection section in context.SectionMatcher.GetSections(tree.FilePath))
+        {
+            GetOrAdd(_filesBySection, section).Add(tree.FilePath);
+
+            foreach (ConfigEntry entry in section.File.Entries.Where(f => f.Section == section.Name))
+            {
+                // A rule that is explicitly disabled is a decision of a user.
+                if (context.RulesByOption.Contains(entry.Key)
+                    && !RoslynatorRules.SupplementaryOptions.Contains(entry.Key)
+                    && !context.RulesByOption[entry.Key].Any(f => effectiveIds.Contains(f.Id) || configuredIds.Contains(f.Id)))
+                {
+                    GetOrAdd(GetOrAdd(_ineffectiveOptions, entry.Key), section).Add(tree.FilePath);
+                }
+            }
+        }
+    }
+
+    private static TValue GetOrAdd<TKey, TValue>(Dictionary<TKey, TValue> dictionary, TKey key) where TValue : new()
+    {
+        if (!dictionary.TryGetValue(key, out TValue value))
+        {
+            value = new TValue();
+            dictionary[key] = value;
+        }
+
+        return value;
+    }
+
+    public static bool IsConfigured(string id, SyntaxTree tree, CompilationOptions compilationOptions, CancellationToken cancellationToken)
+    {
+        SyntaxTreeOptionsProvider provider = compilationOptions.SyntaxTreeOptionsProvider;
+
+        return compilationOptions.SpecificDiagnosticOptions.ContainsKey(id)
+            || provider?.TryGetDiagnosticValue(tree, id, cancellationToken, out _) == true
+            || provider?.TryGetGlobalDiagnosticValue(id, cancellationToken, out _) == true;
+    }
+
+    // Severity of a category or of all analyzers is applied only to rules that are enabled by default,
+    // so it can disable a rule but it cannot enable it.
+    private static bool IsSuppressedInBulk(DiagnosticDescriptor descriptor, AnalyzerConfigOptions configOptions)
+    {
+        return (configOptions.TryGetValue($"dotnet_analyzer_diagnostic.category-{descriptor.Category.ToLowerInvariant()}.severity", out string value)
+            || configOptions.TryGetValue("dotnet_analyzer_diagnostic.severity", out value))
+            && string.Equals(value, "none", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private RuleState GetOrAddRule(DiagnosticDescriptor descriptor)
+    {
+        if (!_rules.TryGetValue(descriptor.Id, out RuleState rule))
+        {
+            RoslynatorRules.Analyzers.TryGetValue(descriptor.Id, out AnalyzerMetadata metadata);
+
+            rule = new RuleState(descriptor, metadata);
+            _rules.Add(descriptor.Id, rule);
+        }
+
+        return rule;
+    }
+
+    public string GetDisplayPath(string path)
+    {
+        return (IsInRepository(path))
+            ? path.Substring(_repositoryDirectoryPath.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            : path;
+    }
+
+    private static string FindRepositoryDirectory(string path)
+    {
+        while (path is not null)
+        {
+            string gitPath = Path.Combine(path, ".git");
+
+            // '.git' is a file in a worktree and in a submodule
+            if (Directory.Exists(gitPath)
+                || File.Exists(gitPath))
+            {
+                return path;
+            }
+
+            path = Path.GetDirectoryName(path);
+        }
+
+        return null;
+    }
+
+    // Config files from SDK and packages are ignored.
+    private bool IsUserConfigFile(string path, string projectDirectoryPath)
+    {
+        if (path is null
+            || Path.GetFileName(path) is not (".editorconfig" or ".globalconfig"))
+        {
+            return false;
+        }
+
+        string directoryPath = Path.GetDirectoryName(path);
+
+        return IsSameOrSubdirectory(directoryPath, projectDirectoryPath)
+            || IsUserDirectory(directoryPath, projectDirectoryPath);
+    }
+
+    private bool IsUserSourceFile(string path, Project project, string projectDirectoryPath)
+    {
+        if (path is null)
+            return false;
+
+        string directoryPath = Path.GetDirectoryName(path);
+
+        // Path of the assembly in the intermediate directory, which does not have to be in the project directory
+        string intermediateAssemblyPath = project.CompilationOutputInfo.AssemblyPath;
+
+        return IsUserDirectory(directoryPath, projectDirectoryPath)
+            && !IsSameOrSubdirectory(Path.Combine(projectDirectoryPath, "obj"), directoryPath)
+            && (intermediateAssemblyPath is null
+                || !IsSameOrSubdirectory(Path.GetDirectoryName(intermediateAssemblyPath), directoryPath));
+    }
+
+    private bool IsUserDirectory(string directoryPath, string projectDirectoryPath)
+    {
+        return IsSameOrSubdirectory(projectDirectoryPath, directoryPath)
+            || IsSameOrSubdirectory(_rootDirectoryPath, directoryPath);
+    }
+
+    private static bool IsSameOrSubdirectory(string directoryPath, string otherDirectoryPath)
+    {
+        return AddSeparator(otherDirectoryPath).StartsWith(AddSeparator(directoryPath), _pathComparison);
+
+        static string AddSeparator(string path)
+        {
+            return path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        }
+    }
+
+    private sealed record ProjectContext(
+        Project Project,
+        ImmutableArray<RuleState> Rules,
+        ILookup<string, RuleState> RulesByOption,
+        ConfigSectionMatcher SectionMatcher);
+}

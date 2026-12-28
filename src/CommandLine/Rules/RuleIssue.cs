@@ -12,6 +12,11 @@ internal sealed record RuleIssue(
     int? LineIndex = null)
 {
     /// <summary>
+    /// Id of the other rule if the issue is a conflict of two rules.
+    /// </summary>
+    public string ConflictingRuleId { get; init; }
+
+    /// <summary>
     /// Edits that fix the issue. It is empty if the issue cannot be fixed without analyzing source code.
     /// </summary>
     public ImmutableArray<ConfigFileEdit> Edits { get; init; } = [];

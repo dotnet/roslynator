@@ -6,18 +6,15 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Text;
 using Roslynator.CommandLine.Rules;
 using Roslynator.Metadata;
 using Xunit;
+using static Roslynator.CommandLine.Tests.RulesTestHelpers;
 
 namespace Roslynator.CommandLine.Tests;
 
 public static class RulesAuditorTests
 {
-    private static readonly string _root = Path.Combine(Path.GetTempPath(), "repo");
-
     [Fact]
     public static void Metadata_ContainsConflictingRules()
     {
@@ -355,9 +352,9 @@ public static class RulesAuditorTests
     [Fact]
     public static async Task RuleNewerThanTool_IsUnknown()
     {
-        RulesAuditor auditor = await CreateAuditorAsync([(".editorconfig", "root = true")], ["A.cs"], null, ("RCS1999", true));
+        RulesConfiguration configuration = await CreateConfigurationAsync([(".editorconfig", "root = true")], ["A.cs"], null, ("RCS1999", true));
 
-        Assert.Equal(["RCS1999"], auditor.UnknownRules);
+        Assert.Equal(["RCS1999"], configuration.UnknownRules);
     }
 
     private static string Fix(string config, IEnumerable<RuleIssue> issues)
@@ -378,10 +375,10 @@ public static class RulesAuditorTests
         string noWarn,
         params (string, bool)[] rules)
     {
-        return (await CreateAuditorAsync(configFiles, sourceFiles, noWarn, rules)).GetIssues();
+        return new RulesAuditor(await CreateConfigurationAsync(configFiles, sourceFiles, noWarn, rules)).GetIssues();
     }
 
-    private static async Task<RulesAuditor> CreateAuditorAsync(
+    private static async Task<RulesConfiguration> CreateConfigurationAsync(
         (string Path, string Text)[] configFiles,
         string[] sourceFiles,
         string noWarn,
@@ -389,36 +386,14 @@ public static class RulesAuditorTests
     {
         using var workspace = new AdhocWorkspace();
 
-        var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        Project project = CreateProject(workspace, configFiles, sourceFiles.Select(f => (f, "class C { }")), noWarn);
 
-        if (noWarn is not null)
-            compilationOptions = compilationOptions.WithSpecificDiagnosticOptions([new(noWarn, ReportDiagnostic.Suppress)]);
+        var configuration = new RulesConfiguration(Root);
 
-        ProjectId projectId = ProjectId.CreateNewId();
-
-        Solution solution = workspace.CurrentSolution.AddProject(ProjectInfo.Create(
-            projectId,
-            VersionStamp.Create(),
-            "A",
-            "A",
-            LanguageNames.CSharp,
-            filePath: GetPath("A.csproj"),
-            compilationOptions: compilationOptions));
-
-        foreach (string path in sourceFiles)
-            solution = solution.AddDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), "class C { }", filePath: GetPath(path));
-
-        foreach ((string path, string text) in configFiles)
-            solution = solution.AddAnalyzerConfigDocument(DocumentId.CreateNewId(projectId), Path.GetFileName(path), SourceText.From(text), filePath: GetPath(path));
-
-        var auditor = new RulesAuditor(_root);
-
-        await auditor.AddProjectAsync(
-            solution.GetProject(projectId),
+        await configuration.AddProjectAsync(
+            project,
             rules.Select(f => new DiagnosticDescriptor(f.Id, f.Id, f.Id, "Roslynator", DiagnosticSeverity.Info, f.IsEnabledByDefault)));
 
-        return auditor;
+        return configuration;
     }
-
-    private static string GetPath(string path) => Path.GetFullPath(Path.Combine(_root, path));
 }

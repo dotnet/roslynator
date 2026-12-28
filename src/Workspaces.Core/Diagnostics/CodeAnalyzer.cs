@@ -107,6 +107,44 @@ internal class CodeAnalyzer
         return result;
     }
 
+    /// <summary>
+    /// Gets diagnostics reported by analyzers without writing them to the output.
+    /// </summary>
+    public async Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(
+        Project project,
+        Action<Exception, DiagnosticAnalyzer, Diagnostic> onAnalyzerException,
+        CancellationToken cancellationToken = default)
+    {
+        ImmutableArray<DiagnosticAnalyzer> analyzers = _analyzerLoader.GetAnalyzers(project);
+
+        if (analyzers.IsEmpty)
+            return ImmutableArray<Diagnostic>.Empty;
+
+        Compilation compilation = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+
+        ImmutableArray<Diagnostic> diagnostics = await CreateCompilationWithAnalyzers(project, compilation, analyzers, onAnalyzerException)
+            .GetAnalyzerDiagnosticsAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return FilterDiagnostics(diagnostics.Where(f => !f.IsAnalyzerExceptionDiagnostic()), project, cancellationToken).ToImmutableArray();
+    }
+
+    private CompilationWithAnalyzers CreateCompilationWithAnalyzers(
+        Project project,
+        Compilation compilation,
+        ImmutableArray<DiagnosticAnalyzer> analyzers,
+        Action<Exception, DiagnosticAnalyzer, Diagnostic>? onAnalyzerException = null)
+    {
+        var options = new CompilationWithAnalyzersOptions(
+            options: project.AnalyzerOptions,
+            onAnalyzerException: onAnalyzerException,
+            concurrentAnalysis: Options.ConcurrentAnalysis,
+            logAnalyzerExecutionTime: Options.LogAnalyzerExecutionTime,
+            reportSuppressedDiagnostics: Options.ReportSuppressedDiagnostics);
+
+        return new CompilationWithAnalyzers(compilation, analyzers, options);
+    }
+
     private async Task<ProjectAnalysisResult> AnalyzeProjectCoreAsync(Project project, CancellationToken cancellationToken = default)
     {
         if (!MefWorkspaceServices.Default.SupportedLanguages.Contains(project.Language))
@@ -155,14 +193,7 @@ internal class CodeAnalyzer
 
         if (analyzers.Any())
         {
-            var compilationWithAnalyzersOptions = new CompilationWithAnalyzersOptions(
-                options: project.AnalyzerOptions,
-                onAnalyzerException: default(Action<Exception, DiagnosticAnalyzer, Diagnostic>),
-                concurrentAnalysis: Options.ConcurrentAnalysis,
-                logAnalyzerExecutionTime: Options.LogAnalyzerExecutionTime,
-                reportSuppressedDiagnostics: Options.ReportSuppressedDiagnostics);
-
-            var compilationWithAnalyzers = new CompilationWithAnalyzers(compilation, analyzers, compilationWithAnalyzersOptions);
+            CompilationWithAnalyzers compilationWithAnalyzers = CreateCompilationWithAnalyzers(project, compilation, analyzers);
 
             if (Options.LogAnalyzerExecutionTime)
             {

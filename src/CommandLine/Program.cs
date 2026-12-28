@@ -15,6 +15,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Roslynator.CodeFixes;
 using Roslynator.CommandLine.Rename;
+using Roslynator.CommandLine.Rules;
 using Roslynator.Diagnostics;
 using Roslynator.Documentation;
 using Roslynator.FindSymbols;
@@ -116,6 +117,7 @@ internal static class Program
                     typeof(PhysicalLinesOfCodeCommandLineOptions),
                     typeof(RenameSymbolCommandLineOptions),
                     typeof(RulesAuditCommandLineOptions),
+                    typeof(RulesConfigureCommandLineOptions),
                     typeof(SpellcheckCommandLineOptions),
                     typeof(FindSymbolCommandLineOptions),
                 });
@@ -200,6 +202,8 @@ internal static class Program
                             return RenameSymbolAsync(renameSymbolCommandLineOptions).Result;
                         case RulesAuditCommandLineOptions rulesAuditCommandLineOptions:
                             return RulesAuditAsync(rulesAuditCommandLineOptions).Result;
+                        case RulesConfigureCommandLineOptions rulesConfigureCommandLineOptions:
+                            return RulesConfigureAsync(rulesConfigureCommandLineOptions).Result;
                         case SpellcheckCommandLineOptions spellcheckCommandLineOptions:
                             return SpellcheckAsync(spellcheckCommandLineOptions).Result;
                         case FindSymbolCommandLineOptions findSymbolCommandLineOptions:
@@ -368,6 +372,27 @@ internal static class Program
             return ExitCodes.Error;
 
         var command = new RulesAuditCommand(options, projectFilter, CreateFileSystemFilter(options));
+
+        CommandStatus status = await command.ExecuteAsync(paths, options.MSBuildPath, options.Properties);
+
+        return GetExitCode(status);
+    }
+
+    private static async Task<int> RulesConfigureAsync(RulesConfigureCommandLineOptions options)
+    {
+        if (!TryParseOptionValueAsEnum(options.Mode, OptionNames.Mode, out RulesConfigureMode mode, RulesConfigureMode.Suggest))
+            return ExitCodes.Error;
+
+        if (!TryParseOptionValueAsEnum(options.Severity, OptionNames.Severity, out RuleSeverity severity, RuleSeverity.Suggestion))
+            return ExitCodes.Error;
+
+        if (!options.TryGetProjectFilter(out ProjectFilter projectFilter))
+            return ExitCodes.Error;
+
+        if (!TryParsePaths(options.Paths, out ImmutableArray<PathInfo> paths))
+            return ExitCodes.Error;
+
+        var command = new RulesConfigureCommand(options, mode, severity, projectFilter, CreateFileSystemFilter(options));
 
         CommandStatus status = await command.ExecuteAsync(paths, options.MSBuildPath, options.Properties);
 

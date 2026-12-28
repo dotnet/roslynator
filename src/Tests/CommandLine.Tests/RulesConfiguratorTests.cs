@@ -1,0 +1,327 @@
+// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
+
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.CodeAnalysis;
+using Roslynator.CommandLine.Rules;
+using Xunit;
+using static Roslynator.CommandLine.Tests.RulesTestHelpers;
+
+namespace Roslynator.CommandLine.Tests;
+
+public static class RulesConfiguratorTests
+{
+    private const string EmptyClass = "class C { }";
+
+    [Theory]
+    [InlineData(0, 10, true)]
+    [InlineData(1, 10, true)]
+    [InlineData(2, 10, false)]
+    [InlineData(2, 19, false)]
+    [InlineData(0, 0, false)]
+    public static void IsPrevailing(int findingCount, int totalCount, bool expected)
+    {
+        Assert.Equal(expected, OptionValueFindings.IsPrevailing(findingCount, totalCount));
+    }
+
+    [Fact]
+    public static async Task OptionValuePrevails_RuleIsEnabledWithValue()
+    {
+        const string config = "[*.cs]\nindent_size = 4\n";
+
+        ImmutableArray<RuleDecision> decisions = await DecideAsync(config, GetStrings(literalCount: 9, fieldCount: 1), ["RCS1078"]);
+
+        RuleDecision decision = Assert.Single(decisions);
+        Assert.Equal((RuleDecisionKind.Enabled, "roslynator_empty_string_style", "literal", 1), (decision.Kind, decision.OptionKey, decision.OptionValue, decision.FindingCount));
+
+        Assert.Equal(
+            config + "roslynator_empty_string_style = literal\ndotnet_diagnostic.RCS1078.severity = warning\n",
+            ConfigFile.Parse("", config).ApplyEdits(RulesConfigurator.GetEdits(decisions, "", "*.cs", "warning")));
+    }
+
+    [Theory]
+    [InlineData(false, RuleDecisionKind.NoPrevailingValue, null)]
+    [InlineData(true, RuleDecisionKind.Enabled, "literal")]
+    public static async Task OptionValueDoesNotPrevail(bool all, object kind, string value)
+    {
+        RuleDecision decision = Assert.Single(await DecideAsync("", GetStrings(literalCount: 8, fieldCount: 2), ["RCS1078"], GetMode(all)));
+
+        Assert.Equal((kind, value), ((object)decision.Kind, decision.OptionValue));
+        Assert.Equal([("field", 8), ("literal", 2)], decision.ValueCounts);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static async Task NoOccurrence_RuleIsNotEnabled(bool all)
+    {
+        Assert.Equal(RuleDecisionKind.NoOccurrence, Assert.Single(await DecideAsync("", EmptyClass, ["RCS1078"], GetMode(all))).Kind);
+    }
+
+    [Fact]
+    public static async Task OptionIsAlreadySet_ValueIsNotChanged()
+    {
+        const string config = "[*.cs]\nroslynator_empty_string_style = field";
+
+        RuleDecision decision = Assert.Single(await DecideAsync(config, GetStrings(literalCount: 10, fieldCount: 0), ["RCS1078"]));
+        Assert.Equal((RuleDecisionKind.HasFindings, 10), (decision.Kind, decision.FindingCount));
+
+        decision = Assert.Single(await DecideAsync(config, GetStrings(literalCount: 0, fieldCount: 10), ["RCS1078"]));
+        Assert.Equal((RuleDecisionKind.Enabled, null), (decision.Kind, decision.OptionKey));
+    }
+
+    [Fact]
+    public static async Task RuleWithoutOption()
+    {
+        const string source = "class C { void M(bool a) { if (a) { M(a); } } }";
+
+        Assert.Equal((RuleDecisionKind.HasFindings, 1), await GetResultAsync(source, RulesConfigureMode.Suggest));
+        Assert.Equal((RuleDecisionKind.Enabled, 1), await GetResultAsync(source, RulesConfigureMode.All));
+        Assert.Equal((RuleDecisionKind.Enabled, 0), await GetResultAsync(EmptyClass, RulesConfigureMode.Suggest));
+
+        static async Task<(RuleDecisionKind, int)> GetResultAsync(string source, RulesConfigureMode mode)
+        {
+            RuleDecision decision = Assert.Single(await DecideAsync("", source, ["RCS1002"], mode));
+
+            return (decision.Kind, decision.FindingCount);
+        }
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("suggestion")]
+    public static async Task ConfiguredRule_IsIgnored(string severity)
+    {
+        Assert.Empty(await DecideAsync($"[*.cs]\ndotnet_diagnostic.RCS1002.severity = {severity}", EmptyClass, ["RCS1002"], RulesConfigureMode.All));
+    }
+
+    [Fact]
+    public static async Task RuleConfiguredInDirectory_FindingsInDirectoryAreIgnored()
+    {
+        RuleDecision decision = Assert.Single(await DecideAsync(
+            [("sub/.editorconfig", "[*.cs]\ndotnet_diagnostic.RCS1002.severity = none")],
+            [("A.cs", EmptyClass), ("sub/B.cs", "class B { void M(bool a) { if (a) { M(a); } } }")],
+            ["RCS1002"]));
+
+        Assert.Equal((RuleDecisionKind.Enabled, 0), (decision.Kind, decision.FindingCount));
+    }
+
+    [Fact]
+    public static async Task RuleEnabledByDefault_MissingOptionIsAdded()
+    {
+        const string source = "[System.Flags] enum E { None = 0, A = 1, B = 2, C = 4, D = 8 }";
+
+        RuleDecision decision = Assert.Single(await DecideAsync("", source, ["RCS1254"]));
+
+        Assert.Equal((RuleDecisionKind.Enabled, "decimal_number"), (decision.Kind, decision.OptionValue));
+    }
+
+    [Fact]
+    public static async Task ConflictingRules_NoCode_NoneIsEnabled()
+    {
+        ImmutableArray<RuleDecision> decisions = await DecideAsync("", EmptyClass, ["RCS1002", "RCS1004", "RCS1007", "RCS1126"]);
+
+        Assert.All(decisions, f => Assert.Equal(RuleDecisionKind.Conflict, f.Kind));
+        Assert.Equal(4, decisions.Length);
+    }
+
+    [Theory]
+    [InlineData("if (a) { M(a); }", "RCS1007")]
+    [InlineData("if (a) M(a);", "RCS1002")]
+    public static async Task ConflictingRules_RuleWithLessFindingsIsEnabled(string statement, string expectedId)
+    {
+        foreach (RulesConfigureMode mode in new[] { RulesConfigureMode.Suggest, RulesConfigureMode.All })
+        {
+            ImmutableArray<RuleDecision> decisions = await DecideAsync("", $"class C {{ void M(bool a) {{ {statement} }} }}", ["RCS1002", "RCS1007"], mode);
+
+            Assert.Equal(expectedId, Assert.Single(decisions, f => f.Kind == RuleDecisionKind.Enabled).Id);
+        }
+    }
+
+    [Theory]
+    [InlineData("RCS1111", "RCS1031", "")]
+    [InlineData("RCS1007", "RCS1002", "[*.cs]\ndotnet_diagnostic.RCS1002.severity = silent")]
+    public static async Task ConflictWithEnabledRule_RuleIsNotEnabled(string id, string enabledId, string config)
+    {
+        RuleDecision decision = Assert.Single(await DecideAsync(config, EmptyClass, [id, enabledId], RulesConfigureMode.All));
+
+        Assert.Equal((id, RuleDecisionKind.Conflict, enabledId), (decision.Id, decision.Kind, decision.ConflictingRuleId));
+    }
+
+    [Fact]
+    public static async Task LineEndingRules_AreNotEnabled()
+    {
+        ImmutableArray<RuleDecision> decisions = await DecideAsync("", EmptyClass, ["RCS0044", "RCS0045"], RulesConfigureMode.All);
+
+        Assert.Equal([RuleDecisionKind.LineEnding, RuleDecisionKind.LineEnding], decisions.Select(f => f.Kind));
+    }
+
+    [Theory]
+    [InlineData("[sub/**.cs]\ndotnet_diagnostic.RCS1002.severity = none\n\n[*.cs]\nindent_size = 4\n", true)]
+    [InlineData("[*.cs]\nindent_size = 4\n\n[sub/**.cs]\ndotnet_diagnostic.RCS1002.severity = none\n", false)]
+    [InlineData("[sub/**.cs]\ndotnet_diagnostic.RCS1002.severity = none\n", false)]
+    [InlineData("[*.cs]\nindent_size = 4\n", true, "is_global = true\n[{0}]\ndotnet_diagnostic.RCS1002.severity = none")]
+    public static async Task ExistingSeverityIsNotOverridden(string config, bool isRejected, string globalConfig = "is_global = true")
+    {
+        using var workspace = new AdhocWorkspace();
+        Project project = CreateProject(workspace, [(".editorconfig", config), (".globalconfig", string.Format(globalConfig, GetPath("sub/B.cs").Replace('\\', '/')))], [("A.cs", EmptyClass), ("sub/B.cs", "class B { }")]);
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
+        var configurator = new RulesConfigurator(configuration, CreateRunner(project, configuration), RulesConfigureMode.Suggest);
+        ImmutableArray<RuleDecision> decisions = await configurator.DecideAsync();
+
+        string path = configuration.FindCommonConfigFile();
+        Assert.Equal(GetPath(".editorconfig"), path);
+
+        ImmutableArray<ConfigFileEdit> edits = RulesConfigurator.GetEdits(decisions, path, configuration.GetCommonSection(path), "warning");
+        decisions = await configurator.RejectOverridesAsync(decisions, [project], edits);
+
+        Assert.Equal((isRejected) ? RuleDecisionKind.OverridesConfiguration : RuleDecisionKind.Enabled, Assert.Single(decisions).Kind);
+    }
+
+    [Fact]
+    public static async Task NestedRootFile_ThereIsNoCommonFile()
+    {
+        using var workspace = new AdhocWorkspace();
+
+        Project project = CreateProject(
+            workspace,
+            [(".editorconfig", "[*.cs]\nindent_size = 4"), ("sub/.editorconfig", "root = true\n[*.cs]\nindent_size = 4")],
+            [("A.cs", EmptyClass), ("sub/B.cs", "class B { }")]);
+
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
+
+        Assert.Null(configuration.FindCommonConfigFile());
+        Assert.False(configuration.IsCommonConfigFile(GetPath(".editorconfig")));
+    }
+
+    [Fact]
+    public static async Task NewConfigFile_HasToBeInParentDirectory()
+    {
+        using var workspace = new AdhocWorkspace();
+        Project project = CreateProject(workspace, [], [("A.cs", EmptyClass), ("sub/B.cs", "class B { }")]);
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
+
+        Assert.Null(configuration.FindCommonConfigFile());
+        Assert.True(configuration.IsCommonConfigFile(GetPath(".editorconfig")));
+        Assert.False(configuration.IsCommonConfigFile(GetPath("sub/.editorconfig")));
+    }
+
+    [Fact]
+    public static async Task UnknownRuleAndFailedAnalyzer_AreNotEnabled()
+    {
+        using var workspace = new AdhocWorkspace();
+        Project project = CreateProject(workspace, [], [("A.cs", EmptyClass)]);
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1208", "RCS1999"], useTestAnalyzers: true);
+        var runner = new RuleTrialRunner([project], configuration, ids => CreateAnalyzerLoader(ids, useTestAnalyzers: true));
+
+        RuleDecision decision = Assert.Single(await new RulesConfigurator(configuration, runner, RulesConfigureMode.All).DecideAsync());
+
+        Assert.Equal(("RCS1208", RuleDecisionKind.AnalyzerFailed), (decision.Id, decision.Kind));
+        Assert.Equal(["RCS1999"], configuration.UnknownRules);
+    }
+
+    [Theory]
+    [InlineData("root = true\n[*.cs]\ndotnet_diagnostic.RCS1078.severity = warning # comment\n", 10, 0, "root = true\n[*.cs]\nroslynator_empty_string_style = literal\ndotnet_diagnostic.RCS1078.severity = warning # comment\n")]
+    [InlineData("[*.cs]\ndotnet_diagnostic.RCS1078.severity = warning\n", 5, 5, null)]
+    [InlineData("[*.cs]\ndotnet_diagnostic.RCS1078.severity = warning\n", 0, 0, null)]
+    public static async Task Audit_MissingRequiredOption(string config, int literalCount, int fieldCount, string expected)
+    {
+        await VerifyFixAsync(config, GetStrings(literalCount, fieldCount), ["RCS1078"], expected);
+    }
+
+    [Theory]
+    [InlineData(
+        "[*.cs]\ndotnet_diagnostic.RCS1002.severity = warning # comment\ndotnet_diagnostic.RCS1007.severity = warning\n",
+        "if (a) { M(a); }",
+        "[*.cs]\ndotnet_diagnostic.RCS1002.severity = none # comment\ndotnet_diagnostic.RCS1007.severity = warning\n")]
+    [InlineData("[*.cs]\ndotnet_diagnostic.RCS1002.severity = warning\ndotnet_diagnostic.RCS1007.severity = warning\n", "if (a) M(a); if (a) { M(a); }", null)]
+    [InlineData("[*.cs]\ndotnet_diagnostic.RCS1002.severity = warning\ndotnet_diagnostic.RCS1007.severity = warning\n", "", null)]
+    public static async Task Audit_ConflictingRules(string config, string statement, string expected)
+    {
+        await VerifyFixAsync(config, $"class C {{ void M(bool a) {{ {statement} }} }}", ["RCS1002", "RCS1007"], expected);
+    }
+
+    [Fact]
+    public static async Task Audit_ConflictWithRuleEnabledByDefault()
+    {
+        await VerifyFixAsync(
+            "[*.cs]\ndotnet_diagnostic.RCS1111.severity = warning\n",
+            "class C { void M(int a) { switch (a) { case 1: { M(1); M(2); break; } } } }",
+            ["RCS1031", "RCS1111"],
+            "[*.cs]\ndotnet_diagnostic.RCS1031.severity = none\ndotnet_diagnostic.RCS1111.severity = warning\n");
+    }
+
+    [Fact]
+    public static async Task Audit_IssueThatDoesNotRequireAnalysis_IsPreserved()
+    {
+        await VerifyFixAsync(
+            "[*.cs]\ndotnet_diagnostic.RCS0004.severity = none\ndotnet_diagnostic.RCS1078.severity = warning\n",
+            GetStrings(literalCount: 10, fieldCount: 0),
+            ["RCS1078"],
+            "[*.cs]\nroslynator_empty_string_style = literal\ndotnet_diagnostic.RCS1078.severity = warning\n");
+    }
+
+    [Fact]
+    public static async Task Audit_RuleConfiguredInProject_IsNotFixed()
+    {
+        const string config = "[*.cs]\ndotnet_diagnostic.RCS1002.severity = warning\n";
+
+        await VerifyFixAsync(config, "class C { void M(bool a) { if (a) { M(a); } } }", ["RCS1002", "RCS1007"], null, "RCS1002", "RCS1007");
+    }
+
+    private static async Task VerifyFixAsync(string config, string source, string[] ruleIds, string expected, params string[] projectRuleIds)
+    {
+        using var workspace = new AdhocWorkspace();
+        Project project = CreateProject(workspace, [(".editorconfig", config)], [("A.cs", source)]);
+
+        // Same as 'WarningsAsErrors' in a project file
+        project = project.WithCompilationOptions(project.CompilationOptions.WithSpecificDiagnosticOptions(projectRuleIds.ToDictionary(f => f, _ => ReportDiagnostic.Error)));
+
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ruleIds);
+
+        var resolver = new RuleIssueResolver(
+            configuration,
+            CreateRunner(project, configuration),
+            [project],
+            projects => LoadConfigurationAsync(projects, ruleIds));
+
+        ImmutableArray<RuleIssue> issues = new RulesAuditor(configuration).GetIssues();
+        Assert.Contains(issues, f => RuleIssueResolver.RequiresAnalysis(f));
+
+        issues = await resolver.ResolveAsync(issues);
+
+        Assert.Equal(expected is null, issues.Any(f => RuleIssueResolver.RequiresAnalysis(f)));
+        Assert.Equal(expected ?? config, ConfigFile.Parse("", config).ApplyEdits(issues.SelectMany(f => f.Edits)));
+    }
+
+    private static string GetStrings(int literalCount, int fieldCount)
+    {
+        return $"class C {{ void M(string s) {{ {string.Concat(Enumerable.Repeat("M(\"\"); ", literalCount))}{string.Concat(Enumerable.Repeat("M(string.Empty); ", fieldCount))} }} }}";
+    }
+
+    private static RulesConfigureMode GetMode(bool all) => (all) ? RulesConfigureMode.All : RulesConfigureMode.Suggest;
+
+    private static RuleTrialRunner CreateRunner(Project project, RulesConfiguration configuration)
+    {
+        return new([project], configuration, ids => CreateAnalyzerLoader(ids));
+    }
+
+    private static Task<ImmutableArray<RuleDecision>> DecideAsync(string config, string source, string[] ruleIds, RulesConfigureMode mode = default)
+    {
+        return DecideAsync([(".editorconfig", config)], [("A.cs", source)], ruleIds, mode);
+    }
+
+    private static async Task<ImmutableArray<RuleDecision>> DecideAsync(
+        (string, string)[] configFiles,
+        (string, string)[] sourceFiles,
+        string[] ruleIds,
+        RulesConfigureMode mode = default)
+    {
+        using var workspace = new AdhocWorkspace();
+        Project project = CreateProject(workspace, configFiles, sourceFiles);
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ruleIds);
+
+        return await new RulesConfigurator(configuration, CreateRunner(project, configuration), mode).DecideAsync();
+    }
+}

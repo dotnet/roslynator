@@ -34,7 +34,7 @@ public static class ConfigFileTests
 
         Assert.Equal(
             string.Join(newLine, "[*.cs]", "o = x", "", "dotnet_diagnostic.RCS0001.severity = none", "dotnet_diagnostic.RCS0052.severity = suggestion", "dotnet_diagnostic.RCS1001.severity = none", ""),
-            ConfigFile.Parse("", text).ApplyEdits([new ConfigFileEdit("", 1, "RCS0052")]));
+            ConfigFile.Parse("", text).ApplyEdits([ConfigFileEdit.AddSeverity("", "*.cs", "RCS0052", "suggestion")]));
     }
 
     [Fact]
@@ -45,7 +45,46 @@ public static class ConfigFileTests
         // Rule required by more options is enabled only once.
         Assert.Equal(
             text + "\ndotnet_diagnostic.RCS1016.severity = suggestion",
-            ConfigFile.Parse("", text).ApplyEdits([new ConfigFileEdit("", 3, "RCS1016"), new ConfigFileEdit("", 3, "RCS1016")]));
+            ConfigFile.Parse("", text).ApplyEdits([ConfigFileEdit.AddSeverity("", "*.cs", "RCS1016", "suggestion"), ConfigFileEdit.AddSeverity("", "*.cs", "RCS1016", "suggestion")]));
+    }
+
+    [Fact]
+    public static void ApplyEdits_SetValue_PreservesRestOfLine()
+    {
+        Assert.Equal(
+            "[*.cs]\r\n  a.b : none  # comment\r\nc = d",
+            ConfigFile.Parse("", "[*.cs]\r\n  a.b : x  # comment\r\nc = d").ApplyEdits([ConfigFileEdit.SetValue("", 1, "none")]));
+    }
+
+    [Theory]
+    [InlineData("", "[*.cs]\nroslynator_o = x\ndotnet_diagnostic.RCS0001.severity = none\n")]
+    [InlineData("[*]\na = b", "[*]\na = b\n\n[*.cs]\nroslynator_o = x\ndotnet_diagnostic.RCS0001.severity = none\n")]
+    [InlineData(
+        "root = true\n\n# comment\n[a/*.cs]\ndotnet_diagnostic.RCS1001.severity = none\n",
+        "root = true\n\n[*.cs]\nroslynator_o = x\ndotnet_diagnostic.RCS0001.severity = none\n\n# comment\n[a/*.cs]\ndotnet_diagnostic.RCS1001.severity = none\n")]
+    [InlineData("[*.cs]\n\n[*.vb]\na = b\n", "[*.cs]\nroslynator_o = x\ndotnet_diagnostic.RCS0001.severity = none\n\n[*.vb]\na = b\n")]
+    public static void ApplyEdits_SectionWithoutEntries(string text, string expected)
+    {
+        ConfigFileEdit[] edits = [ConfigFileEdit.AddSeverity("", "*.cs", "RCS0001", "none"), ConfigFileEdit.AddEntry("", "*.cs", "roslynator_o", "x")];
+
+        Assert.Equal(expected, ConfigFile.Parse("", text).ApplyEdits(edits).Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public static void Update_FileDoesNotExist_FileIsCreated()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+        try
+        {
+            ConfigFile.Update(path, [ConfigFileEdit.AddSeverity(path, "*.cs", "RCS0001", "none")]);
+
+            Assert.Equal<string>(["[*.cs]", "dotnet_diagnostic.RCS0001.severity = none"], File.ReadAllLines(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Theory]
@@ -62,7 +101,7 @@ public static class ConfigFileTests
 
             File.WriteAllBytes(path, [.. preamble, .. rest, .. Encoding.ASCII.GetBytes("a = b\r\n")]);
 
-            ConfigFile.Update(path, [new ConfigFileEdit(path, 1)]);
+            ConfigFile.Update(path, [ConfigFileEdit.RemoveLine(path, 1)]);
 
             byte[] expected = [.. preamble, .. rest];
 
