@@ -16,7 +16,6 @@ public class SphinxDocumentationWriter : MarkdownDocumentationWriter
 
     public override void WriteLinkTarget(string name)
     {
-        // MyST target must be at the start of a line
         WriteLine();
         WriteRaw($"({name})=");
     }
