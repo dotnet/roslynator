@@ -1,6 +1,6 @@
 ### Added
 
-- [CLI] Add members of extension blocks (C# 14) to the output of commands `list-symbols` and `generate-doc`
+- [CLI] Add members of extension blocks (C# 14) to the output of command `list-symbols`
 
 ### Fixed
 

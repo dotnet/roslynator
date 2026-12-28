@@ -10,5 +10,4 @@ public enum SymbolDisplayAdditionalMemberOptions
     None = 0,
     UseItemPropertyName = 1,
     UseOperatorName = 1 << 1,
-    IncludeExtensionBlock = 1 << 2,
 }
