@@ -5,7 +5,8 @@ using CommandLine;
 
 namespace Roslynator.CommandLine;
 
-[Verb("find-symbol", HelpText = "Finds symbols in the specified project or solution.")]
+[CommandAlias("find-symbol")]
+[Verb(CommandGroups.Symbol + " find", HelpText = "Finds symbols in the specified project or solution.")]
 public class FindSymbolCommandLineOptions : MSBuildCommandLineOptions
 {
     [Value(

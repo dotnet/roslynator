@@ -1,5 +1,7 @@
 // Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Roslynator.CommandLine;
@@ -12,14 +14,39 @@ internal static class CommandGroups
 {
     public const string Rules = "rules";
 
-    private static readonly string[] _names = [Rules];
+    public const string Symbol = "symbol";
 
-    public static string[] JoinCommandName(string[] args)
+    private static readonly Command[] _commands = CommandLoader.LoadCommands(typeof(CommandGroups).Assembly).ToArray();
+
+    private static readonly HashSet<string> _names = _commands
+        .Where(f => f.Name.Contains(' '))
+        .Select(f => f.Name.Substring(0, f.Name.IndexOf(' ')))
+        .ToHashSet(StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> _aliases = _commands
+        .Where(f => f.Alias is not null)
+        .ToDictionary(f => f.Alias, f => f.Name, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Replaces an alias with the name of the command and joins name of the group with name of its command.
+    /// </summary>
+    public static string[] ResolveCommandName(string[] args)
     {
         int index = GetCommandIndex(args);
 
+        if (index < args.Length
+            && _aliases.TryGetValue(args[index], out string commandName))
+        {
+            return args
+                .Take(index)
+                .Append(commandName)
+                .Concat(args.Skip(index + 1))
+                .ToArray();
+        }
+
         if (!IsGroup(args, index)
             || index + 1 >= args.Length
+            || args[index + 1] == "help"
             || args[index + 1].FirstOrDefault() == '-')
         {
             return args;

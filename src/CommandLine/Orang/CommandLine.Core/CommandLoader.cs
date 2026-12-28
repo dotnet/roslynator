@@ -109,6 +109,7 @@ internal static class CommandLoader
         {
             Name = verbAttribute.Name,
             Description = verbAttribute.HelpText,
+            Alias = type.GetCustomAttribute<CommandAliasAttribute>()?.Alias,
             Group = (commandGroupAttribute is not null)
                 ? new CommandGroup(commandGroupAttribute.Name, commandGroupAttribute.Ordinal)
                 : CommandGroup.Default,

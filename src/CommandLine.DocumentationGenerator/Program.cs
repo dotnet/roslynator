@@ -71,6 +71,13 @@ internal static class Program
                 writer.WriteCommandHeading(command, application);
                 writer.WriteCommandDescription(command);
 
+                if (!string.IsNullOrEmpty(command.Alias))
+                {
+                    dw.WriteStartDocusaurusAdmonition(AdmonitionKind.Info, "Renamed command");
+                    dw.WriteRaw($"This command was renamed from `{command.Alias}` to `{command.Name}`. The original name still works.");
+                    dw.WriteEndDocusaurusAdmonition();
+                }
+
                 if (!string.IsNullOrEmpty(command.ObsoleteMessage))
                 {
                     dw.WriteStartDocusaurusAdmonition(AdmonitionKind.Caution, "WARNING");
