@@ -51,6 +51,7 @@ internal class MakeMemberReadOnlyWalker : AssignedExpressionWalker
             if (memberAccessExpression.Name is IdentifierNameSyntax identifierName)
             {
                 AnalyzeAssigned(identifierName, isInInstanceConstructor: memberAccessExpression.Expression.IsKind(SyntaxKind.ThisExpression));
+                AnalyzeReceiver(memberAccessExpression, isAssigned: true);
             }
         }
         else if (kind == SyntaxKind.MemberBindingExpression)
@@ -125,7 +126,7 @@ internal class MakeMemberReadOnlyWalker : AssignedExpressionWalker
         base.VisitMemberAccessExpression(node);
     }
 
-    private void AnalyzeReceiver(MemberAccessExpressionSyntax memberAccess)
+    private void AnalyzeReceiver(MemberAccessExpressionSyntax memberAccess, bool isAssigned = false)
     {
         ExpressionSyntax receiver = memberAccess.Expression.WalkDownParentheses();
 
@@ -140,7 +141,7 @@ internal class MakeMemberReadOnlyWalker : AssignedExpressionWalker
         // check name first to avoid unnecessary use of semantic model
         if (name is not IdentifierNameSyntax receiverName
             || !Symbols.ContainsKey(receiverName.Identifier.ValueText)
-            || !IsExtensionMemberWithRefReceiver(SemanticModel.GetSymbol(memberAccess, CancellationToken)))
+            || !RequiresWritableReceiver(SemanticModel.GetSymbol(memberAccess, CancellationToken), isAssigned))
         {
             return;
         }
@@ -148,16 +149,18 @@ internal class MakeMemberReadOnlyWalker : AssignedExpressionWalker
         VisitAssignedExpression(receiver);
     }
 
-    private static bool IsExtensionMemberWithRefReceiver(ISymbol symbol)
+    private static bool RequiresWritableReceiver(ISymbol symbol, bool isAssigned)
     {
         if (symbol is IMethodSymbol { ReducedFrom: IMethodSymbol reducedFrom })
             return reducedFrom.Parameters[0].RefKind == RefKind.Ref;
 
 #if ROSLYN_5_0
         if (symbol?.IsStatic == false
-            && symbol.ContainingType is { TypeKind: TypeKind.Extension } extensionBlock)
+            && symbol.ContainingType is { TypeKind: TypeKind.Extension, ExtensionParameter: IParameterSymbol parameter })
         {
-            return extensionBlock.ExtensionParameter?.RefKind == RefKind.Ref;
+            // property of a value type cannot be assigned on a read-only field even if the receiver is not passed by 'ref'
+            return parameter.RefKind == RefKind.Ref
+                || (isAssigned && !parameter.Type.IsReferenceType);
         }
 #endif
 

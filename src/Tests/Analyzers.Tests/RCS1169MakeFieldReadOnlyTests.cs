@@ -537,6 +537,67 @@ class C
 """);
     }
 
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    [InlineData("int", "_f.P = 1")]
+    [InlineData("in int", "this._f.P++")]
+    public async Task TestNoDiagnostic_ExtensionBlockReceiver_PropertyAssignment(string parameter, string expression)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+static class E
+{
+    extension({{parameter}} i)
+    {
+        public int P { get => i; set { } }
+    }
+}
+
+class C
+{
+    private int _f = 1;
+
+    void M()
+    {
+        {{expression}};
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
+    public async Task Test_ExtensionBlockReceiver_PropertyAssignment()
+    {
+        await VerifyDiagnosticAsync("""
+static class E
+{
+    extension(int i)
+    {
+        public int P { get => i; set { } }
+    }
+
+    extension(string s)
+    {
+        public int P2 { get => s.Length; set { } }
+    }
+}
+
+class C
+{
+    [|private int _f = 1;|]
+    [|private string _s = "";|]
+
+    public C()
+    {
+        _f.P = 1;
+    }
+
+    void M()
+    {
+        _s.P2 = 1;
+    }
+}
+""");
+    }
+
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.MakeFieldReadOnly)]
     public async Task TestNoDiagnostic_NullConditionalAssignment()
     {
