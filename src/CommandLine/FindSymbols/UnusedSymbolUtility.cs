@@ -78,7 +78,7 @@ internal static class UnusedSymbolUtility
                     case MethodKind.Ordinary:
                     {
                         return methodSymbol.ExplicitInterfaceImplementations.IsDefaultOrEmpty
-                            && !SymbolUtility.CanBeEntryPoint(methodSymbol)
+                            && !CanBeEntryPoint(methodSymbol)
                             && !methodSymbol.ImplementsInterfaceMember(allInterfaces: true);
                     }
                     case MethodKind.Constructor:
@@ -174,7 +174,7 @@ internal static class UnusedSymbolUtility
                     {
                         var methodSymbol = (IMethodSymbol)member;
 
-                        if (SymbolUtility.CanBeEntryPoint(methodSymbol))
+                        if (CanBeEntryPoint(methodSymbol))
                             return false;
                     }
                 }
@@ -182,6 +182,12 @@ internal static class UnusedSymbolUtility
         }
 
         return true;
+    }
+
+    private static bool CanBeEntryPoint(IMethodSymbol methodSymbol)
+    {
+        return SymbolUtility.CanBeEntryPoint(methodSymbol)
+            || methodSymbol.Name == WellKnownMemberNames.TopLevelStatementsEntryPointMethodName;
     }
 
     private static bool IsReferencedInDebuggerDisplayAttribute(ISymbol symbol)

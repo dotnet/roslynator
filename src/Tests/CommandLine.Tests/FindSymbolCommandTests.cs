@@ -129,6 +129,27 @@ public static class FindSymbolCommandTests
         Assert.Equal(source, await RemoveSymbolsAsync(source));
     }
 
+    [Fact]
+    public static async Task Project_RemoveUnused_ProgramWithTopLevelStatements_OnlyUnusedMemberRemoved()
+    {
+        const string usedMethod = "public static void Used() { }";
+
+        using var workspace = new AdhocWorkspace();
+        Document document = AddProject(
+            workspace,
+            "A",
+            $"Used(); public partial class Program {{ {usedMethod} {UnusedMethod} }}",
+            OutputKind.ConsoleApplication);
+
+        await FindUnusedSymbolsAsync(document.Project, remove: true);
+
+        string text = await GetCurrentTextAsync(document);
+
+        Assert.Contains("Used(); public partial class Program", text);
+        Assert.Contains(usedMethod, text);
+        Assert.DoesNotContain(UnusedMethod, text);
+    }
+
     private static async Task<string> RemoveSymbolsAsync(
         string source,
         SymbolGroupFilter symbolGroups = SymbolGroupFilter.Class
@@ -150,6 +171,16 @@ public static class FindSymbolCommandTests
 
     private static Document AddProject(AdhocWorkspace workspace, string name, string source, params ProjectId[] projectReferences)
     {
+        return AddProject(workspace, name, source, OutputKind.DynamicallyLinkedLibrary, projectReferences);
+    }
+
+    private static Document AddProject(
+        AdhocWorkspace workspace,
+        string name,
+        string source,
+        OutputKind outputKind,
+        params ProjectId[] projectReferences)
+    {
         Project project = workspace.AddProject(ProjectInfo.Create(
             ProjectId.CreateNewId(),
             VersionStamp.Create(),
@@ -157,7 +188,7 @@ public static class FindSymbolCommandTests
             name,
             LanguageNames.CSharp,
             filePath: $"{name}.csproj",
-            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            compilationOptions: new CSharpCompilationOptions(outputKind),
             projectReferences: projectReferences.Select(f => new ProjectReference(f)),
             metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]));
 
