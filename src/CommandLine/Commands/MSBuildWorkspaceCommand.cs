@@ -18,7 +18,7 @@ namespace Roslynator.CommandLine;
 
 internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandResult : CommandResult
 {
-    private readonly HashSet<string> _loadFailures = [];
+    private readonly HashSet<string> _processedLoadFailures = [];
 
     protected MSBuildWorkspaceCommand(in ProjectFilter projectFilter, FileSystemFilter fileSystemFilter)
     {
@@ -173,11 +173,12 @@ internal abstract class MSBuildWorkspaceCommand<TCommandResult> where TCommandRe
 
     private void WriteLoadWarnings(ProjectOrSolution projectOrSolution, MSBuildWorkspace workspace)
     {
-        foreach (string message in ProjectLoadWarnings.GetLoadFailures(workspace.Diagnostics, workspace.CurrentSolution.Projects))
+        foreach (string message in ProjectLoadWarnings.GetLoadFailures(
+            workspace.Diagnostics,
+            workspace.CurrentSolution.Projects,
+            _processedLoadFailures))
         {
-            // Diagnostics are not cleared when another project or solution is opened.
-            if (_loadFailures.Add(message))
-                WriteWarning(message);
+            WriteWarning(message);
         }
 
         IEnumerable<Project> projects = (projectOrSolution.IsProject)

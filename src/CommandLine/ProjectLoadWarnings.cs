@@ -28,7 +28,13 @@ internal static class ProjectLoadWarnings
     /// <summary>
     /// Gets messages that should be displayed to the user. Messages that are common for healthy projects are left out.
     /// </summary>
-    public static ImmutableArray<string> GetLoadFailures(IEnumerable<WorkspaceDiagnostic> diagnostics, IEnumerable<Project> projects)
+    /// <param name="diagnostics">All diagnostics of the workspace. They are not cleared when another project or solution is opened.</param>
+    /// <param name="projects">Projects that are currently loaded.</param>
+    /// <param name="processedMessages">Messages that were already processed (displayed or left out). New messages are added to it.</param>
+    public static ImmutableArray<string> GetLoadFailures(
+        IEnumerable<WorkspaceDiagnostic> diagnostics,
+        IEnumerable<Project> projects,
+        HashSet<string> processedMessages)
     {
         Dictionary<string, Project> projectsByPath = GetProjectsByPath(projects);
         var packageWarnings = new Dictionary<string, ImmutableArray<string>>();
@@ -36,9 +42,8 @@ internal static class ProjectLoadWarnings
         return diagnostics
             .Where(f => f.Kind == WorkspaceDiagnosticKind.Failure)
             .Select(f => f.Message)
-            // The same message is reported for each target framework.
-            .Distinct()
-            .Where(f => !IsUnsupportedProjectType(f) && !IsPackageWarning(f))
+            // Each message is processed once, when its project is loaded. It is also reported for each target framework.
+            .Where(f => processedMessages.Add(f) && !IsUnsupportedProjectType(f) && !IsPackageWarning(f))
             .ToImmutableArray();
 
         // Workspace reports warnings from NuGet (for example a vulnerable package) as failures, even though the project is loaded properly.
@@ -161,6 +166,7 @@ internal static class ProjectLoadWarnings
                 return ImmutableArray<string>.Empty;
 
             return logs
+                .OfType<JObject>()
                 .Where(f => (string)f["level"] == "Warning")
                 .Select(f => (string)f["message"])
                 .Where(f => !string.IsNullOrEmpty(f))

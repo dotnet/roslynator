@@ -1,6 +1,7 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -17,6 +18,8 @@ public sealed class ProjectLoadWarningsTests : IDisposable
     private readonly string _directoryPath = Directory.CreateTempSubdirectory("roslynator").FullName;
 
     private readonly AdhocWorkspace _workspace = new();
+
+    private readonly HashSet<string> _processedMessages = [];
 
     public void Dispose()
     {
@@ -48,7 +51,7 @@ public sealed class ProjectLoadWarningsTests : IDisposable
     {
         var diagnostic = new WorkspaceDiagnostic(WorkspaceDiagnosticKind.Warning, "Found project reference without a matching metadata reference: A.csproj");
 
-        Assert.Empty(ProjectLoadWarnings.GetLoadFailures(new[] { diagnostic }, Array.Empty<Project>()));
+        Assert.Empty(ProjectLoadWarnings.GetLoadFailures(new[] { diagnostic }, Array.Empty<Project>(), []));
     }
 
     [Theory]
@@ -62,6 +65,37 @@ public sealed class ProjectLoadWarningsTests : IDisposable
         string message = $"Msbuild failed when processing the file '{project.FilePath}' with message: {PackageWarning}";
 
         Assert.Equal(expectedCount, GetLoadFailures(message).Length);
+    }
+
+    // Diagnostics of the workspace are not cleared when another project is opened.
+    [Fact]
+    public void LoadFailure_AnotherProjectIsOpened_IsNotReportedAgain()
+    {
+        Project project = AddProject("A", SdkProject);
+        WriteFile("A/obj/project.assets.json", $$"""{ "logs": [{ "level": "Warning", "message": "{{PackageWarning}}" }] }""");
+
+        string packageWarning = $"Msbuild failed when processing the file '{project.FilePath}' with message: {PackageWarning}";
+        const string failure = "Project file not found: 'C.csproj'";
+
+        Assert.Equal(new[] { failure }, GetLoadFailures(packageWarning, failure));
+
+        _workspace.ClearSolution();
+        AddProject("B", SdkProject);
+
+        Assert.Empty(GetLoadFailures(packageWarning, failure));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[]")]
+    [InlineData("{ \"logs\": {} }")]
+    [InlineData("{ \"logs\": [1, null, {}] }")]
+    public void LoadFailure_InvalidAssetsFile_IsReported(string content)
+    {
+        Project project = AddProject("A", SdkProject);
+        WriteFile("A/obj/project.assets.json", content);
+
+        Assert.Single(GetLoadFailures($"Msbuild failed when processing the file '{project.FilePath}' with message: {PackageWarning}"));
     }
 
     [Theory]
@@ -126,7 +160,8 @@ public sealed class ProjectLoadWarningsTests : IDisposable
     {
         return ProjectLoadWarnings.GetLoadFailures(
             messages.Select(f => new WorkspaceDiagnostic(WorkspaceDiagnosticKind.Failure, f)),
-            _workspace.CurrentSolution.Projects)
+            _workspace.CurrentSolution.Projects,
+            _processedMessages)
             .ToArray();
     }
 
