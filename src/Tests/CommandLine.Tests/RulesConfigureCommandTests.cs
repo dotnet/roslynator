@@ -86,7 +86,7 @@ public sealed class RulesConfigureCommandTests : IDisposable
         FileSystemFilter fileSystemFilter = null)
     {
         options ??= new RulesConfigureCommandLineOptions();
-        options.AnalyzerAssemblies = new System.Collections.Generic.IEnumerable<string>() { typeof(RemoveBracesAnalyzer).Assembly.Location };
+        options.AnalyzerAssemblies = new string[] { typeof(RemoveBracesAnalyzer).Assembly.Location };
         options.IgnoreAnalyzerReferences = true;
 
         var command = new RulesConfigureCommand(options, RulesConfigureMode.Suggest, RuleSeverity.Suggestion, default, fileSystemFilter);
