@@ -576,12 +576,15 @@ internal abstract class SymbolDefinitionWriter : IDisposable
 
     private void WriteTypes(IEnumerable<INamedTypeSymbol> types, CancellationToken cancellationToken = default)
     {
-        WriteSortedTypes(types.OrderBy(f => f, Comparer.TypeComparer), cancellationToken);
+        WriteSortedTypes(types.OrderBy(f => f, Comparer.TypeComparer).Select(f => (f, default(ImmutableArray<ISymbol>))), cancellationToken);
     }
 
-    private void WriteSortedTypes(IEnumerable<INamedTypeSymbol> types, CancellationToken cancellationToken = default)
+    // members are specified only for an extension block
+    private void WriteSortedTypes(
+        IEnumerable<(INamedTypeSymbol Type, ImmutableArray<ISymbol> ExtensionBlockMembers)> types,
+        CancellationToken cancellationToken = default)
     {
-        using (IEnumerator<INamedTypeSymbol> en = types.GetEnumerator())
+        using (IEnumerator<(INamedTypeSymbol Type, ImmutableArray<ISymbol> ExtensionBlockMembers)> en = types.GetEnumerator())
         {
             if (en.MoveNext())
             {
@@ -591,12 +594,12 @@ internal abstract class SymbolDefinitionWriter : IDisposable
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    INamedTypeSymbol type = en.Current;
+                    (INamedTypeSymbol type, ImmutableArray<ISymbol> extensionBlockMembers) = en.Current;
 
                     SymbolHierarchy.Add(type);
                     WriteStartType(type);
                     WriteTypeDefinition(type);
-                    WriteMembers(type);
+                    WriteMembers(type, extensionBlockMembers);
                     WriteEndType(type);
                     SymbolHierarchy.RemoveAt(SymbolHierarchy.Count - 1);
 
@@ -615,21 +618,7 @@ internal abstract class SymbolDefinitionWriter : IDisposable
         }
     }
 
-    private protected IEnumerable<ISymbol> GetMembers(INamedTypeSymbol type)
-    {
-        if (type.TypeKind == TypeKind.Extension)
-            return type.GetExtensionBlockMembers().Where(f => Filter.IsMatch(f));
-
-        ImmutableHashSet<ISymbol> extensionImplementationMethods = type.GetExtensionImplementationMethods();
-
-        return type
-            .GetMembers()
-            .Where(f => !f.IsKind(SymbolKind.NamedType)
-                && Filter.IsMatch(f)
-                && !extensionImplementationMethods.Contains(f));
-    }
-
-    internal void WriteMembers(INamedTypeSymbol type)
+    internal void WriteMembers(INamedTypeSymbol type, ImmutableArray<ISymbol> extensionBlockMembers = default)
     {
         switch (type.TypeKind)
         {
@@ -637,13 +626,19 @@ internal abstract class SymbolDefinitionWriter : IDisposable
             case TypeKind.Interface:
             case TypeKind.Struct:
             {
-                if (Filter.Includes(SymbolGroupFilter.Member))
-                    WriteMembers();
-
-                IEnumerable<INamedTypeSymbol> types = ImmutableArray<INamedTypeSymbol>.Empty;
+                IEnumerable<(INamedTypeSymbol, ImmutableArray<ISymbol>)> types = Enumerable.Empty<(INamedTypeSymbol, ImmutableArray<ISymbol>)>();
 
                 if (Filter.Includes(SymbolGroupFilter.Member))
-                    types = type.GetExtensionBlocks(Filter);
+                {
+                    WriteMembers(type.GetDeclaredMembers(Filter).OrderBy(f => f, Comparer.MemberComparer));
+
+                    // extension block does not have a name so blocks are sorted by their declaration
+                    types = type
+                        .GetExtensionBlocks(Filter)
+                        .OrderBy(f => f.Block.GetExtensionBlockDisplayParts(DocumentationDisplayFormats.SimpleDeclaration).ToDisplayString(), StringComparer.Ordinal)
+                        .ThenBy(f => f.Block.ExtensionParameter.Name, StringComparer.Ordinal)
+                        .ThenBy(f => f.Block.MetadataName, StringComparer.Ordinal);
+                }
 
                 if (Layout != SymbolDefinitionListLayout.TypeHierarchy
                     && (Filter.Includes(SymbolGroupFilter.Type)))
@@ -651,7 +646,8 @@ internal abstract class SymbolDefinitionWriter : IDisposable
                     types = types.Concat(type
                         .GetTypeMembers()
                         .Where(f => Filter.IsMatch(f))
-                        .OrderBy(f => f, Comparer.TypeComparer));
+                        .OrderBy(f => f, Comparer.TypeComparer)
+                        .Select(f => (f, default(ImmutableArray<ISymbol>))));
                 }
 
                 WriteSortedTypes(types);
@@ -659,7 +655,8 @@ internal abstract class SymbolDefinitionWriter : IDisposable
             }
             case TypeKind.Extension:
             {
-                WriteMembers();
+                // members of merged extension blocks have different containing types and type comparer does not support extension blocks
+                WriteMembers(extensionBlockMembers.OrderBy(f => f, SymbolDefinitionComparer.SystemFirstOmitContainingNamespaceAndType.MemberComparer));
                 break;
             }
             case TypeKind.Enum:
@@ -676,16 +673,9 @@ internal abstract class SymbolDefinitionWriter : IDisposable
             }
         }
 
-        void WriteMembers()
+        void WriteMembers(IEnumerable<ISymbol> members)
         {
-            // members of an extension block can come from several blocks with the same declaration
-            IComparer<ISymbol> memberComparer = (type.IsExtensionBlock())
-                ? SymbolDefinitionComparer.SystemFirstOmitContainingNamespaceAndType.MemberComparer
-                : Comparer.MemberComparer;
-
-            using (IEnumerator<ISymbol> en = GetMembers(type)
-                .OrderBy(f => f, memberComparer)
-                .GetEnumerator())
+            using (IEnumerator<ISymbol> en = members.GetEnumerator())
             {
                 if (en.MoveNext())
                 {

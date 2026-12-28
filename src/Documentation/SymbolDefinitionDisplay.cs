@@ -22,22 +22,21 @@ internal static class SymbolDefinitionDisplay
         Func<INamedTypeSymbol, bool> shouldDisplayInterface = null)
     {
         ImmutableArray<SymbolDisplayPart> parts;
-        INamedTypeSymbol typeSymbol;
 
-        if (symbol is INamedTypeSymbol { TypeKind: TypeKind.Extension } extensionBlock)
+        if (symbol is INamedTypeSymbol typeSymbol)
         {
-            typeSymbol = extensionBlock;
-
-            parts = extensionBlock.GetExtensionBlockDisplayParts(
-                format,
-                (additionalOptions.HasOption(SymbolDisplayAdditionalOptions.IncludeParameterAttributes))
-                    ? GetAttributesParts(extensionBlock.ExtensionParameter, format, additionalOptions, shouldDisplayAttribute, formatAttributes: false)
-                    : default);
-        }
-        else if (symbol is INamedTypeSymbol namedTypeSymbol)
-        {
-            typeSymbol = namedTypeSymbol;
-            parts = typeSymbol.ToDisplayParts(format, typeDeclarationOptions);
+            if (typeSymbol.IsExtensionBlock())
+            {
+                parts = typeSymbol.GetExtensionBlockDisplayParts(
+                    format,
+                    (additionalOptions.HasOption(SymbolDisplayAdditionalOptions.IncludeParameterAttributes))
+                        ? GetAttributesParts(typeSymbol.ExtensionParameter, format, additionalOptions, shouldDisplayAttribute, formatAttributes: false)
+                        : default);
+            }
+            else
+            {
+                parts = typeSymbol.ToDisplayParts(format, typeDeclarationOptions);
+            }
         }
         else
         {
@@ -45,7 +44,7 @@ internal static class SymbolDefinitionDisplay
             typeSymbol = null;
 
             if (symbol.IsExtensionBlockMember())
-                parts = ExtensionBlockExtensions.RemoveExtensionBlock(parts);
+                parts = parts.RemoveExtensionBlock();
         }
 
         IEnumerable<AttributeData> attributes = (additionalOptions.HasOption(SymbolDisplayAdditionalOptions.IncludeAttributes))

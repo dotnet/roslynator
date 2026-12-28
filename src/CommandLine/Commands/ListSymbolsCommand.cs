@@ -259,19 +259,7 @@ internal class ListSymbolsCommand : MSBuildWorkspaceCommand<CommandResult>
 
             ISymbol[] members = types
                 .Where(f => f.TypeKind.Is(TypeKind.Class, TypeKind.Struct, TypeKind.Interface))
-                .SelectMany(t =>
-                {
-                    ImmutableHashSet<ISymbol> extensionImplementationMethods = t.GetExtensionImplementationMethods();
-
-                    return t
-                        .GetMembers()
-                        .Where(m => !m.IsKind(SymbolKind.NamedType)
-                            && filter.IsMatch(m)
-                            && !extensionImplementationMethods.Contains(m))
-                        .Concat(t.GetExtensionBlocks(filter)
-                            .SelectMany(b => b.GetExtensionBlockMembers())
-                            .Where(m => filter.IsMatch(m)));
-                })
+                .SelectMany(t => t.GetDeclaredMembers(filter).Concat(t.GetExtensionBlocks(filter).SelectMany(b => b.Members)))
                 .ToArray();
 
             WriteLine($"    {members.Length} members", verbosity);

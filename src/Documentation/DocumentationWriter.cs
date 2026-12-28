@@ -437,7 +437,7 @@ public abstract class DocumentationWriter : IDisposable
             if (isOverloaded
                 && symbol.IsExtensionBlockMember())
             {
-                parts = ExtensionBlockExtensions.RemoveExtensionBlock(parts);
+                parts = parts.RemoveExtensionBlock();
             }
 
             WriteString(parts.ToDisplayString());

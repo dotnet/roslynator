@@ -226,14 +226,6 @@ internal static class DocumentationUtility
 
         void AppendType(INamedTypeSymbol typeSymbol)
         {
-            if (typeSymbol.TypeKind == TypeKind.Extension)
-            {
-                // extension block does not have a name, its metadata name is <M>$ followed by a hash
-                sb.Append("extension_");
-                sb.Append(typeSymbol.MetadataName, typeSymbol.MetadataName.IndexOf('$') + 1, typeSymbol.MetadataName.Length - typeSymbol.MetadataName.IndexOf('$') - 1);
-                return;
-            }
-
             sb.Append(typeSymbol.Name);
 
             int arity = typeSymbol.Arity;
