@@ -124,10 +124,13 @@ internal class CodeAnalyzer
 
         ImmutableArray<DiagnosticAnalyzer> analyzers = _analyzerLoader.GetAnalyzers(project: project);
 
-        if (!analyzers.Any())
+        // Suppressors do not report diagnostics on their own
+        bool hasAnalyzers = analyzers.Any(f => f is not DiagnosticSuppressor);
+
+        if (!hasAnalyzers)
             WriteLine($"  No analyzers found to analyze '{project.Name}'", ConsoleColors.DarkGray, Verbosity.Normal);
 
-        if (analyzers.Any()
+        if (hasAnalyzers
             || !Options.IgnoreCompilerDiagnostics)
         {
             return await AnalyzeProjectCoreAsync(project, analyzers, cancellationToken).ConfigureAwait(false);
@@ -148,7 +151,14 @@ internal class CodeAnalyzer
 
         ImmutableArray<Diagnostic> compilerDiagnostics = (Options.IgnoreCompilerDiagnostics)
             ? ImmutableArray<Diagnostic>.Empty
-            : await GetCompilerDiagnosticsAsync(compilation, analyzers, project.AnalyzerOptions, suppressorExceptions, cancellationToken).ConfigureAwait(false);
+            : await compilation.GetCompilerDiagnosticsAsync(
+                // Compilation.GetDiagnostics does not apply suppressors, so its result already contains diagnostics that would be suppressed.
+                (Options.ReportSuppressedDiagnostics) ? ImmutableArray<DiagnosticAnalyzer>.Empty : analyzers,
+                project.AnalyzerOptions,
+                Options.ConcurrentAnalysis,
+                f => suppressorExceptions.Enqueue(f),
+                cancellationToken)
+                .ConfigureAwait(false);
 
         compilerDiagnostics = FilterDiagnostics(compilerDiagnostics, project, cancellationToken).ToImmutableArray();
 
@@ -208,34 +218,6 @@ internal class CodeAnalyzer
         LogHelpers.WriteDiagnostics(diagnostics, baseDirectoryPath: projectDirectoryPath, formatProvider: FormatProvider, indentation: "  ", verbosity: Verbosity.Normal);
 
         return ProjectAnalysisResult.Create(project, compilerDiagnostics, diagnostics, telemetry, FormatProvider);
-    }
-
-    private async Task<ImmutableArray<Diagnostic>> GetCompilerDiagnosticsAsync(
-        Compilation compilation,
-        ImmutableArray<DiagnosticAnalyzer> analyzers,
-        AnalyzerOptions analyzerOptions,
-        ConcurrentQueue<Diagnostic> suppressorExceptions,
-        CancellationToken cancellationToken)
-    {
-        // Compilation.GetDiagnostics does not apply suppressors, so its result already contains diagnostics that would be suppressed.
-        if (Options.ReportSuppressedDiagnostics)
-            return compilation.GetDiagnostics(cancellationToken);
-
-        ImmutableArray<DiagnosticAnalyzer> suppressors = analyzers.Where(f => f is DiagnosticSuppressor).ToImmutableArray();
-
-        if (!suppressors.Any())
-            return compilation.GetDiagnostics(cancellationToken);
-
-        var options = new CompilationWithAnalyzersOptions(
-            options: analyzerOptions,
-            // Exception thrown when a suppressor is applied is passed only to this callback, it is not included in the returned diagnostics.
-            onAnalyzerException: (_, _, diagnostic) => suppressorExceptions.Enqueue(diagnostic),
-            concurrentAnalysis: Options.ConcurrentAnalysis,
-            logAnalyzerExecutionTime: false,
-            reportSuppressedDiagnostics: false);
-
-        // Suppressors do not report diagnostics on their own, so the result contains only compiler diagnostics.
-        return await new CompilationWithAnalyzers(compilation, suppressors, options).GetAllDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private IEnumerable<Diagnostic> FilterDiagnostics(IEnumerable<Diagnostic> diagnostics, Project project, CancellationToken cancellationToken = default)

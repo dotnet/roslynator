@@ -1,6 +1,7 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -172,7 +173,7 @@ internal class CodeFixer
         if (!fixers.Any())
         {
             WriteLine(
-                (analyzers.Any()) ? "  No fixers found" : "  No analyzers and fixers found",
+                (analyzers.Any(f => f is not DiagnosticSuppressor)) ? "  No fixers found" : "  No analyzers and fixers found",
                 ConsoleColors.DarkGray,
                 Verbosity.Normal);
 
@@ -183,6 +184,8 @@ internal class CodeFixer
             .SelectMany(f => f.FixableDiagnosticIds.Select(id => (id, fixer: f)))
             .GroupBy(f => f.id)
             .ToDictionary(f => f.Key, g => g.Select(f => f.fixer).Distinct().ToImmutableArray());
+
+        ImmutableArray<DiagnosticAnalyzer> suppressors = analyzers.Where(f => f is DiagnosticSuppressor).ToImmutableArray();
 
         analyzers = analyzers
             .Where(analyzer => analyzer.SupportedDiagnostics.Any(descriptor => fixersById.ContainsKey(descriptor.Id)))
@@ -224,11 +227,31 @@ internal class CodeFixer
 
             if (analyzers.Any())
             {
-                diagnostics = await GetAnalyzerDiagnosticsAsync(compilation, analyzers, project.AnalyzerOptions, cancellationToken).ConfigureAwait(false);
+                diagnostics = await GetAnalyzerDiagnosticsAsync(compilation, analyzers.AddRange(suppressors), project.AnalyzerOptions, cancellationToken).ConfigureAwait(false);
                 LogHelpers.WriteAnalyzerExceptionDiagnostics(diagnostics);
             }
 
-            diagnostics = GetFixableDiagnostics(diagnostics, compilerDiagnostics);
+            ImmutableArray<Diagnostic> fixableCompilerDiagnostics = GetFixableCompilerDiagnostics(compilerDiagnostics);
+
+            if (fixableCompilerDiagnostics.Any()
+                && suppressors.Any())
+            {
+                var suppressorExceptions = new ConcurrentQueue<Diagnostic>();
+
+                compilerDiagnostics = await compilation.GetCompilerDiagnosticsAsync(
+                    suppressors,
+                    project.AnalyzerOptions,
+                    Options.ConcurrentAnalysis,
+                    f => suppressorExceptions.Enqueue(f),
+                    cancellationToken)
+                    .ConfigureAwait(false);
+
+                LogHelpers.WriteAnalyzerExceptionDiagnostics(suppressorExceptions.ToImmutableArray());
+
+                fixableCompilerDiagnostics = GetFixableCompilerDiagnostics(compilerDiagnostics);
+            }
+
+            diagnostics = GetFixableDiagnostics(diagnostics, fixableCompilerDiagnostics);
 
             int length = diagnostics.Length;
 
@@ -263,6 +286,7 @@ internal class CodeFixer
                     (descriptor.CustomTags.Contains(WellKnownDiagnosticTags.Compiler))
                         ? default
                         : analyzersById[diagnosticId],
+                    suppressors,
                     fixersById[diagnosticId],
                     CurrentSolution.GetProject(project.Id)!,
                     cancellationToken)
@@ -287,17 +311,21 @@ internal class CodeFixer
 
         return new FixResult(fixKind, fixedDiagnostics);
 
-        ImmutableArray<Diagnostic> GetFixableDiagnostics(
-            ImmutableArray<Diagnostic> diagnostics,
-            ImmutableArray<Diagnostic> compilerDiagnostics)
+        ImmutableArray<Diagnostic> GetFixableCompilerDiagnostics(ImmutableArray<Diagnostic> compilerDiagnostics)
         {
-            IEnumerable<Diagnostic> fixableCompilerDiagnostics = compilerDiagnostics
+            return compilerDiagnostics
                 .Where(f => f.Severity != DiagnosticSeverity.Error
                     && !Options.IgnoredCompilerDiagnosticIds.Contains(f.Id)
                     && fixersById.ContainsKey(f.Id)
                     && (f.Location.SourceTree is null
-                        || Options.FileSystemFilter?.IsMatch(f.Location.SourceTree.FilePath) != false));
+                        || Options.FileSystemFilter?.IsMatch(f.Location.SourceTree.FilePath) != false))
+                .ToImmutableArray();
+        }
 
+        ImmutableArray<Diagnostic> GetFixableDiagnostics(
+            ImmutableArray<Diagnostic> diagnostics,
+            ImmutableArray<Diagnostic> fixableCompilerDiagnostics)
+        {
             return diagnostics
                 .Where(f => f.IsEffective(Options, project.CompilationOptions)
                     && analyzersById.ContainsKey(f.Id)
@@ -324,6 +352,7 @@ internal class CodeFixer
     private async Task<DiagnosticFixResult> FixDiagnosticsAsync(
         DiagnosticDescriptor descriptor,
         ImmutableArray<DiagnosticAnalyzer> analyzers,
+        ImmutableArray<DiagnosticAnalyzer> suppressors,
         ImmutableArray<CodeFixProvider> fixers,
         Project project,
         CancellationToken cancellationToken)
@@ -354,10 +383,22 @@ internal class CodeFixer
             if (analyzers.IsDefault)
             {
                 diagnostics = compilerDiagnostics;
+
+                if (suppressors.Any()
+                    && diagnostics.Any(f => f.Id == descriptor.Id))
+                {
+                    diagnostics = await compilation.GetCompilerDiagnosticsAsync(
+                        suppressors,
+                        project.AnalyzerOptions,
+                        Options.ConcurrentAnalysis,
+                        _ => { }, // Exceptions are logged when the project is analyzed
+                        cancellationToken)
+                        .ConfigureAwait(false);
+                }
             }
             else
             {
-                diagnostics = await GetAnalyzerDiagnosticsAsync(compilation, analyzers, project.AnalyzerOptions, cancellationToken).ConfigureAwait(false);
+                diagnostics = await GetAnalyzerDiagnosticsAsync(compilation, analyzers.AddRange(suppressors), project.AnalyzerOptions, cancellationToken).ConfigureAwait(false);
             }
 
             diagnostics = diagnostics
@@ -526,6 +567,8 @@ internal class CodeFixer
         Func<(string id, DiagnosticAnalyzer analyzer), bool> predicate,
         CancellationToken cancellationToken)
     {
+        ImmutableArray<DiagnosticAnalyzer> suppressors = analyzers.Where(f => f is DiagnosticSuppressor).ToImmutableArray();
+
         Dictionary<string, ImmutableArray<DiagnosticAnalyzer>> analyzersById = analyzers
             .SelectMany(f => f.SupportedDiagnostics.Select(d => (id: d.Id, analyzer: f)))
             .Where(predicate)
@@ -540,7 +583,7 @@ internal class CodeFixer
         if (!analyzers.Any())
             return ImmutableArray<Diagnostic>.Empty;
 
-        ImmutableArray<Diagnostic> diagnostics = await GetAnalyzerDiagnosticsAsync(compilation, analyzers, analyzerOptions, cancellationToken).ConfigureAwait(false);
+        ImmutableArray<Diagnostic> diagnostics = await GetAnalyzerDiagnosticsAsync(compilation, analyzers.AddRange(suppressors), analyzerOptions, cancellationToken).ConfigureAwait(false);
 
         return diagnostics
             .Where(diagnostic =>

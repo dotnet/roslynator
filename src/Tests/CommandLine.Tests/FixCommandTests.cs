@@ -17,6 +17,7 @@ using Xunit;
 
 namespace Roslynator.CommandLine.Tests;
 
+[Collection(nameof(FixCommandTests))]
 public static class FixCommandTests
 {
     private const string UnusedVariable = "int unused;";
