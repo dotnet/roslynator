@@ -66,7 +66,7 @@ internal static class DiagnosticSarifJsonSerializer
             run.Results.Add(new Result()
             {
                 RuleId = diagnostic.Descriptor.Id,
-                Message = new Message() { Text = diagnostic.Descriptor.Title.ToString(formatProvider) },
+                Message = new Message() { Text = diagnostic.GetMessageOrTitle(formatProvider) },
                 Level = GetLevel(diagnostic.Severity),
                 Locations = locations,
             });

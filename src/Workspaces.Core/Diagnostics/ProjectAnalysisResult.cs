@@ -1,5 +1,6 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -47,12 +48,13 @@ internal class ProjectAnalysisResult
         Project project,
         ImmutableArray<Diagnostic> compilerDiagnostics,
         ImmutableArray<Diagnostic> diagnostics,
-        ImmutableDictionary<DiagnosticAnalyzer, AnalyzerTelemetryInfo> telemetry)
+        ImmutableDictionary<DiagnosticAnalyzer, AnalyzerTelemetryInfo> telemetry,
+        IFormatProvider? formatProvider = null)
     {
         return new(
             SimpleProjectInfo.Create(project),
-            ImmutableArray.CreateRange(compilerDiagnostics, f => DiagnosticInfo.Create(f)),
-            ImmutableArray.CreateRange(diagnostics, f => DiagnosticInfo.Create(f)),
+            ImmutableArray.CreateRange(compilerDiagnostics, f => DiagnosticInfo.Create(f, formatProvider)),
+            ImmutableArray.CreateRange(diagnostics, f => DiagnosticInfo.Create(f, formatProvider)),
             telemetry);
     }
 }

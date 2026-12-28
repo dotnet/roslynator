@@ -83,7 +83,7 @@ internal static class DiagnosticGitLabJsonSerializer
                         Type = "issue",
                         Fingerprint = issueFingerPrint,
                         CheckName = diagnostic.Descriptor.Id,
-                        Description = diagnostic.Descriptor.Title.ToString(formatProvider),
+                        Description = diagnostic.GetMessageOrTitle(formatProvider),
                         Severity = severity,
                         Location = location,
                         Categories = new string[] { diagnostic.Descriptor.Category },
