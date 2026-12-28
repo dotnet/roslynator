@@ -457,7 +457,7 @@ internal class SymbolDefinitionJsonWriter : SymbolDefinitionWriter
             case TypeKind.Struct:
             {
                 if (Filter.Includes(SymbolGroupFilter.Member)
-                    && (GetMembers(typeSymbol).Any() || typeSymbol.GetExtensionBlocks(Filter).Any()))
+                    && (typeSymbol.GetDeclaredMembers(Filter).Any() || typeSymbol.GetExtensionBlocks(Filter).Any()))
                 {
                     return true;
                 }
