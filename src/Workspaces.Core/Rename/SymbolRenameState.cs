@@ -53,6 +53,7 @@ internal class SymbolRenameState
         ImmutableArray<ProjectId> projectIds = CurrentSolution
             .GetProjectDependencyGraph()
             .GetTopologicallySortedProjects(cancellationToken)
+            .Where(id => IsSupported(id))
             .ToImmutableArray();
 
         return RenameSymbolsAsync(projectIds, cancellationToken);
@@ -66,9 +67,18 @@ internal class SymbolRenameState
             .GetProjectDependencyGraph()
             .GetTopologicallySortedProjects(cancellationToken)
             .Join(projects, id => id, p => p.Id, (id, _) => id)
+            .Where(id => IsSupported(id))
             .ToImmutableArray();
 
         return RenameSymbolsAsync(projectIds, cancellationToken);
+    }
+
+    private bool IsSupported(ProjectId projectId)
+    {
+        Project project = CurrentSolution.GetProject(projectId)!;
+
+        return project.SupportsCompilation
+            && MefWorkspaceServices.Default.IsSupported(project.Language);
     }
 
     protected virtual async Task RenameSymbolsAsync(

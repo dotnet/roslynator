@@ -186,6 +186,40 @@ public sealed class UnsupportedLanguageTests : IDisposable
     }
 
     [Fact]
+    public void RenameSymbol_UnsupportedProjectDoesNotReferenceRenamedProject_NoWarning()
+    {
+        Assert.Empty(RenameSymbolCommand.GetNotUpdatedProjects(_workspace.CurrentSolution, [_document.Project]));
+    }
+
+    [Fact]
+    public void RenameSymbol_UnsupportedProjectReferencesRenamedProject_Warning()
+    {
+        ProjectId directId = AddProject("D", LanguageNames.FSharp, "D.fs", "module D", _document.Project.Id).Project.Id;
+        ProjectId transitiveId = AddProject("E", LanguageNames.FSharp, "E.fs", "module E", directId).Project.Id;
+
+        Assert.Equal(
+            new ProjectId[] { directId, transitiveId },
+            RenameSymbolCommand.GetNotUpdatedProjects(_workspace.CurrentSolution, [_document.Project]).Select(f => f.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SymbolRenamer_Solution(bool projects)
+    {
+        Solution solution = _workspace.CurrentSolution;
+
+        var options = new SymbolRenamerOptions();
+        options.IgnoredCompilerDiagnosticIds.Add("CS0168");
+
+        await ((projects)
+            ? SymbolRenamer.RenameSymbolsAsync(solution.Projects, f => f.Name == "Foo", _ => "Bar", options)
+            : SymbolRenamer.RenameSymbolsAsync(solution, f => f.Name == "Foo", _ => "Bar", options));
+
+        Assert.Contains("void Bar(", await GetCurrentTextAsync());
+    }
+
+    [Fact]
     public async Task GenerateDoc_Project()
     {
         CommandResult result = await CreateGenerateDocCommand().ExecuteAsync(_fsharpProject);
