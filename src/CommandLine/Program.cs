@@ -113,7 +113,6 @@ internal static class Program
                     typeof(HelpCommandLineOptions),
                     typeof(ListSymbolsCommandLineOptions),
                     typeof(LogicalLinesOfCodeCommandLineOptions),
-                    typeof(MigrateCommandLineOptions),
                     typeof(PhysicalLinesOfCodeCommandLineOptions),
                     typeof(RenameSymbolCommandLineOptions),
                     typeof(RulesAuditCommandLineOptions),
@@ -218,8 +217,6 @@ internal static class Program
                     {
                         case HelpCommandLineOptions helpCommandLineOptions:
                             return Help(helpCommandLineOptions);
-                        case MigrateCommandLineOptions migrateCommandLineOptions:
-                            return Migrate(migrateCommandLineOptions);
                         default:
                             throw new InvalidOperationException();
                     }
@@ -647,12 +644,6 @@ internal static class Program
         if (!TryParsePaths(options.Paths, out ImmutableArray<PathInfo> paths))
             return ExitCodes.Error;
 
-        if (options.EndOfLine is not null)
-        {
-            WriteLine($"Option '--{OptionNames.EndOfLine}' is obsolete.", ConsoleColors.Yellow);
-            CommandLineHelpers.WaitForKeyPress();
-        }
-
         var command = new FormatCommand(options, projectFilter, CreateFileSystemFilter(options));
 
         IEnumerable<string> properties = options.Properties;
@@ -829,42 +820,6 @@ internal static class Program
             fileSystemFilter: CreateFileSystemFilter(options));
 
         CommandStatus status = await command.ExecuteAsync(paths, options.MSBuildPath, options.Properties);
-
-        return GetExitCode(status);
-    }
-
-    private static int Migrate(MigrateCommandLineOptions options)
-    {
-        if (!string.Equals(options.Identifier, "roslynator.analyzers", StringComparison.Ordinal))
-        {
-            WriteLine($"Unknown identifier '{options.Identifier}'.", Verbosity.Quiet);
-            return ExitCodes.Error;
-        }
-
-        if (!TryParsePaths(options.Path, out ImmutableArray<PathInfo> paths))
-            return ExitCodes.Error;
-
-        if (!TryParseVersion(options.Version, out Version version))
-            return ExitCodes.Error;
-
-        version = new Version(
-            version.Major,
-            version.Minor,
-            Math.Max(version.Build, 0));
-
-        if (version != Versions.Version_3_0_0)
-        {
-            WriteLine($"Unknown target version '{version}'.", Verbosity.Quiet);
-            return ExitCodes.Error;
-        }
-
-        var command = new MigrateCommand(
-            paths,
-            options.Identifier,
-            version,
-            options.DryRun);
-
-        CommandStatus status = command.Execute();
 
         return GetExitCode(status);
     }

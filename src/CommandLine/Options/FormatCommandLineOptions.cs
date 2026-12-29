@@ -14,18 +14,13 @@ public class FormatCommandLineOptions : MSBuildCommandLineOptions
         MetaName = "<PROJECT|SOLUTION>")]
     public IEnumerable<string> Paths { get; set; }
 
+    // The option has no effect, it is accepted only for backward compatibility.
+    [Hidden]
     [Option(
         longName: "culture",
         HelpText = "Defines culture that should be used to display diagnostic message.",
         MetaValue = "<CULTURE_ID>")]
     public string Culture { get; set; }
-
-    [Hidden]
-    [Option(
-        longName: OptionNames.EndOfLine,
-        HelpText = "Defines end of line character(s). Allowed values are lf or crlf.",
-        MetaValue = "<END_OF_LINE>")]
-    public string EndOfLine { get; set; }
 
     [Option(
         shortName: OptionShortNames.IncludeGeneratedCode,

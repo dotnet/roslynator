@@ -159,10 +159,9 @@ internal class HelpCommand
         }
     }
 
-    internal static IEnumerable<Command> LoadCommands()
+    private static IEnumerable<Command> LoadCommands()
     {
         return CommandLoader.LoadCommands(typeof(HelpCommand).Assembly)
-            .Where(f => !f.Hidden)
             .OrderBy(f => f.Name, StringComparer.CurrentCulture);
     }
 

@@ -25,11 +25,6 @@ public record Command
 
     public string ObsoleteMessage { get; set; }
 
-    /// <summary>
-    /// Command is supported but it is not listed in the help.
-    /// </summary>
-    public bool Hidden { get; init; }
-
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private string DebuggerDisplay => Name + "  " + Description;
 }

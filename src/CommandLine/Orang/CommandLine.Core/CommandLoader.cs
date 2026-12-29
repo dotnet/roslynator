@@ -116,7 +116,6 @@ internal static class CommandLoader
             Arguments = arguments.OrderBy(f => f.Index).ToImmutableArray(),
             Options = options.OrderBy(f => f, CommandOptionComparer.Name).ToImmutableArray(),
             ObsoleteMessage = type.GetCustomAttribute<ObsoleteMessageAttribute>()?.Message,
-            Hidden = type.GetCustomAttribute<HiddenAttribute>() is not null,
         };
     }
 }

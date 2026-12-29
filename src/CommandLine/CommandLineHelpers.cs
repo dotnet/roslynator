@@ -58,14 +58,4 @@ internal static class CommandLineHelpers
             throw new UserErrorException($"Cannot create directory '{directoryPath}' for an output file: {ex.Message}", ex);
         }
     }
-
-    public static void WaitForKeyPress(string message = null)
-    {
-        if (Console.IsInputRedirected)
-            return;
-
-        Console.Write(message ?? "Press any key to continue...");
-        Console.ReadKey();
-        Console.WriteLine();
-    }
 }
