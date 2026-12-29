@@ -5,11 +5,8 @@ namespace Roslynator.CommandLine;
 internal static class OptionNames
 {
     public const string Ask = "ask";
-    public const string CodeContext = "code-context";
     public const string ConfigFile = "config-file";
     public const string Depth = "depth";
-    public const string Display = "display";
-    public const string EndOfLine = "end-of-line";
     public const string FixScope = "fix-scope";
     public const string Help = "help";
     public const string Host = "host";
@@ -35,18 +32,17 @@ internal static class OptionNames
     public const string MSBuildPath = "msbuild-path";
     public const string NewName = "new-name";
     public const string NewNameFrom = "new-name-from";
-    public const string NoAutofix = "no-autofix";
     public const string OmitMemberParts = "omit-member-parts";
     public const string OnError = "on-error";
     public const string Projects = "projects";
-    public const string RootDirectoryUrl = "root-directory-url";
     public const string Scope = "scope";
     public const string Severity = "severity";
     public const string SeverityLevel = "severity-level";
     public const string SupportedDiagnostics = "supported-diagnostics";
     public const string SymbolKind = "symbol-kind";
-    public const string TargetVersion = "target-version";
-    public const string Type = "type";
+    public const string Unused = "unused";
     public const string Visibility = "visibility";
+    public const string WithAttribute = "with-attribute";
+    public const string WithoutAttribute = "without-attribute";
     public const string WrapList = "wrap-list";
 }

@@ -840,6 +840,23 @@ public static class A
         return output;
     }
 
+    [Theory]
+    [InlineData(false, "public class C1 : Exception")]
+    [InlineData(true, "public class C1 : System.Exception")]
+    public async Task IncludeSystemNamespace(bool includeSystemNamespace, string expected)
+    {
+        string output = CreateDirectory("doc");
+
+        CommandStatus status = await GenerateDocAsync(
+            output,
+            includeSystemNamespace: includeSystemNamespace,
+            files: [("C1.cs", "namespace N; public class C1 : System.Exception { }")]);
+
+        Assert.Equal(CommandStatus.Success, status);
+
+        Assert.Contains(expected, File.ReadAllText(Path.Combine(output, "N", "C1", "README.md")));
+    }
+
     private static void AssertDirectories(string output, params string[] expected)
     {
         Assert.Equal(
@@ -860,6 +877,7 @@ public static class A
         FileSystemFilter fileSystemFilter = null,
         string[] ignoredNames = null,
         bool includeAllDerivedTypes = false,
+        bool includeSystemNamespace = false,
         FilesLayout filesLayout = FilesLayout.Hierarchical,
         SymbolTitleParts ignoredTitleParts = SymbolTitleParts.None,
         string language = LanguageNames.CSharp,
@@ -902,6 +920,7 @@ public static class A
             NoDelete = noDelete,
             IgnoredNames = ignoredNames,
             IncludeAllDerivedTypes = includeAllDerivedTypes,
+            IncludeSystemNamespace = includeSystemNamespace,
             MaxDerivedTypes = 5,
         };
 

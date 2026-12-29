@@ -113,8 +113,8 @@ internal static class Program
                     typeof(HelpCommandLineOptions),
                     typeof(ListSymbolsCommandLineOptions),
                     typeof(LogicalLinesOfCodeCommandLineOptions),
-                    typeof(MigrateCommandLineOptions),
                     typeof(PhysicalLinesOfCodeCommandLineOptions),
+                    typeof(RemoveSymbolCommandLineOptions),
                     typeof(RenameSymbolCommandLineOptions),
                     typeof(RulesAuditCommandLineOptions),
                     typeof(RulesConfigureCommandLineOptions),
@@ -198,6 +198,8 @@ internal static class Program
                             return LogicalLinesOrCodeAsync(logicalLinesOfCodeCommandLineOptions).Result;
                         case PhysicalLinesOfCodeCommandLineOptions physicalLinesOfCodeCommandLineOptions:
                             return PhysicalLinesOfCodeAsync(physicalLinesOfCodeCommandLineOptions).Result;
+                        case RemoveSymbolCommandLineOptions removeSymbolCommandLineOptions:
+                            return RemoveSymbolAsync(removeSymbolCommandLineOptions).Result;
                         case RenameSymbolCommandLineOptions renameSymbolCommandLineOptions:
                             return RenameSymbolAsync(renameSymbolCommandLineOptions).Result;
                         case RulesAuditCommandLineOptions rulesAuditCommandLineOptions:
@@ -218,8 +220,6 @@ internal static class Program
                     {
                         case HelpCommandLineOptions helpCommandLineOptions:
                             return Help(helpCommandLineOptions);
-                        case MigrateCommandLineOptions migrateCommandLineOptions:
-                            return Migrate(migrateCommandLineOptions);
                         default:
                             throw new InvalidOperationException();
                     }
@@ -435,7 +435,19 @@ internal static class Program
         return GetExitCode(status);
     }
 
-    private static async Task<int> FindSymbolAsync(FindSymbolCommandLineOptions options)
+    private static Task<int> FindSymbolAsync(FindSymbolCommandLineOptions options)
+    {
+        return FindSymbolAsync(options, remove: options.Remove, dryRun: false);
+    }
+
+    private static Task<int> RemoveSymbolAsync(RemoveSymbolCommandLineOptions options)
+    {
+        options.EnsureFilterIsSpecified();
+
+        return FindSymbolAsync(options, remove: true, dryRun: options.DryRun);
+    }
+
+    private static async Task<int> FindSymbolAsync(AbstractFindSymbolCommandLineOptions options, bool remove, bool dryRun)
     {
         if (!options.TryGetProjectFilter(out ProjectFilter projectFilter))
             return ExitCodes.Error;
@@ -474,8 +486,9 @@ internal static class Program
             unused: options.Unused);
 
         var command = new FindSymbolCommand(
-            options: options,
             symbolFinderOptions: symbolFinderOptions,
+            remove: remove,
+            dryRun: dryRun,
             projectFilter: projectFilter,
             fileSystemFilter: fileSystemFilter);
 
@@ -646,12 +659,6 @@ internal static class Program
 
         if (!TryParsePaths(options.Paths, out ImmutableArray<PathInfo> paths))
             return ExitCodes.Error;
-
-        if (options.EndOfLine is not null)
-        {
-            WriteLine($"Option '--{OptionNames.EndOfLine}' is obsolete.", ConsoleColors.Yellow);
-            CommandLineHelpers.WaitForKeyPress();
-        }
 
         var command = new FormatCommand(options, projectFilter, CreateFileSystemFilter(options));
 
@@ -829,42 +836,6 @@ internal static class Program
             fileSystemFilter: CreateFileSystemFilter(options));
 
         CommandStatus status = await command.ExecuteAsync(paths, options.MSBuildPath, options.Properties);
-
-        return GetExitCode(status);
-    }
-
-    private static int Migrate(MigrateCommandLineOptions options)
-    {
-        if (!string.Equals(options.Identifier, "roslynator.analyzers", StringComparison.Ordinal))
-        {
-            WriteLine($"Unknown identifier '{options.Identifier}'.", Verbosity.Quiet);
-            return ExitCodes.Error;
-        }
-
-        if (!TryParsePaths(options.Path, out ImmutableArray<PathInfo> paths))
-            return ExitCodes.Error;
-
-        if (!TryParseVersion(options.Version, out Version version))
-            return ExitCodes.Error;
-
-        version = new Version(
-            version.Major,
-            version.Minor,
-            Math.Max(version.Build, 0));
-
-        if (version != Versions.Version_3_0_0)
-        {
-            WriteLine($"Unknown target version '{version}'.", Verbosity.Quiet);
-            return ExitCodes.Error;
-        }
-
-        var command = new MigrateCommand(
-            paths,
-            options.Identifier,
-            version,
-            options.DryRun);
-
-        CommandStatus status = command.Execute();
 
         return GetExitCode(status);
     }

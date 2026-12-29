@@ -8,4 +8,4 @@ dotnet build "$PSScriptRoot/../src/CommandLine.DocumentationGenerator/CommandLin
 & "$PSScriptRoot/../src/CommandLine.DocumentationGenerator/bin/Release/net10.0/Roslynator.CommandLine.DocumentationGenerator" `
  build `
  "$PSScriptRoot/../src/CommandLine.DocumentationGenerator/data" `
- "help,migrate"
+ "help"

@@ -5,5 +5,4 @@ dotnet build "$PSScriptRoot/../src/CommandLine.sln" /p:Configuration=Debug /v:m 
 roslynator format "$PSScriptRoot/../src/Roslynator.sln" `
     --verbosity d `
     --file-log "roslynator.log" `
-    --file-log-verbosity diag `
-    --end-of-line crlf
+    --file-log-verbosity diag

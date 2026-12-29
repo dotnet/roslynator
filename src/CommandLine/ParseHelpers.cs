@@ -289,17 +289,6 @@ internal static class ParseHelpers
         return true;
     }
 
-    public static bool TryParseVersion(string value, out Version version)
-    {
-        if (!Version.TryParse(value, out version))
-        {
-            WriteLine($"Could not parse '{value}' as version.", Verbosity.Quiet);
-            return false;
-        }
-
-        return true;
-    }
-
     public static bool TryEnsureFullPath(IEnumerable<string> paths, out ImmutableArray<string> fullPaths)
     {
         ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>();
