@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Use option `--mode all` to enable all rules that can be enabled.
   - Use option `--severity` to change severity of enabled rules. Default is `suggestion`.
   - Use option `--dry-run` to show the result without changing any file.
+- [CLI] Add command `symbol remove` to remove declarations of symbols, for example `symbol remove --unused` ([PR](https://github.com/dotnet/roslynator/pull/1988))
+  - At least one of options `--unused`, `--symbol-kind`, `--visibility`, `--with-attribute` and `--without-attribute` is required.
+  - Use option `--dry-run` to list symbols without changing files.
+  - It replaces option `--remove` of command `symbol find`. The option is still supported but it is no longer listed in help.
 
 ### Breaking
 
@@ -46,6 +50,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The file is still not written when a project or solution fails to load and no diagnostics are found.
 - [CLI] Rename commands `find-symbol`, `list-symbols` and `rename-symbol` to `symbol find`, `symbol list` and `symbol rename` ([PR](https://github.com/dotnet/roslynator/pull/1984))
   - The original names are still supported.
+- [CLI] Hide option `--culture` of command `format` from help ([PR](https://github.com/dotnet/roslynator/pull/1987))
+  - The option has no effect. It is still accepted.
+
+### Removed
+
+- [CLI] Remove obsolete command `migrate` ([PR](https://github.com/dotnet/roslynator/pull/1987))
+  - The command only migrated configuration to version 3.0 of the analyzers.
+- [CLI] Remove obsolete option `--end-of-line` (command `format`) ([PR](https://github.com/dotnet/roslynator/pull/1987))
+  - The option had no effect.
 
 ### Fixed
 
@@ -145,6 +158,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzers [RCS1163](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1163), [RCS1164](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1164) and [RCS1213](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1213) to analyze members of extension blocks (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1982))
 - Fix analyzer [RCS1250](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1250) to not suggest replacing `new ImmutableArray<T>()` with `[]`, which changes an uninitialized array to an empty one ([PR](https://github.com/dotnet/roslynator/pull/1985))
   - The same applies to any other struct with `CollectionBuilderAttribute`.
+- [CLI] Fix command `generate-doc` to not ignore option `--include-system-namespace` ([PR](https://github.com/dotnet/roslynator/pull/1987))
 
 ## [5.1.1] - 2026-12-26
 
