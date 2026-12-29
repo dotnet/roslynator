@@ -342,6 +342,7 @@ public sealed class UnsupportedLanguageTests : IDisposable
         return new(
             new SymbolFinderOptions(unused: true),
             remove: true,
+            dryRun: false,
             projectFilter: _projectFilter,
             fileSystemFilter: null);
     }

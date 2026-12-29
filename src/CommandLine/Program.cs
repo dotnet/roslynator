@@ -440,17 +440,17 @@ internal static class Program
 
     private static Task<int> FindSymbolAsync(FindSymbolCommandLineOptions options)
     {
-        return FindSymbolAsync(options, remove: options.Remove);
+        return FindSymbolAsync(options, remove: options.Remove, dryRun: false);
     }
 
     private static Task<int> RemoveSymbolAsync(RemoveSymbolCommandLineOptions options)
     {
         options.EnsureFilterIsSpecified();
 
-        return FindSymbolAsync(options, remove: !options.DryRun);
+        return FindSymbolAsync(options, remove: true, dryRun: options.DryRun);
     }
 
-    private static async Task<int> FindSymbolAsync(AbstractFindSymbolCommandLineOptions options, bool remove)
+    private static async Task<int> FindSymbolAsync(AbstractFindSymbolCommandLineOptions options, bool remove, bool dryRun)
     {
         if (!options.TryGetProjectFilter(out ProjectFilter projectFilter))
             return ExitCodes.Error;
@@ -491,6 +491,7 @@ internal static class Program
         var command = new FindSymbolCommand(
             symbolFinderOptions: symbolFinderOptions,
             remove: remove,
+            dryRun: dryRun,
             projectFilter: projectFilter,
             fileSystemFilter: fileSystemFilter);
 

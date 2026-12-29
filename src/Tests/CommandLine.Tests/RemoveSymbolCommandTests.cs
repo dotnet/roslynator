@@ -66,6 +66,58 @@ public sealed class RemoveSymbolCommandTests : IDisposable
         Assert.Equal(Source, File.ReadAllText(_filePath));
     }
 
+    [Fact]
+    public async Task DryRun_SolutionWithMultipleTargetFrameworks_ListsSameSymbolsAsRemove()
+    {
+        const string source = """
+            static class C
+            {
+                private static void Unused() { Helper1(); }
+                private static void Helper1() { Helper2(); }
+                private static void Helper2() { }
+            }
+            """;
+
+        File.WriteAllText(_filePath, source);
+
+        File.WriteAllText(
+            Path.Combine(_directoryPath, "A.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>net9.0;net10.0</TargetFrameworks></PropertyGroup></Project>");
+
+        File.WriteAllText(
+            Path.Combine(_directoryPath, "A.slnx"),
+            "<Solution><Project Path=\"A.csproj\" /></Solution>");
+
+        string[] args = ["symbol", "remove", "A.slnx", "--unused", "--symbol-kind", "method"];
+
+        (int exitCode, string dryRunOutput, string error) = await RunAsync([.. args, "--dry-run"]);
+
+        Assert.True(exitCode == 0, dryRunOutput + error);
+        Assert.Equal(source, File.ReadAllText(_filePath));
+
+        (exitCode, string output, error) = await RunAsync(args);
+
+        Assert.True(exitCode == 0, output + error);
+
+        // The second project is analyzed after the symbol was removed from the first one.
+        Assert.Contains("C.Helper1()", output);
+        Assert.Equal(GetSymbols(output), GetSymbols(dryRunOutput));
+
+        string text = File.ReadAllText(_filePath);
+
+        Assert.DoesNotContain("Unused()", text);
+        Assert.DoesNotContain("void Helper1()", text);
+
+        static string[] GetSymbols(string output)
+        {
+            return output
+                .Split('\n')
+                .Select(f => f.Trim())
+                .Where(f => f.StartsWith("method ", StringComparison.Ordinal))
+                .ToArray();
+        }
+    }
+
     [Theory]
     [InlineData]
     [InlineData("--dry-run")]
@@ -82,26 +134,29 @@ public sealed class RemoveSymbolCommandTests : IDisposable
     [Fact]
     public void EnsureFilterIsSpecified_NoFilter_Throws()
     {
-        Assert.Throws<UserErrorException>(() => new RemoveSymbolCommandLineOptions().EnsureFilterIsSpecified());
+        var options = new RemoveSymbolCommandLineOptions();
+
+        Assert.Throws<UserErrorException>(() => options.EnsureFilterIsSpecified());
 
         // Command line parser sets missing options to an empty sequence.
-        Assert.Throws<UserErrorException>(() => new RemoveSymbolCommandLineOptions()
-        {
-            SymbolKind = [],
-            Visibility = [],
-            WithAttribute = [],
-            WithoutAttribute = [],
-        }.EnsureFilterIsSpecified());
+        options.SymbolKind = Array.Empty<string>();
+        options.Visibility = Array.Empty<string>();
+        options.WithAttribute = Array.Empty<string>();
+        options.WithoutAttribute = Array.Empty<string>();
+
+        Assert.Throws<UserErrorException>(() => options.EnsureFilterIsSpecified());
     }
 
     [Fact]
     public void EnsureFilterIsSpecified_AnyFilter_DoesNotThrow()
     {
+        string[] values = ["value"];
+
         new RemoveSymbolCommandLineOptions() { Unused = true }.EnsureFilterIsSpecified();
-        new RemoveSymbolCommandLineOptions() { SymbolKind = ["class"] }.EnsureFilterIsSpecified();
-        new RemoveSymbolCommandLineOptions() { Visibility = ["private"] }.EnsureFilterIsSpecified();
-        new RemoveSymbolCommandLineOptions() { WithAttribute = ["System.ObsoleteAttribute"] }.EnsureFilterIsSpecified();
-        new RemoveSymbolCommandLineOptions() { WithoutAttribute = ["System.ObsoleteAttribute"] }.EnsureFilterIsSpecified();
+        new RemoveSymbolCommandLineOptions() { SymbolKind = values }.EnsureFilterIsSpecified();
+        new RemoveSymbolCommandLineOptions() { Visibility = values }.EnsureFilterIsSpecified();
+        new RemoveSymbolCommandLineOptions() { WithAttribute = values }.EnsureFilterIsSpecified();
+        new RemoveSymbolCommandLineOptions() { WithoutAttribute = values }.EnsureFilterIsSpecified();
     }
 
     [Fact]

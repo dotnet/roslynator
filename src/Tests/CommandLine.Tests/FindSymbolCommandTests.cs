@@ -212,6 +212,7 @@ public static class FindSymbolCommandTests
         var command = new FindSymbolCommand(
             options,
             remove,
+            dryRun: false,
             projectFilter: new ProjectFilter(null, null, null, null, null),
             fileSystemFilter: null);
 
