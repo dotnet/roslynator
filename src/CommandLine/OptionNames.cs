@@ -47,6 +47,9 @@ internal static class OptionNames
     public const string SymbolKind = "symbol-kind";
     public const string TargetVersion = "target-version";
     public const string Type = "type";
+    public const string Unused = "unused";
     public const string Visibility = "visibility";
+    public const string WithAttribute = "with-attribute";
+    public const string WithoutAttribute = "without-attribute";
     public const string WrapList = "wrap-list";
 }

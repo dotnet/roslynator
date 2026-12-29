@@ -29,18 +29,21 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
             | SymbolDisplayMiscellaneousOptions.UseErrorTypeSymbolName);
 
     public FindSymbolCommand(
-        FindSymbolCommandLineOptions options,
         SymbolFinderOptions symbolFinderOptions,
+        bool remove,
         in ProjectFilter projectFilter,
         FileSystemFilter fileSystemFilter) : base(projectFilter, fileSystemFilter)
     {
-        Options = options;
         SymbolFinderOptions = symbolFinderOptions;
+        Remove = remove;
     }
 
-    public FindSymbolCommandLineOptions Options { get; }
-
     public SymbolFinderOptions SymbolFinderOptions { get; }
+
+    /// <summary>
+    /// Specifies whether declarations of found symbols should be removed.
+    /// </summary>
+    public bool Remove { get; }
 
     public override async Task<CommandResult> ExecuteAsync(ProjectOrSolution projectOrSolution, CancellationToken cancellationToken = default)
     {
@@ -54,7 +57,7 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
 
             allSymbols = await AnalyzeProject(project, SymbolFinderOptions, cancellationToken);
 
-            if (Options.Remove
+            if (Remove
                 && allSymbols.Any())
             {
                 Project newProject = await RemoveSymbolsAsync(allSymbols, project, cancellationToken);
@@ -102,7 +105,7 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
                     WriteSymbol(symbol, Verbosity.Normal, indentation: "    ", padding: maxKindLength);
                 }
 
-                if (Options.Remove)
+                if (Remove)
                 {
                     project = await RemoveSymbolsAsync(projectSymbols, project, cancellationToken);
 

@@ -210,8 +210,8 @@ public static class FindSymbolCommandTests
     private static async Task FindSymbolsAsync(ProjectOrSolution projectOrSolution, SymbolFinderOptions options, bool remove)
     {
         var command = new FindSymbolCommand(
-            new FindSymbolCommandLineOptions() { Remove = remove, Unused = options.Unused },
             options,
+            remove,
             projectFilter: new ProjectFilter(null, null, null, null, null),
             fileSystemFilter: null);
 
