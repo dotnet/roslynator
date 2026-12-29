@@ -4,5 +4,5 @@ using System;
 
 namespace Roslynator;
 
-[AttributeUsage(AttributeTargets.Property, AllowMultiple = false)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Property, AllowMultiple = false)]
 internal sealed class HiddenAttribute : Attribute;

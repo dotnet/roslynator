@@ -5,7 +5,8 @@ using CommandLine;
 
 namespace Roslynator.CommandLine;
 
-[Verb("migrate", HelpText = "Migrates analyzers to a new version.")]
+[Hidden]
+[Verb("migrate", HelpText = "Migrates analyzers to version 3.0 (obsolete).")]
 internal sealed class MigrateCommandLineOptions : AbstractCommandLineOptions
 {
     [Value(
