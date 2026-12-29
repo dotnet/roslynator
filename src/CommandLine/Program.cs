@@ -114,6 +114,7 @@ internal static class Program
                     typeof(ListSymbolsCommandLineOptions),
                     typeof(LogicalLinesOfCodeCommandLineOptions),
                     typeof(PhysicalLinesOfCodeCommandLineOptions),
+                    typeof(RemoveSymbolCommandLineOptions),
                     typeof(RenameSymbolCommandLineOptions),
                     typeof(RulesAuditCommandLineOptions),
                     typeof(RulesConfigureCommandLineOptions),
@@ -197,6 +198,8 @@ internal static class Program
                             return LogicalLinesOrCodeAsync(logicalLinesOfCodeCommandLineOptions).Result;
                         case PhysicalLinesOfCodeCommandLineOptions physicalLinesOfCodeCommandLineOptions:
                             return PhysicalLinesOfCodeAsync(physicalLinesOfCodeCommandLineOptions).Result;
+                        case RemoveSymbolCommandLineOptions removeSymbolCommandLineOptions:
+                            return RemoveSymbolAsync(removeSymbolCommandLineOptions).Result;
                         case RenameSymbolCommandLineOptions renameSymbolCommandLineOptions:
                             return RenameSymbolAsync(renameSymbolCommandLineOptions).Result;
                         case RulesAuditCommandLineOptions rulesAuditCommandLineOptions:
@@ -432,7 +435,19 @@ internal static class Program
         return GetExitCode(status);
     }
 
-    private static async Task<int> FindSymbolAsync(FindSymbolCommandLineOptions options)
+    private static Task<int> FindSymbolAsync(FindSymbolCommandLineOptions options)
+    {
+        return FindSymbolAsync(options, remove: options.Remove, dryRun: false);
+    }
+
+    private static Task<int> RemoveSymbolAsync(RemoveSymbolCommandLineOptions options)
+    {
+        options.EnsureFilterIsSpecified();
+
+        return FindSymbolAsync(options, remove: true, dryRun: options.DryRun);
+    }
+
+    private static async Task<int> FindSymbolAsync(AbstractFindSymbolCommandLineOptions options, bool remove, bool dryRun)
     {
         if (!options.TryGetProjectFilter(out ProjectFilter projectFilter))
             return ExitCodes.Error;
@@ -471,8 +486,9 @@ internal static class Program
             unused: options.Unused);
 
         var command = new FindSymbolCommand(
-            options: options,
             symbolFinderOptions: symbolFinderOptions,
+            remove: remove,
+            dryRun: dryRun,
             projectFilter: projectFilter,
             fileSystemFilter: fileSystemFilter);
 

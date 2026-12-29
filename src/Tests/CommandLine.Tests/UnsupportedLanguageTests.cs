@@ -340,8 +340,9 @@ public sealed class UnsupportedLanguageTests : IDisposable
     private static FindSymbolCommand CreateFindSymbolCommand()
     {
         return new(
-            new FindSymbolCommandLineOptions() { Remove = true, Unused = true },
             new SymbolFinderOptions(unused: true),
+            remove: true,
+            dryRun: false,
             projectFilter: _projectFilter,
             fileSystemFilter: null);
     }

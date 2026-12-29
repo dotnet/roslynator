@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using Roslynator.CSharp;
 using Roslynator.FindSymbols;
 using Roslynator.Host.Mef;
@@ -29,18 +30,28 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
             | SymbolDisplayMiscellaneousOptions.UseErrorTypeSymbolName);
 
     public FindSymbolCommand(
-        FindSymbolCommandLineOptions options,
         SymbolFinderOptions symbolFinderOptions,
+        bool remove,
+        bool dryRun,
         in ProjectFilter projectFilter,
         FileSystemFilter fileSystemFilter) : base(projectFilter, fileSystemFilter)
     {
-        Options = options;
         SymbolFinderOptions = symbolFinderOptions;
+        Remove = remove;
+        DryRun = dryRun;
     }
 
-    public FindSymbolCommandLineOptions Options { get; }
-
     public SymbolFinderOptions SymbolFinderOptions { get; }
+
+    /// <summary>
+    /// Specifies whether declarations of found symbols should be removed.
+    /// </summary>
+    public bool Remove { get; }
+
+    /// <summary>
+    /// Specifies whether symbols should be removed only in memory, without changing files.
+    /// </summary>
+    public bool DryRun { get; }
 
     public override async Task<CommandResult> ExecuteAsync(ProjectOrSolution projectOrSolution, CancellationToken cancellationToken = default)
     {
@@ -54,7 +65,8 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
 
             allSymbols = await AnalyzeProject(project, SymbolFinderOptions, cancellationToken);
 
-            if (Options.Remove
+            if (Remove
+                && !DryRun
                 && allSymbols.Any())
             {
                 Project newProject = await RemoveSymbolsAsync(allSymbols, project, cancellationToken);
@@ -102,14 +114,22 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
                     WriteSymbol(symbol, Verbosity.Normal, indentation: "    ", padding: maxKindLength);
                 }
 
-                if (Options.Remove)
+                if (Remove)
                 {
                     project = await RemoveSymbolsAsync(projectSymbols, project, cancellationToken);
 
-                    if (!solution.Workspace.TryApplyChanges(project.Solution))
-                        WriteLine("Cannot remove symbols from a solution", ConsoleColors.Yellow, Verbosity.Detailed);
+                    if (DryRun)
+                    {
+                        // Removal can make other symbols unused in projects that are analyzed later.
+                        solution = await UpdateLinkedDocumentsAsync(solution, project.Solution, cancellationToken);
+                    }
+                    else
+                    {
+                        if (!solution.Workspace.TryApplyChanges(project.Solution))
+                            WriteLine("Cannot remove symbols from a solution", ConsoleColors.Yellow, Verbosity.Detailed);
 
-                    solution = solution.Workspace.CurrentSolution;
+                        solution = solution.Workspace.CurrentSolution;
+                    }
                 }
 
                 symbols.AddRange(projectSymbols);
@@ -246,6 +266,32 @@ internal class FindSymbolCommand : MSBuildWorkspaceCommand<CommandResult>
                 _ => true,
             };
         }
+    }
+
+    /// <summary>
+    /// Copies changes to documents that share the same file (such as documents of a project with multiple target frameworks).
+    /// Workspace does it only when changes are applied to it.
+    /// </summary>
+    private static async Task<Solution> UpdateLinkedDocumentsAsync(
+        Solution oldSolution,
+        Solution newSolution,
+        CancellationToken cancellationToken)
+    {
+        Solution solution = newSolution;
+
+        foreach (DocumentId documentId in newSolution
+            .GetChanges(oldSolution)
+            .GetProjectChanges()
+            .SelectMany(f => f.GetChangedDocuments()))
+        {
+            Document document = newSolution.GetDocument(documentId);
+            SourceText text = await document.GetTextAsync(cancellationToken);
+
+            foreach (DocumentId linkedDocumentId in document.GetLinkedDocumentIds())
+                solution = solution.WithDocumentText(linkedDocumentId, text);
+        }
+
+        return solution;
     }
 
     private static void WriteSymbol(

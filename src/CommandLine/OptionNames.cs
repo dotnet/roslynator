@@ -40,6 +40,9 @@ internal static class OptionNames
     public const string SeverityLevel = "severity-level";
     public const string SupportedDiagnostics = "supported-diagnostics";
     public const string SymbolKind = "symbol-kind";
+    public const string Unused = "unused";
     public const string Visibility = "visibility";
+    public const string WithAttribute = "with-attribute";
+    public const string WithoutAttribute = "without-attribute";
     public const string WrapList = "wrap-list";
 }
