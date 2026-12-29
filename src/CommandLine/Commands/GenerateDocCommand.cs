@@ -115,6 +115,7 @@ internal class GenerateDocCommand : MSBuildWorkspaceCommand<CommandResult>
             IncludeMemberOverrides = (OmitMemberParts & OmitMemberParts.Overrides) == 0,
             IncludeMemberImplements = (OmitMemberParts & OmitMemberParts.Implements) == 0,
             IncludeMemberConstantValue = (OmitMemberParts & OmitMemberParts.ConstantValue) == 0,
+            IncludeSystemNamespace = Options.IncludeSystemNamespace,
             IncludeInheritedInterfaceMembers = Options.IncludeInheritedInterfaceMembers,
             IncludeAllDerivedTypes = Options.IncludeAllDerivedTypes,
             IncludeAttributeArguments = !Options.OmitAttributeArguments,
