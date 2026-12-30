@@ -57,4 +57,55 @@ class C
 }
 """, equivalenceKey: EquivalenceKey.Create(RefactoringId));
     }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.ExpandCompoundAssignment)]
+    public async Task TestNoRefactoring_PreprocessorDirectives_LeadingDirective()
+    {
+        await VerifyNoRefactoringAsync("""
+class C
+{
+    int M(int a, int b, int c)
+    {
+#if true
+        a [||]*=
+#if DEBUG
+            b +
+#else
+            b -
+#endif
+            c;
+#endif
+        return a;
+    }
+}
+""", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Fact, Trait(Traits.Refactoring, RefactoringIdentifiers.ExpandCompoundAssignment)]
+    public async Task Test_LeadingDirective()
+    {
+        await VerifyRefactoringAsync("""
+class C
+{
+    int M(int a, int b, int c)
+    {
+#if true
+        a [||]*= b + c;
+#endif
+        return a;
+    }
+}
+""", """
+class C
+{
+    int M(int a, int b, int c)
+    {
+#if true
+        a = a * (b + c);
+#endif
+        return a;
+    }
+}
+""", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
 }
