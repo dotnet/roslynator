@@ -24,7 +24,7 @@ internal static class ExpandCompoundAssignmentRefactoring
             BinaryExpression(
                 GetBinaryExpressionKind(assignmentExpression),
                 left.WithoutLeadingTrivia(),
-                assignmentExpression.Right));
+                assignmentExpression.Right.Parenthesize()));
 
         newNode = newNode
             .WithTriviaFrom(assignmentExpression)
