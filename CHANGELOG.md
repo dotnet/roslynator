@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [5.2.0] - 2026-12-29
+## [5.2.0] - 2026-12-30
 
 ### Added
 
@@ -159,6 +159,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzer [RCS1250](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1250) to not suggest replacing `new ImmutableArray<T>()` with `[]`, which changes an uninitialized array to an empty one ([PR](https://github.com/dotnet/roslynator/pull/1985))
   - The same applies to any other struct with `CollectionBuilderAttribute`.
 - [CLI] Fix command `generate-doc` to not ignore option `--include-system-namespace` ([PR](https://github.com/dotnet/roslynator/pull/1987))
+- Fix refactoring [RR0034](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0034) to preserve the order of operations when expanding a compound assignment ([PR](https://github.com/dotnet/roslynator/pull/1990) by @ZainnQureshii)
 
 ## [5.1.1] - 2026-12-26
 
