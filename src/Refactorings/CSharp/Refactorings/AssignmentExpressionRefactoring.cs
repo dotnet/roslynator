@@ -11,6 +11,7 @@ internal static class AssignmentExpressionRefactoring
         if (context.IsRefactoringEnabled(RefactoringDescriptors.ExpandCompoundAssignment)
             && context.Span.IsEmptyAndContainedInSpanOrBetweenSpans(assignmentExpression.OperatorToken)
             && CSharpFacts.IsCompoundAssignmentExpression(assignmentExpression.Kind())
+            && !assignmentExpression.ContainsDirectives(assignmentExpression.Span)
             && SyntaxInfo.AssignmentExpressionInfo(assignmentExpression).Success)
         {
             context.RegisterRefactoring(
