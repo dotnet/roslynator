@@ -223,7 +223,13 @@ public sealed class UseConditionalAccessAnalyzer : BaseDiagnosticAnalyzer
 
         return typeSymbol.TypeKind != TypeKind.Dynamic
             && semanticModel.GetSymbol(comparison, cancellationToken) is IMethodSymbol operatorSymbol
-            && (operatorSymbol.MethodKind == MethodKind.BuiltinOperator || IsLifted(operatorSymbol))
+            && (operatorSymbol.MethodKind == MethodKind.BuiltinOperator
+#if ROSLYN_4_0
+                // A record can declare other overloads, such as '==(R, string)' or '==(R<T>, R<string>)', and these can be selected for 'x != null'
+                || (operatorSymbol.ContainingType is { IsRecord: true, IsReferenceType: true }
+                    && operatorSymbol.OriginalDefinition.Parameters.All(f => SymbolEqualityComparer.Default.Equals(f.Type, f.ContainingType)))
+#endif
+                || IsLifted(operatorSymbol))
             && !semanticModel.GetConversion(comparison.Left, cancellationToken).IsUserDefined
             && !semanticModel.GetConversion(comparison.Right, cancellationToken).IsUserDefined;
 

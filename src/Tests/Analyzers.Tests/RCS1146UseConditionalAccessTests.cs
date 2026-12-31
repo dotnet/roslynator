@@ -112,6 +112,33 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    public async Task Test_IfStatement_Record()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+record R
+{
+    void M()
+    {
+        R x = null;
+
+        [|if (x != null)
+            x.M();|]
+    }
+}
+", @"
+record R
+{
+    void M()
+    {
+        R x = null;
+
+        x?.M();
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
     public async Task Test_IfStatement_PatternMatching()
     {
         await VerifyDiagnosticAndFixAsync(@"
@@ -188,6 +215,47 @@ struct S
 
     public override bool Equals(object obj) => obj is S;
     public override int GetHashCode() => 0;
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    [InlineData("R", "R", "string")]
+    [InlineData("R<T>", "R<string>", "R<string>")]
+    public async Task TestNoDiagnostic_OverloadedRecordComparison(string recordType, string parameterType, string rightType)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+record {{recordType}}
+{
+    void M() { }
+
+    void Test({{parameterType}} x)
+    {
+        if (x != null)
+            x.M();
+    }
+
+    public static bool operator ==({{recordType}} left, {{rightType}} right) => true;
+    public static bool operator !=({{recordType}} left, {{rightType}} right) => false;
+
+    public static implicit operator {{recordType}}(string value) => null;
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    public async Task TestNoDiagnostic_RecordStruct()
+    {
+        await VerifyNoDiagnosticAsync("""
+record struct S
+{
+    void M() { }
+
+    void Test(S x)
+    {
+        if (x != null)
+            x.M();
+    }
 }
 """);
     }
