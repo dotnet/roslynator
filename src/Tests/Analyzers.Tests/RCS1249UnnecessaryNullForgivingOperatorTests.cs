@@ -770,6 +770,37 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullForgivingOperator)]
+    public async Task TestNoDiagnostic_SwitchStatementWhenClause()
+    {
+        await VerifyNoDiagnosticAsync("""
+#nullable enable
+
+class C
+{
+    C? Y = null;
+    string X = "";
+
+    void M(object o)
+    {
+        switch (o)
+        {
+            case C c2 when c2.Y!.X == "":
+                break;
+        }
+
+        switch (o)
+        {
+            case C c3 when Use(c3.Y!):
+                break;
+        }
+    }
+
+    static bool Use(C c) => true;
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullForgivingOperator)]
     public async Task TestNoDiagnostic_SwitchExpression()
     {
         await VerifyNoDiagnosticAsync("""

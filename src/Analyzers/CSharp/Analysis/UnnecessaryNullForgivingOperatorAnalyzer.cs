@@ -282,6 +282,8 @@ public sealed class UnnecessaryNullForgivingOperatorAnalyzer : BaseDiagnosticAna
 
                     break;
 #endif
+                case WhenClauseSyntax { Parent: CasePatternSwitchLabelSyntax }:
+                    return true;
                 case CommonForEachStatementSyntax forEachStatement:
                     return StartsWithFirstToken(forEachStatement.Expression)
                         && (forEachStatement.IsKind(SyntaxKind.ForEachVariableStatement)
