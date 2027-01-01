@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [5.2.0] - 2026-12-30
+## [5.2.0] - 2027-01-01
 
 ### Added
 
@@ -160,6 +160,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The same applies to any other struct with `CollectionBuilderAttribute`.
 - [CLI] Fix command `generate-doc` to not ignore option `--include-system-namespace` ([PR](https://github.com/dotnet/roslynator/pull/1987))
 - Fix refactoring [RR0034](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0034) to preserve the order of operations when expanding a compound assignment ([PR](https://github.com/dotnet/roslynator/pull/1990) by @ZainnQureshii)
+- Fix analyzer [RCS1146](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1146) to not report null comparisons that call an overloaded operator (except the generated operators of a record class) or a user-defined conversion, or that have a `dynamic` operand ([PR](https://github.com/dotnet/roslynator/pull/1992) by @ZainnQureshii)
+- Fix analyzers [RCS1084](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1084), [RCS1128](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1128), [RCS1180](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1180) and [RCS1206](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1206) to not report null comparisons that call an overloaded operator (except the generated operators of a record class) or a user-defined conversion, or that have a `dynamic` operand ([PR](https://github.com/dotnet/roslynator/pull/1998))
+- Fix analyzer [RCS0054](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0054) to not report a call chain on the same line as the end of a multi-line string literal ([PR](https://github.com/dotnet/roslynator/pull/1999))
+- Fix analyzer [RCS1171](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1171) crash (AD0001) when the field is `dynamic` or a pointer ([PR](https://github.com/dotnet/roslynator/pull/2000))
+- Fix analyzers [RCS1073](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1073), [RCS1103](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1103) and [RCS1173](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1173) and refactoring [RR0165](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0165) to not replace null comparisons that call an overloaded operator (except the generated operators of a record class) or a user-defined conversion, or that have a `dynamic` operand ([PR](https://github.com/dotnet/roslynator/pull/2001))
 
 ## [5.1.1] - 2026-12-26
 
