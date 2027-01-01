@@ -79,7 +79,7 @@ public sealed class UseCoalesceExpressionAnalyzer : BaseDiagnosticAnalyzer
         if (!assignmentInfo.Right.IsSingleLine())
             return;
 
-        if (!NullCheckHelpers.IsBuiltInNullCheck(nullCheck, context.SemanticModel, context.CancellationToken))
+        if (!CSharpUtility.IsEquivalentToIsNullPattern(nullCheck, context.SemanticModel, context.CancellationToken))
             return;
 
         int index = statements.IndexOf(ifStatement);

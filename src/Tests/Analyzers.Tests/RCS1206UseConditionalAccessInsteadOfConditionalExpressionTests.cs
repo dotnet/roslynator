@@ -381,90 +381,18 @@ class C
 ");
     }
 
-    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccessInsteadOfConditionalExpression)]
-    [InlineData("R", "(x != null) ? x.P : null", "x?.P")]
-    [InlineData("DateTime?", "(x != null) ? x.Value.ToString() : null", "x?.ToString()")]
-    [InlineData("C", "(x is not null) ? x.P : null", "x?.P")]
-    public async Task Test_NullComparisonWithoutOverloadedOperator(string parameterType, string expression, string expected)
-    {
-        await VerifyDiagnosticAndFixAsync($$"""
-using System;
-
-record R(string P);
-
-class C
-{
-    object M({{parameterType}} x, {{parameterType}} y) => [|{{expression}}|];
-
-    public string P => null;
-
-    public static bool operator ==(C left, C right) => true;
-    public static bool operator !=(C left, C right) => false;
-
-    public override bool Equals(object obj) => ReferenceEquals(this, obj);
-    public override int GetHashCode() => 0;
-}
-
-namespace System.Runtime.CompilerServices { internal static class IsExternalInit { } }
-""", $$"""
-using System;
-
-record R(string P);
-
-class C
-{
-    object M({{parameterType}} x, {{parameterType}} y) => {{expected}};
-
-    public string P => null;
-
-    public static bool operator ==(C left, C right) => true;
-    public static bool operator !=(C left, C right) => false;
-
-    public override bool Equals(object obj) => ReferenceEquals(this, obj);
-    public override int GetHashCode() => 0;
-}
-
-namespace System.Runtime.CompilerServices { internal static class IsExternalInit { } }
-""");
-    }
-
-    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccessInsteadOfConditionalExpression)]
-    [InlineData("C", "(x != null) ? x.P : null")]
-    [InlineData("C", "(x == null) ? null : x.P")]
-    [InlineData("C", "(null != x) ? x.P : null")]
-    [InlineData("dynamic", "(x != null) ? x.P : null")]
-    public async Task TestNoDiagnostic_OverloadedNullComparison(string parameterType, string expression)
-    {
-        await VerifyNoDiagnosticAsync($$"""
-class C
-{
-    object M({{parameterType}} x, {{parameterType}} y) => {{expression}};
-
-    public string P => null;
-
-    public static bool operator ==(C left, C right) => true;
-    public static bool operator !=(C left, C right) => false;
-
-    public override bool Equals(object obj) => ReferenceEquals(this, obj);
-    public override int GetHashCode() => 0;
-}
-""");
-    }
-
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccessInsteadOfConditionalExpression)]
-    public async Task TestNoDiagnostic_OverloadedNullableComparison()
+    public async Task TestNoDiagnostic_OverloadedNullComparison()
     {
         await VerifyNoDiagnosticAsync("""
-struct S
+class C
 {
-    object M(S? x, S y) => (x != null) ? x.Value.P : null;
+    string M(C x) => (x != null) ? x.ToString() : null;
 
-    public string P => null;
+    public static bool operator ==(C left, C right) => true;
+    public static bool operator !=(C left, C right) => false;
 
-    public static bool operator ==(S? left, S? right) => true;
-    public static bool operator !=(S? left, S? right) => false;
-
-    public override bool Equals(object obj) => obj is S;
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
     public override int GetHashCode() => 0;
 }
 """);

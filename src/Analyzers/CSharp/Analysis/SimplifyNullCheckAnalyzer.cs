@@ -58,7 +58,7 @@ public sealed class SimplifyNullCheckAnalyzer : BaseDiagnosticAnalyzer
         if (!nullCheck.Success)
             return;
 
-        if (!NullCheckHelpers.IsBuiltInNullCheck(nullCheck, semanticModel, cancellationToken))
+        if (!CSharpUtility.IsEquivalentToIsNullPattern(nullCheck, semanticModel, cancellationToken))
             return;
 
         ExpressionSyntax whenNotNull = (nullCheck.IsCheckingNotNull) ? conditionalExpressionInfo.WhenTrue : conditionalExpressionInfo.WhenFalse;

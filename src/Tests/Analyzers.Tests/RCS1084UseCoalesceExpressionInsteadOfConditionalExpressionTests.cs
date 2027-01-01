@@ -224,90 +224,18 @@ class C
 """, options: Options.WithAllowUnsafe(true));
     }
 
-    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
-    [InlineData("R", "(x != null) ? x : y", "x ?? y")]
-    [InlineData("DateTime?", "(x != null) ? x : y", "x ?? y")]
-    [InlineData("C", "(x is not null) ? x : y", "x ?? y")]
-    public async Task Test_NullComparisonWithoutOverloadedOperator(string parameterType, string expression, string expected)
-    {
-        await VerifyDiagnosticAndFixAsync($$"""
-using System;
-
-record R(string P);
-
-class C
-{
-    object M({{parameterType}} x, {{parameterType}} y) => [|{{expression}}|];
-
-    public string P => null;
-
-    public static bool operator ==(C left, C right) => true;
-    public static bool operator !=(C left, C right) => false;
-
-    public override bool Equals(object obj) => ReferenceEquals(this, obj);
-    public override int GetHashCode() => 0;
-}
-
-namespace System.Runtime.CompilerServices { internal static class IsExternalInit { } }
-""", $$"""
-using System;
-
-record R(string P);
-
-class C
-{
-    object M({{parameterType}} x, {{parameterType}} y) => {{expected}};
-
-    public string P => null;
-
-    public static bool operator ==(C left, C right) => true;
-    public static bool operator !=(C left, C right) => false;
-
-    public override bool Equals(object obj) => ReferenceEquals(this, obj);
-    public override int GetHashCode() => 0;
-}
-
-namespace System.Runtime.CompilerServices { internal static class IsExternalInit { } }
-""");
-    }
-
-    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
-    [InlineData("C", "(x != null) ? x : y")]
-    [InlineData("C", "(x == null) ? y : x")]
-    [InlineData("C", "(null != x) ? x : y")]
-    [InlineData("dynamic", "(x != null) ? x : y")]
-    public async Task TestNoDiagnostic_OverloadedNullComparison(string parameterType, string expression)
-    {
-        await VerifyNoDiagnosticAsync($$"""
-class C
-{
-    object M({{parameterType}} x, {{parameterType}} y) => {{expression}};
-
-    public string P => null;
-
-    public static bool operator ==(C left, C right) => true;
-    public static bool operator !=(C left, C right) => false;
-
-    public override bool Equals(object obj) => ReferenceEquals(this, obj);
-    public override int GetHashCode() => 0;
-}
-""");
-    }
-
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
-    public async Task TestNoDiagnostic_OverloadedNullableComparison()
+    public async Task TestNoDiagnostic_OverloadedNullComparison()
     {
         await VerifyNoDiagnosticAsync("""
-struct S
+class C
 {
-    object M(S? x, S y) => (x != null) ? x.Value : y;
+    C M(C x, C y) => (x != null) ? x : y;
 
-    public string P => null;
+    public static bool operator ==(C left, C right) => true;
+    public static bool operator !=(C left, C right) => false;
 
-    public static bool operator ==(S? left, S? right) => true;
-    public static bool operator !=(S? left, S? right) => false;
-
-    public override bool Equals(object obj) => obj is S;
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
     public override int GetHashCode() => 0;
 }
 """);

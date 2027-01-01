@@ -100,7 +100,7 @@ public sealed class UseConditionalAccessAnalyzer : BaseDiagnosticAnalyzer
         if (!CSharpFactory.AreEquivalent(expression, expression2))
             return;
 
-        if (!NullCheckHelpers.IsBuiltInNullCheck(nullCheck, context.SemanticModel, context.CancellationToken))
+        if (!CSharpUtility.IsEquivalentToIsNullPattern(nullCheck, context.SemanticModel, context.CancellationToken))
             return;
 
         if (ifStatement.IsInExpressionTree(context.SemanticModel, context.CancellationToken))
@@ -208,7 +208,7 @@ public sealed class UseConditionalAccessAnalyzer : BaseDiagnosticAnalyzer
         ExpressionSyntax e = FindExpressionThatCanBeConditionallyAccessed(expression, right, isNullable: !typeSymbol.IsReferenceType, semanticModel, cancellationToken);
 
         return e is not null
-            && NullCheckHelpers.IsBuiltInNullCheck(nullCheck, semanticModel, cancellationToken);
+            && CSharpUtility.IsEquivalentToIsNullPattern(nullCheck, semanticModel, cancellationToken);
     }
 
     internal static ExpressionSyntax FindExpressionThatCanBeConditionallyAccessed(
