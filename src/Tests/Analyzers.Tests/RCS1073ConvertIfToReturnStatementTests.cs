@@ -260,4 +260,30 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.ConvertIfToReturnStatement)]
+    public async Task TestNoDiagnostic_OverloadedNullComparison()
+    {
+        await VerifyNoDiagnosticAsync(@"
+#pragma warning disable CS0660, CS0661
+
+class C
+{
+    C M(C x)
+    {
+        if (x != null)
+        {
+            return x;
+        }
+        else
+        {
+            return null;
+        }
+    }
+
+    public static bool operator ==(C left, C right) => false;
+    public static bool operator !=(C left, C right) => true;
+}
+");
+    }
 }

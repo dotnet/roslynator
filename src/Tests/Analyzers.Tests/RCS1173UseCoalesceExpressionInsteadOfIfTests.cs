@@ -223,4 +223,56 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfIf)]
+    public async Task TestNoDiagnostic_IfElseToReturn_OverloadedOperator()
+    {
+        await VerifyNoDiagnosticAsync(@"
+#pragma warning disable CS0660, CS0661
+
+class C
+{
+    C M(C x, C y)
+    {
+        if (x != null)
+        {
+            return x;
+        }
+        else
+        {
+            return y;
+        }
+    }
+
+    public static bool operator ==(C left, C right) => false;
+    public static bool operator !=(C left, C right) => true;
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfIf)]
+    public async Task TestNoDiagnostic_IfElseToAssignment_OverloadedOperator()
+    {
+        await VerifyNoDiagnosticAsync(@"
+#pragma warning disable CS0660, CS0661
+
+class C
+{
+    void M(C x, C y, C z)
+    {
+        if (x != null)
+        {
+            z = x;
+        }
+        else
+        {
+            z = y;
+        }
+    }
+
+    public static bool operator ==(C left, C right) => false;
+    public static bool operator !=(C left, C right) => true;
+}
+");
+    }
 }

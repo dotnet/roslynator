@@ -97,4 +97,30 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.ConvertIfToAssignment)]
+    public async Task TestNoDiagnostic_OverloadedNullComparison()
+    {
+        await VerifyNoDiagnosticAsync(@"
+#pragma warning disable CS0660, CS0661
+
+class C
+{
+    void M(C x, C z)
+    {
+        if (x != null)
+        {
+            z = x;
+        }
+        else
+        {
+            z = null;
+        }
+    }
+
+    public static bool operator ==(C left, C right) => false;
+    public static bool operator !=(C left, C right) => true;
+}
+");
+    }
 }
