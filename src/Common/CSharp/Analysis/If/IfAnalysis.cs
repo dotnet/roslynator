@@ -169,7 +169,8 @@ internal abstract class IfAnalysis
 
             NullCheckExpressionInfo nullCheck = SyntaxInfo.NullCheckExpressionInfo(condition, semanticModel: semanticModel, cancellationToken: cancellationToken);
 
-            if (nullCheck.Success)
+            if (nullCheck.Success
+                && CSharpUtility.IsEquivalentToIsNullPattern(nullCheck, semanticModel, cancellationToken))
             {
                 IfAnalysis? refactoring = CreateIfToReturnStatement(
                     ifStatement,
@@ -298,7 +299,8 @@ internal abstract class IfAnalysis
 
             NullCheckExpressionInfo nullCheck = SyntaxInfo.NullCheckExpressionInfo(condition, semanticModel: semanticModel, cancellationToken: cancellationToken);
 
-            if (nullCheck.Success)
+            if (nullCheck.Success
+                && CSharpUtility.IsEquivalentToIsNullPattern(nullCheck, semanticModel, cancellationToken))
             {
                 IfAnalysis? refactoring = CreateIfToAssignment(
                     ifStatement,
