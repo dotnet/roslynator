@@ -434,4 +434,319 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_RawStringLiteral()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """.ToString();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_RawStringLiteral_FourQuotes()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """"
+            a
+            b
+            """".ToString();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_RawStringLiteral_SameLineAsEquals()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s = """
+            a
+            b
+            """.ToString();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_RawStringLiteral_MultipleCalls()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """.ToString().Trim().ToString();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_RawStringLiteral_ConditionalAccess()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """?.ToString()?.Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_RawStringLiteral_ElementAccess()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """.Trim()[0].ToString();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_Utf8RawStringLiteral()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M()
+    {
+        var s =
+            """
+            a
+            b
+            """u8.ToArray();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_InterpolatedRawStringLiteral()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            $"""
+            a
+            {p}
+            """.ToString().Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_VerbatimStringLiteral()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s = @"a
+  b".ToString().Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_InterpolatedVerbatimStringLiteral()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s = $@"a
+  {p}".ToString().Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_RawStringLiteral_WrappedCorrectly()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """.ToString()
+                .Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task Test_RawStringLiteral_WrongIndentation()
+    {
+        await VerifyDiagnosticAndFixAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            [|"""
+            a
+            b
+            """.ToString()
+            .Trim()|];
+    }
+}
+""""", """""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """.ToString()
+                .Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task Test_RawStringLiteral_WrapAndIndent()
+    {
+        await VerifyDiagnosticAndFixAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            [|"""
+            a
+            b
+            """
+                .ToString().Trim()|];
+    }
+}
+""""", """""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """
+                .ToString()
+                .Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task Test_InterpolatedRawStringLiteral_WrongIndentation()
+    {
+        await VerifyDiagnosticAndFixAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            [|$"""
+            a
+            {p}
+            """.ToString()
+            .Trim()|];
+    }
+}
+""""", """""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            $"""
+            a
+            {p}
+            """.ToString()
+                .Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task Test_VerbatimStringLiteral_WrongIndentation()
+    {
+        await VerifyDiagnosticAndFixAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s = [|@"a
+  b".ToString()
+        .Trim()|];
+    }
+}
+""""", """""
+class C
+{
+    void M(object p)
+    {
+        var s = @"a
+  b".ToString()
+            .Trim();
+    }
+}
+""""");
+    }
 }

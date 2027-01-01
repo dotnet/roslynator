@@ -50,7 +50,9 @@ public sealed class FixFormattingOfCallChainAnalyzer : BaseDiagnosticAnalyzer
             return;
         }
 
-        MethodChain.Enumerator en = new MethodChain(expression).GetEnumerator();
+        var methodChain = new MethodChain(expression);
+
+        MethodChain.Enumerator en = methodChain.GetEnumerator();
 
         if (!en.MoveNext())
             return;
@@ -117,7 +119,7 @@ public sealed class FixFormattingOfCallChainAnalyzer : BaseDiagnosticAnalyzer
                 if (lines is null)
                 {
                     lines = expression.SyntaxTree.GetText().Lines;
-                    startLine = lines.IndexOf(expression.SpanStart);
+                    startLine = lines.IndexOf(methodChain.GetStartLinePosition());
                 }
 
                 int endLine = lines.IndexOf(token.SpanStart);
