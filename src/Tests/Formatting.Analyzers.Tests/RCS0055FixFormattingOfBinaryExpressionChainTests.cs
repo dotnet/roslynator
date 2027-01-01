@@ -300,6 +300,55 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfBinaryExpressionChain)]
+    public async Task Test_MisalignedIfCondition()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+class C
+{
+    void M(bool x, bool y)
+    {
+        if (
+            [|x
+                && y|])
+        {
+        }
+    }
+}
+", @"
+class C
+{
+    void M(bool x, bool y)
+    {
+        if (
+            x
+            && y)
+        {
+        }
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfBinaryExpressionChain)]
+    public async Task TestNoDiagnostic_IfConditionStartsOnSeparateLine()
+    {
+        await VerifyNoDiagnosticAsync(@"
+class C
+{
+    void M(bool x, bool y, bool z)
+    {
+        if (
+            x
+            && y
+            && z)
+        {
+        }
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfBinaryExpressionChain)]
     public async Task TestNoDiagnostic_StartsOnSeparateLine()
     {
         await VerifyNoDiagnosticAsync(@"

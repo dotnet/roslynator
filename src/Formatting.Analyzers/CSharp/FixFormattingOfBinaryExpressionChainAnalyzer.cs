@@ -163,7 +163,8 @@ public sealed class FixFormattingOfBinaryExpressionChainAnalyzer : BaseDiagnosti
 
             if (leadingTrivia.Any()
                 && leadingTrivia.Last() == indentationAnalysis.Indentation
-                && context.GetConfigOptions().GetBinaryOperatorNewLinePosition() == NewLinePosition.After)
+                && (topBinaryExpression.IsParentKind(SyntaxKind.IfStatement)
+                    || context.GetConfigOptions().GetBinaryOperatorNewLinePosition() == NewLinePosition.After))
             {
                 return indentationAnalysis.IndentationLength;
             }

@@ -287,7 +287,8 @@ internal static class CodeFixHelpers
 
         string indentation;
         if (indentationAnalysis.Indentation == binaryExpression.GetLeadingTrivia().LastOrDefault()
-            && document.GetConfigOptions(binaryExpression.SyntaxTree).GetBinaryOperatorNewLinePosition() == NewLinePosition.After)
+            && (binaryExpression.IsParentKind(SyntaxKind.IfStatement)
+                || configOptions.GetBinaryOperatorNewLinePosition() == NewLinePosition.After))
         {
             indentation = indentationAnalysis.Indentation.ToString();
         }
