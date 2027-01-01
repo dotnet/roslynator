@@ -807,4 +807,25 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.SimplifyLazyInitialization)]
+    public async Task TestNoDiagnostic_Dynamic()
+    {
+        await VerifyNoDiagnosticAsync(@"
+class C
+{
+    dynamic _f;
+
+    dynamic M(dynamic y)
+    {
+        if (_f == null)
+        {
+            _f = y;
+        }
+
+        return _f;
+    }
+}
+");
+    }
 }
