@@ -11,15 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add analyzer "Call 'IsKind' instead of comparing 'Kind'" ([RCS9012](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS9012)) ([PR](https://github.com/dotnet/roslynator/pull/1820))
-- [CLI] Display a warning when a project is not loaded properly, for example when it does not exist or its SDK is not found ([PR](https://github.com/dotnet/roslynator/pull/1959))
-- [CLI] Display a warning when NuGet packages of a project are not restored ([PR](https://github.com/dotnet/roslynator/pull/1959))
-- [CLI] Add members of extension blocks (C# 14) to the output of commands `list-symbols` and `generate-doc` ([PR](https://github.com/dotnet/roslynator/pull/1961))
 - [CLI] Add command `rules audit` to find problems in the configuration of Roslynator analyzers ([PR](https://github.com/dotnet/roslynator/pull/1907))
   - It finds rules that are disabled by default and have no configured severity, missing required options, invalid severities and option values, options of disabled rules, configured rules with no matching analyzer, duplicate keys and conflicting rules.
   - Use option `--fix` to fix issues. Missing required options and conflicting rules are fixed according to existing code.
   - Use option `--fail-on-issues` to return a non-zero exit code, for example in CI. Rules that are not configured are not considered as issues.
-- Add analyzer "Compared type does not implement IComparable" ([RCS1269](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1269)) ([PR](https://github.com/dotnet/roslynator/pull/1957) by @farisbasha)
 - [CLI] Add command `rules configure` to enable Roslynator analyzers that are disabled by default according to existing code ([PR](https://github.com/dotnet/roslynator/pull/1986))
   - It adds rules that existing code already complies with to `.editorconfig`, together with values of their options. Rules that are already configured are not changed.
   - Use option `--config-file` to specify which `.editorconfig` should be changed if there are more of them.
@@ -30,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - At least one of options `--unused`, `--symbol-kind`, `--visibility`, `--with-attribute` and `--without-attribute` is required.
   - Use option `--dry-run` to list symbols without changing files.
   - It replaces option `--remove` of command `symbol find`. The option is still supported but it is no longer listed in help.
+- Add analyzer "Compared type does not implement IComparable" ([RCS1269](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1269)) ([PR](https://github.com/dotnet/roslynator/pull/1957) by @farisbasha)
+- Add analyzer "Call 'IsKind' instead of comparing 'Kind'" ([RCS9012](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS9012)) ([PR](https://github.com/dotnet/roslynator/pull/1820))
+- [CLI] Add members of extension blocks (C# 14) to the output of commands `list-symbols` and `generate-doc` ([PR](https://github.com/dotnet/roslynator/pull/1961))
+- [CLI] Display a warning when a project is not loaded properly, for example when it does not exist or its SDK is not found ([PR](https://github.com/dotnet/roslynator/pull/1959))
+- [CLI] Display a warning when NuGet packages of a project are not restored ([PR](https://github.com/dotnet/roslynator/pull/1959))
 
 ### Breaking
 
@@ -39,17 +39,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- [CLI] Clarify versions in the help header and in the diagnostic output ([PR](https://github.com/dotnet/roslynator/pull/1908))
-  - The help header says that the tool uses the given version of Roslyn.
-  - The diagnostic output labels the version of the tool as "Roslynator Command Line Tool Version" instead of "Roslynator Version".
-- Analyzer [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) no longer suggests replacing `list.Select(...).ToList()` with `list.ConvertAll(...)` ([PR](https://github.com/dotnet/roslynator/pull/1925))
-  - The replacement brings no benefit on modern .NET.
-  - Other suggestions of [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) are not affected.
+- [CLI] Rename commands `find-symbol`, `list-symbols` and `rename-symbol` to `symbol find`, `symbol list` and `symbol rename` ([PR](https://github.com/dotnet/roslynator/pull/1984))
+  - The original names are still supported.
 - [CLI] Command `analyze` with option `--output` writes an empty report when no diagnostics are found, in all formats (`xml`, `gitlab`, `sarif`) ([PR](https://github.com/dotnet/roslynator/pull/1948))
   - Previously, no file was written and an existing file kept the diagnostics from an earlier run.
   - The file is still not written when a project or solution fails to load and no diagnostics are found.
-- [CLI] Rename commands `find-symbol`, `list-symbols` and `rename-symbol` to `symbol find`, `symbol list` and `symbol rename` ([PR](https://github.com/dotnet/roslynator/pull/1984))
-  - The original names are still supported.
+- Analyzer [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) no longer suggests replacing `list.Select(...).ToList()` with `list.ConvertAll(...)` ([PR](https://github.com/dotnet/roslynator/pull/1925))
+  - The replacement brings no benefit on modern .NET.
+  - Other suggestions of [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) are not affected.
+- [CLI] Clarify versions in the help header and in the diagnostic output ([PR](https://github.com/dotnet/roslynator/pull/1908))
+  - The help header says that the tool uses the given version of Roslyn.
+  - The diagnostic output labels the version of the tool as "Roslynator Command Line Tool Version" instead of "Roslynator Version".
 - [CLI] Hide option `--culture` of command `format` from help ([PR](https://github.com/dotnet/roslynator/pull/1987))
   - The option has no effect. It is still accepted.
 
