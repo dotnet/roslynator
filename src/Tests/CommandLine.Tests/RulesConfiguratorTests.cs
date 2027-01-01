@@ -284,6 +284,27 @@ public static class RulesConfiguratorTests
     }
 
     [Theory]
+    [InlineData(true, "sub/A.cs", RuleDecisionKind.Enabled)]
+    [InlineData(false, "sub/A.cs", RuleDecisionKind.InvalidEntry)]
+    [InlineData(true, "A.cs", RuleDecisionKind.InvalidEntry)]
+    public static async Task InvalidValueInParentFile_IsIgnoredIfNestedFileIsRoot(bool isRoot, string sourcePath, object kind)
+    {
+        using var workspace = new AdhocWorkspace();
+
+        Project project = CreateProject(
+            workspace,
+            [(".editorconfig", "[*.cs]\ndotnet_diagnostic.RCS1002.severity = unknown"), ("sub/.editorconfig", ((isRoot) ? "root = true\n" : "") + "[*.cs]\nindent_size = 4")],
+            [(sourcePath, EmptyClass), ("sub/B.cs", "class B { }")]);
+
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
+        bool isUsed = (RuleDecisionKind)kind == RuleDecisionKind.InvalidEntry;
+
+        Assert.Equal(kind, Assert.Single(await new RulesConfigurator(configuration, CreateRunner(project, configuration), RulesConfigureMode.Suggest).DecideAsync()).Kind);
+        Assert.Equal((isUsed) ? ".editorconfig" : null, configuration.GetConfiguredFiles("RCS1002"));
+        Assert.Equal(isUsed, (await new RulesAuditor(configuration).GetIssuesAsync()).Any(f => f.FilePath == GetPath(".editorconfig")));
+    }
+
+    [Theory]
     [InlineData("dotnet_diagnostic.RCS1078.severity = unknown")]
     [InlineData("roslynator_empty_string_style = unknown")]
     public static async Task InvalidValue_RuleIsNotEnabled(string entry)

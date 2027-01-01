@@ -35,6 +35,7 @@ internal sealed class RulesConfiguration
     private readonly FileSystemFilter _fileSystemFilter;
     private readonly Dictionary<string, RuleState> _rules = [];
     private readonly Dictionary<string, ConfigFile> _files = [];
+    private readonly Dictionary<string, ConfigFile> _parsedFiles = [];
     private readonly HashSet<string> _sourceFiles = [];
     private readonly Dictionary<ConfigFile, HashSet<string>> _filesByConfigFile = [];
     private readonly Dictionary<ConfigSection, HashSet<string>> _filesBySection = [];
@@ -59,6 +60,9 @@ internal sealed class RulesConfiguration
 
     public IReadOnlyCollection<RuleState> Rules => _rules.Values;
 
+    /// <summary>
+    /// Config files that are used by the projects. It does not contain files that are not applied because of 'root = true' in a nested file.
+    /// </summary>
     public IReadOnlyCollection<ConfigFile> Files => _files.Values;
 
     /// <summary>
@@ -296,16 +300,21 @@ internal sealed class RulesConfiguration
             if (!IsUserConfigFile(document.FilePath, projectDirectoryPath))
                 continue;
 
-            if (!_files.TryGetValue(document.FilePath, out ConfigFile file))
+            if (!_parsedFiles.TryGetValue(document.FilePath, out ConfigFile file))
             {
                 SourceText text = await document.GetTextAsync(cancellationToken);
 
                 file = ConfigFile.Parse(document.FilePath, text.ToString());
-                _files.Add(document.FilePath, file);
+                _parsedFiles.Add(document.FilePath, file);
             }
 
             projectFiles.Add(file);
         }
+
+        var sectionMatcher = new ConfigSectionMatcher(projectFiles);
+
+        foreach (ConfigFile file in GetUsedFiles(projectFiles, sectionMatcher, project, projectDirectoryPath))
+            _files[file.Path] = file;
 
         var context = new ProjectContext(
             project,
@@ -314,7 +323,7 @@ internal sealed class RulesConfiguration
                 .Where(f => f.Metadata is not null)
                 .SelectMany(f => f.Metadata.ConfigOptions.Select(option => (option.Key, Rule: f)))
                 .ToLookup(f => f.Key, f => f.Rule),
-            new ConfigSectionMatcher(projectFiles));
+            sectionMatcher);
 
         foreach (Document document in project.Documents)
         {
@@ -331,6 +340,29 @@ internal sealed class RulesConfiguration
 
             AddSyntaxTree(tree, context, cancellationToken);
         }
+    }
+
+    // The compiler receives also files from parent directories that are not applied because of 'root = true' in a nested file.
+    private IEnumerable<ConfigFile> GetUsedFiles(List<ConfigFile> files, ConfigSectionMatcher sectionMatcher, Project project, string projectDirectoryPath)
+    {
+        List<ConfigFile> parentFiles = files
+            .Where(file => !file.IsGlobal
+                && files.Any(f => f != file
+                    && f.IsRoot
+                    && !f.IsGlobal
+                    && IsSameOrSubdirectory(Path.GetDirectoryName(file.Path), Path.GetDirectoryName(f.Path))))
+            .ToList();
+
+        if (parentFiles.Count == 0)
+            return files;
+
+        // Filter of source files is not considered because the file is still used by the project.
+        HashSet<ConfigFile> appliedFiles = project.Documents
+            .Where(f => IsUserSourceFile(f.FilePath, project, projectDirectoryPath))
+            .SelectMany(f => sectionMatcher.GetFiles(f.FilePath))
+            .ToHashSet();
+
+        return files.Where(f => !parentFiles.Contains(f) || appliedFiles.Contains(f));
     }
 
     private void AddSyntaxTree(SyntaxTree tree, ProjectContext context, CancellationToken cancellationToken)
