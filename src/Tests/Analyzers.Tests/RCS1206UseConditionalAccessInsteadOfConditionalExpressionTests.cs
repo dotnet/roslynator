@@ -380,4 +380,21 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccessInsteadOfConditionalExpression)]
+    public async Task TestNoDiagnostic_OverloadedNullComparison()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    string M(C x) => (x != null) ? x.ToString() : null;
+
+    public static bool operator ==(C left, C right) => true;
+    public static bool operator !=(C left, C right) => false;
+
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
+    public override int GetHashCode() => 0;
+}
+""");
+    }
 }

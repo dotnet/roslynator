@@ -432,4 +432,27 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpression)]
+    public async Task TestNoDiagnostic_OverloadedNullComparison()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    void M(C a, C b)
+    {
+        C x = a;
+
+        if (x == null)
+            x = b;
+    }
+
+    public static bool operator ==(C left, C right) => true;
+    public static bool operator !=(C left, C right) => false;
+
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
+    public override int GetHashCode() => 0;
+}
+""");
+    }
 }

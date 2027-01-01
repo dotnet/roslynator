@@ -170,4 +170,27 @@ class C
 }
 """, options: WellKnownCSharpTestOptions.Default_CSharp7_3);
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.InlineLazyInitialization)]
+    public async Task TestNoDiagnostic_OverloadedNullComparison()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    void M(C x, C y)
+    {
+        if (x == null)
+            x = y;
+
+        x.ToString();
+    }
+
+    public static bool operator ==(C left, C right) => true;
+    public static bool operator !=(C left, C right) => false;
+
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
+    public override int GetHashCode() => 0;
+}
+""");
+    }
 }
