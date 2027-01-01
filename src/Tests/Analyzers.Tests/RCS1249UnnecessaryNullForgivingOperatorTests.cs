@@ -826,6 +826,73 @@ class C
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullForgivingOperator)]
+    public async Task TestNoDiagnostic_PatternVariable()
+    {
+        await VerifyNoDiagnosticAsync("""
+#nullable enable
+
+class C
+{
+    string M(object p) => (p is string s ? s : null)!;
+
+    int M2(object p) => (p is string s ? s : null)!.Length;
+
+    string M3(object p) => M4(p is string s && s.Length > 0)!;
+
+    string? M4(bool p) => null;
+
+    string M5((string?, string?) p) => (p is var (x, y) ? x : null)!;
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullForgivingOperator)]
+    public async Task Test_ReturnValueNotNullIfNotNull_NonNullArgument()
+    {
+        await VerifyDiagnosticAndFixAsync("""
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
+
+class C
+{
+    [return: NotNullIfNotNull("p")]
+    static string? M(string? p) => p;
+
+    int M2(string p) => M(p[|!|]).Length;
+
+    int M3(string p) => this.E(p[|!|]).Length;
+}
+
+static class E1
+{
+    [return: NotNullIfNotNull("p")]
+    public static string? E(this C c, string? p) => p;
+}
+""", """
+#nullable enable
+
+using System.Diagnostics.CodeAnalysis;
+
+class C
+{
+    [return: NotNullIfNotNull("p")]
+    static string? M(string? p) => p;
+
+    int M2(string p) => M(p).Length;
+
+    int M3(string p) => this.E(p).Length;
+}
+
+static class E1
+{
+    [return: NotNullIfNotNull("p")]
+    public static string? E(this C c, string? p) => p;
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnnecessaryNullForgivingOperator)]
     public async Task TestNoDiagnostic_ReturnValueNotNullIfNotNull()
     {
         await VerifyNoDiagnosticAsync("""

@@ -77,11 +77,11 @@ public sealed class UnnecessaryNullForgivingOperatorAnalyzer : BaseDiagnosticAna
                     }
                 }
 
-                // '!' may be necessary because it also affects the nullability of the return value
+                // '!' also affects the nullability of the return value so it is unnecessary only if the argument is not null
                 if (parameterSymbol.ContainingSymbol is IMethodSymbol methodSymbol
                     && methodSymbol.ReducedFromOrSelf().GetReturnTypeAttributes().Any(f => f.AttributeClass.HasMetadataName(System_Diagnostics_CodeAnalysis_NotNullIfNotNullAttribute)))
                 {
-                    return true;
+                    return false;
                 }
 
                 context.ReportDiagnostic(DiagnosticRules.UnnecessaryNullForgivingOperator, suppressExpression.OperatorToken);
@@ -170,6 +170,8 @@ public sealed class UnnecessaryNullForgivingOperatorAnalyzer : BaseDiagnosticAna
             SyntaxKind.StackAllocArrayCreationExpression,
             SyntaxKind.ImplicitStackAllocArrayCreationExpression,
             SyntaxKind.SwitchExpression)
+            // Flow state is NotNull even for 'p is string s ? s : null'
+            || operand.DescendantNodes().Any(f => f is VariableDesignationSyntax { Parent: PatternSyntax })
             || IsPartOfConditionalAccess(operand)
             || IsFlowStateUnreliable(expression)
             || semanticModel.GetConversion(expression, cancellationToken).IsUserDefined)
