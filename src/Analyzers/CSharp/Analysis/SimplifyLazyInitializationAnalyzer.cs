@@ -111,7 +111,7 @@ public sealed class SimplifyLazyInitializationAnalyzer : BaseDiagnosticAnalyzer
             ISymbol equalsOperatorSymbol = semanticModel.GetSymbol(nullCheck.NullCheckExpression, cancellationToken);
 
             if (equalsOperatorSymbol?.Name == WellKnownMemberNames.EqualityOperatorName
-                && equalsOperatorSymbol.ContainingType.SpecialType != SpecialType.System_Object)
+                && equalsOperatorSymbol.ContainingType?.SpecialType != SpecialType.System_Object)
             {
                 return;
             }
