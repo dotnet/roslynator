@@ -18,10 +18,6 @@ internal readonly struct MethodChain : IEnumerable<SyntaxNode>
 
     public ExpressionSyntax Expression { get; }
 
-    /// <summary>
-    /// Gets a position on the line where the chain starts.
-    /// If the chain starts with a string literal, which can span multiple lines, it is the end of the literal.
-    /// </summary>
     public int GetStartLinePosition()
     {
         SyntaxNode? node = Expression.GetFirstToken().Parent;
