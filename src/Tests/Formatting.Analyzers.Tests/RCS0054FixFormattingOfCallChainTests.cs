@@ -434,4 +434,120 @@ class C
 }
 ");
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_RawStringLiteral()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """.ToString();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_InterpolatedRawStringLiteral()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            $"""
+            a
+            {p}
+            """.ToString().Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task TestNoDiagnostic_VerbatimStringLiteral()
+    {
+        await VerifyNoDiagnosticAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s = @"a
+  b".ToString().Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task Test_RawStringLiteral_WrongIndentation()
+    {
+        await VerifyDiagnosticAndFixAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            [|"""
+            a
+            b
+            """.ToString()
+            .Trim()|];
+    }
+}
+""""", """""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """.ToString()
+                .Trim();
+    }
+}
+""""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.FixFormattingOfCallChain)]
+    public async Task Test_RawStringLiteral_WrapAndIndent()
+    {
+        await VerifyDiagnosticAndFixAsync("""""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            [|"""
+            a
+            b
+            """
+                .ToString().Trim()|];
+    }
+}
+""""", """""
+class C
+{
+    void M(object p)
+    {
+        var s =
+            """
+            a
+            b
+            """
+                .ToString()
+                .Trim();
+    }
+}
+""""");
+    }
 }
