@@ -19,6 +19,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         RulesConfigureCommandLineOptions options,
         RulesConfigureMode mode,
         RuleSeverity severity,
+        int maxDiagnostics,
         in ProjectFilter projectFilter,
         FileSystemFilter fileSystemFilter)
         : base(options, projectFilter, fileSystemFilter)
@@ -26,6 +27,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         Options = options;
         Mode = mode;
         Severity = severity;
+        MaxDiagnostics = maxDiagnostics;
     }
 
     public RulesConfigureCommandLineOptions Options { get; }
@@ -33,6 +35,8 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
     public RulesConfigureMode Mode { get; }
 
     public RuleSeverity Severity { get; }
+
+    public int MaxDiagnostics { get; }
 
     public override async Task<RulesConfigureCommandResult> ExecuteAsync(ProjectOrSolution projectOrSolution, CancellationToken cancellationToken = default)
     {
@@ -71,7 +75,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         await WriteCompilationErrorsAsync(projects, cancellationToken);
 
         var runner = new RuleTrialRunner(projects, configuration, f2 => CreateAnalyzerLoader(f2));
-        var configurator = new RulesConfigurator(configuration, runner, Mode);
+        var configurator = new RulesConfigurator(configuration, runner, Mode, MaxDiagnostics);
 
         ImmutableArray<RuleDecision> decisions = await configurator.DecideAsync(cancellationToken);
 
@@ -203,7 +207,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         }
     }
 
-    private static void WriteOtherRules(ImmutableArray<RuleDecision> decisions, RulesConfiguration configuration)
+    private void WriteOtherRules(ImmutableArray<RuleDecision> decisions, RulesConfiguration configuration)
     {
         List<RuleDecision> others = decisions.Where(f => f.Kind != RuleDecisionKind.Enabled).ToList();
 
@@ -231,11 +235,13 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         WriteLine("Set severity of a rule to 'none' if you do not want to use it. The rule will not be offered again.", Verbosity.Detailed);
     }
 
-    private static string GetReason(RuleDecisionKind kind)
+    private string GetReason(RuleDecisionKind kind)
     {
         return kind switch
         {
-            RuleDecisionKind.HasFindings => "Existing code does not comply with the rule",
+            RuleDecisionKind.HasFindings => (MaxDiagnostics > 0)
+                ? $"The rule reports more than {FormatCount(MaxDiagnostics, "diagnostic", "diagnostics")} in existing code"
+                : "Existing code does not comply with the rule",
             RuleDecisionKind.NoPrevailingValue => "Existing code does not follow one style",
             RuleDecisionKind.NoOccurrence => "There is no code that would show which style to use",
             RuleDecisionKind.Conflict => "Another rule requires the opposite",

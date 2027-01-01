@@ -19,12 +19,21 @@ internal sealed class RulesConfigurator
     private readonly RulesConfiguration _configuration;
     private readonly RuleTrialRunner _runner;
     private readonly RulesConfigureMode _mode;
+    private readonly int _maxDiagnostics;
 
-    public RulesConfigurator(RulesConfiguration configuration, RuleTrialRunner runner, RulesConfigureMode mode)
+    /// <summary>
+    /// Initializes a new instance of <see cref="RulesConfigurator"/>.
+    /// </summary>
+    /// <param name="configuration">Configuration of rules in analyzed projects.</param>
+    /// <param name="runner">Runs rules on existing code.</param>
+    /// <param name="mode">Defines which rules should be enabled.</param>
+    /// <param name="maxDiagnostics">Maximum number of findings of each rule in <see cref="RulesConfigureMode.Suggest"/> mode. Findings in files for which a value of an option is selected are not counted.</param>
+    public RulesConfigurator(RulesConfiguration configuration, RuleTrialRunner runner, RulesConfigureMode mode, int maxDiagnostics = 0)
     {
         _configuration = configuration;
         _runner = runner;
         _mode = mode;
+        _maxDiagnostics = maxDiagnostics;
     }
 
     /// <summary>
@@ -124,13 +133,13 @@ internal sealed class RulesConfigurator
             RuleState rule = decision.Rule;
             List<Finding> ruleFindings = findings[decision.Id].Where(f => rule.UnconfiguredFiles.Contains(f.FilePath)).ToList();
 
-            // Findings are tolerated only in files for which the value was selected.
-            bool isCompliant = ruleFindings.All(f => decision.OptionKey is not null && rule.FilesWithoutRequiredOption.Contains(f.FilePath));
+            // Findings in files for which the value was selected are already tolerated because the value prevails.
+            int limitedCount = ruleFindings.Count(f => decision.OptionKey is null || !rule.FilesWithoutRequiredOption.Contains(f.FilePath));
 
             decisions[decision.Id] = decision with
             {
                 FindingCount = ruleFindings.Count,
-                Kind = (_mode == RulesConfigureMode.Suggest && !isCompliant)
+                Kind = (_mode == RulesConfigureMode.Suggest && limitedCount > _maxDiagnostics)
                     ? RuleDecisionKind.HasFindings
                     : RuleDecisionKind.Enabled,
             };
@@ -176,12 +185,14 @@ internal sealed class RulesConfigurator
         }
         else
         {
-            // Code complies with both rules so it does not say which one should be enabled.
-            ImmutableHashSet<string> enabledIds = GetEnabled().Select(f => f.Id).ToImmutableHashSet();
+            // Code does not say which rule should be enabled if it complies with both rules or with none of them.
+            // Rule without findings takes precedence over a rule whose findings are only tolerated.
+            ImmutableDictionary<string, int> findingCounts = GetEnabled().ToImmutableDictionary(f => f.Id, f => f.FindingCount);
 
             foreach (RuleDecision decision in GetEnabled())
             {
-                string otherId = GetConflictingRules(decision.Id).FirstOrDefault(f => enabledIds.Contains(f));
+                string otherId = GetConflictingRules(decision.Id)
+                    .FirstOrDefault(id => findingCounts.TryGetValue(id, out int count) && (count == 0 || decision.FindingCount > 0));
 
                 if (otherId is not null)
                     Reject(decision, otherId);

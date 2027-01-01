@@ -28,6 +28,7 @@ internal static class OptionNames
     public const string Layout = "layout";
     public const string Match = "match";
     public const string MatchFrom = "match-from";
+    public const string MaxDiagnostics = "max-diagnostics";
     public const string Mode = "mode";
     public const string MSBuildPath = "msbuild-path";
     public const string NewName = "new-name";

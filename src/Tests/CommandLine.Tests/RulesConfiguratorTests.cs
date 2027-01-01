@@ -89,6 +89,49 @@ public static class RulesConfiguratorTests
     }
 
     [Theory]
+    [InlineData(null, RuleDecisionKind.HasFindings)]
+    [InlineData(0, RuleDecisionKind.HasFindings)]
+    [InlineData(1, RuleDecisionKind.HasFindings)]
+    [InlineData(2, RuleDecisionKind.Enabled)]
+    [InlineData(3, RuleDecisionKind.Enabled)]
+    public static async Task MaxDiagnostics_LimitAppliesToEachRule(int? maxDiagnostics, object kind)
+    {
+        const string source = "using A = System.String; using B = System.Object; class C { void M(bool a) { if (a) { M(a); } if (a) { M(a); } } }";
+
+        ImmutableArray<RuleDecision> decisions = (maxDiagnostics is not null)
+            ? await DecideAsync("", source, ["RCS1002", "RCS1056"], maxDiagnostics: maxDiagnostics.Value)
+            : await DecideAsync("", source, ["RCS1002", "RCS1056"]);
+
+        Assert.Equal([("RCS1002", kind, 2), ("RCS1056", kind, 2)], decisions.Select(f => (f.Id, (object)f.Kind, f.FindingCount)));
+    }
+
+    [Theory]
+    [InlineData(9, 1, 0, RuleDecisionKind.Enabled)]
+    [InlineData(18, 2, 1, RuleDecisionKind.Enabled)]
+    [InlineData(8, 2, 10, RuleDecisionKind.NoPrevailingValue)]
+    [InlineData(0, 0, 10, RuleDecisionKind.NoOccurrence)]
+    public static async Task MaxDiagnostics_SelectionOfOptionValueIsNotAffected(int literalCount, int fieldCount, int maxDiagnostics, object kind)
+    {
+        RuleDecision decision = Assert.Single(await DecideAsync("", GetStrings(literalCount, fieldCount), ["RCS1078"], maxDiagnostics: maxDiagnostics));
+
+        Assert.Equal(kind, decision.Kind);
+    }
+
+    [Theory]
+    [InlineData(2, RuleDecisionKind.HasFindings)]
+    [InlineData(3, RuleDecisionKind.Enabled)]
+    public static async Task MaxDiagnostics_OptionIsSetForSomeFiles_LimitAppliesToTheseFiles(int maxDiagnostics, object kind)
+    {
+        RuleDecision decision = Assert.Single(await DecideAsync(
+            [(".editorconfig", "[sub/**.cs]\nroslynator_empty_string_style = field")],
+            [("A.cs", GetStrings(literalCount: 9, fieldCount: 1)), ("sub/B.cs", GetStrings(literalCount: 3, fieldCount: 0).Replace("class C", "class B"))],
+            ["RCS1078"],
+            maxDiagnostics: maxDiagnostics));
+
+        Assert.Equal((kind, "literal", 4), ((object)decision.Kind, decision.OptionValue, decision.FindingCount));
+    }
+
+    [Theory]
     [InlineData("none")]
     [InlineData("suggestion")]
     public static async Task ConfiguredRule_IsIgnored(string severity)
@@ -137,6 +180,17 @@ public static class RulesConfiguratorTests
 
             Assert.Equal(expectedId, Assert.Single(decisions, f => f.Kind == RuleDecisionKind.Enabled).Id);
         }
+    }
+
+    [Theory]
+    [InlineData("if (a) { M(a); }", RuleDecisionKind.Conflict, RuleDecisionKind.Enabled)]
+    [InlineData("if (a) M(a);", RuleDecisionKind.Enabled, RuleDecisionKind.Conflict)]
+    [InlineData("if (a) { M(a); } if (a) { M(a); } if (a) M(a);", RuleDecisionKind.Conflict, RuleDecisionKind.Conflict)]
+    public static async Task MaxDiagnostics_ConflictingRules_RuleWithoutFindingsTakesPrecedence(string statements, object kind1, object kind2)
+    {
+        ImmutableArray<RuleDecision> decisions = await DecideAsync("", $"class C {{ void M(bool a) {{ {statements} }} }}", ["RCS1002", "RCS1007"], maxDiagnostics: 10);
+
+        Assert.Equal([("RCS1002", kind1), ("RCS1007", kind2)], decisions.Select(f => (f.Id, (object)f.Kind)));
     }
 
     [Theory]
@@ -413,21 +467,22 @@ public static class RulesConfiguratorTests
         return new([project], configuration, ids => CreateAnalyzerLoader(ids));
     }
 
-    private static Task<ImmutableArray<RuleDecision>> DecideAsync(string config, string source, string[] ruleIds, RulesConfigureMode mode = default)
+    private static Task<ImmutableArray<RuleDecision>> DecideAsync(string config, string source, string[] ruleIds, RulesConfigureMode mode = default, int maxDiagnostics = 0)
     {
-        return DecideAsync([(".editorconfig", config)], [("A.cs", source)], ruleIds, mode);
+        return DecideAsync([(".editorconfig", config)], [("A.cs", source)], ruleIds, mode, maxDiagnostics);
     }
 
     private static async Task<ImmutableArray<RuleDecision>> DecideAsync(
         (string, string)[] configFiles,
         (string, string)[] sourceFiles,
         string[] ruleIds,
-        RulesConfigureMode mode = default)
+        RulesConfigureMode mode = default,
+        int maxDiagnostics = 0)
     {
         using var workspace = new AdhocWorkspace();
         Project project = CreateProject(workspace, configFiles, sourceFiles);
         RulesConfiguration configuration = await LoadConfigurationAsync([project], ruleIds);
 
-        return await new RulesConfigurator(configuration, CreateRunner(project, configuration), mode).DecideAsync();
+        return await new RulesConfigurator(configuration, CreateRunner(project, configuration), mode, maxDiagnostics).DecideAsync();
     }
 }

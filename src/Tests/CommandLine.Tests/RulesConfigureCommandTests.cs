@@ -106,15 +106,50 @@ public sealed class RulesConfigureCommandTests : IDisposable
         Assert.Equal(Config, ReadConfig());
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task MaxDiagnostics_RuleIsEnabledIfLimitIsNotExceeded(int maxDiagnostics, bool isEnabled)
+    {
+        const string source = "using A = C1; using B = C2; class C3 { }";
+
+        Project project = CreateProject()
+            .AddDocument("C3.cs", source, filePath: WriteFile("A/C3.cs", source))
+            .Project;
+
+        Assert.Equal(CommandStatus.Success, await ExecuteAsync(project, maxDiagnostics: maxDiagnostics));
+        Assert.Equal(isEnabled, ReadConfig().Contains("dotnet_diagnostic.RCS1056.severity = suggestion"));
+    }
+
+    [Theory]
+    [InlineData(null, false, 0)]
+    [InlineData(null, true, 0)]
+    [InlineData(0, false, 0)]
+    [InlineData(10, false, 10)]
+    [InlineData(-1, false, null)]
+    [InlineData(-1, true, null)]
+    [InlineData(0, true, null)]
+    [InlineData(10, true, null)]
+    public void MaxDiagnostics_IsValidated(int? value, bool all, int? expected)
+    {
+        var options = new RulesConfigureCommandLineOptions() { MaxDiagnostics = value };
+
+        bool success = options.TryGetMaxDiagnostics((all) ? RulesConfigureMode.All : RulesConfigureMode.Suggest, out int maxDiagnostics);
+
+        Assert.Equal(expected, (success) ? maxDiagnostics : null);
+    }
+
     private static async Task<CommandStatus> ExecuteAsync(
         Project project,
-        RulesConfigureCommandLineOptions options = null)
+        RulesConfigureCommandLineOptions options = null,
+        int maxDiagnostics = 0)
     {
         options ??= new RulesConfigureCommandLineOptions();
         options.AnalyzerAssemblies = new string[] { typeof(RemoveBracesAnalyzer).Assembly.Location };
         options.IgnoreAnalyzerReferences = true;
 
-        var command = new RulesConfigureCommand(options, RulesConfigureMode.Suggest, RuleSeverity.Suggestion, default, fileSystemFilter: null);
+        var command = new RulesConfigureCommand(options, RulesConfigureMode.Suggest, RuleSeverity.Suggestion, maxDiagnostics, default, fileSystemFilter: null);
 
         return (await command.ExecuteAsync(new ProjectOrSolution(project))).Status;
     }

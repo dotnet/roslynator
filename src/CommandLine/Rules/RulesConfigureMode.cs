@@ -5,7 +5,7 @@ namespace Roslynator.CommandLine.Rules;
 internal enum RulesConfigureMode
 {
     /// <summary>
-    /// Enables rules that existing code complies with.
+    /// Enables rules that existing code complies with, except for a limited number of diagnostics.
     /// </summary>
     Suggest,
 
