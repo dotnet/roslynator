@@ -81,6 +81,64 @@ struct S
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    public async Task Test_IfStatement_ValueType_LiftedOperator()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+using System;
+
+class C
+{
+    void M()
+    {
+        DateTime? x = null;
+
+        [|if (x != null)
+            x.Value.ToString();|]
+    }
+}
+", @"
+using System;
+
+class C
+{
+    void M()
+    {
+        DateTime? x = null;
+
+        x?.ToString();
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    public async Task Test_IfStatement_Record()
+    {
+        await VerifyDiagnosticAndFixAsync(@"
+record R
+{
+    void M()
+    {
+        R x = null;
+
+        [|if (x != null)
+            x.M();|]
+    }
+}
+", @"
+record R
+{
+    void M()
+    {
+        R x = null;
+
+        x?.M();
+    }
+}
+");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
     public async Task Test_IfStatement_PatternMatching()
     {
         await VerifyDiagnosticAndFixAsync(@"
@@ -107,6 +165,118 @@ class C
     }
 }
 ");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    [InlineData("C", "if (x != null) x.M();")]
+    [InlineData("C", "if (null != x) x.M();")]
+    [InlineData("C", "if ((x != null) && x.IsActive()) { }")]
+    [InlineData("C", "if (x == null || x.IsActive()) { }")]
+    [InlineData("dynamic", "if (x != null) x.M();")]
+    public async Task TestNoDiagnostic_OverloadedNullComparison(string parameterType, string statement)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+class C
+{
+    void M() { }
+
+    bool IsActive() => true;
+
+    void Test({{parameterType}} x)
+    {
+        {{statement}}
+    }
+
+    public static bool operator ==(C left, C right) => true;
+    public static bool operator !=(C left, C right) => false;
+
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
+    public override int GetHashCode() => 0;
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    public async Task TestNoDiagnostic_OverloadedNullableComparison()
+    {
+        await VerifyNoDiagnosticAsync("""
+struct S
+{
+    void M() { }
+
+    void Test(S? x)
+    {
+        if (x != null)
+            x.Value.M();
+    }
+
+    public static bool operator ==(S? left, S? right) => true;
+    public static bool operator !=(S? left, S? right) => false;
+
+    public override bool Equals(object obj) => obj is S;
+    public override int GetHashCode() => 0;
+}
+""");
+    }
+
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    [InlineData("R", "R", "string")]
+    [InlineData("R<T>", "R<string>", "R<string>")]
+    public async Task TestNoDiagnostic_OverloadedRecordComparison(string recordType, string parameterType, string rightType)
+    {
+        await VerifyNoDiagnosticAsync($$"""
+record {{recordType}}
+{
+    void M() { }
+
+    void Test({{parameterType}} x)
+    {
+        if (x != null)
+            x.M();
+    }
+
+    public static bool operator ==({{recordType}} left, {{rightType}} right) => true;
+    public static bool operator !=({{recordType}} left, {{rightType}} right) => false;
+
+    public static implicit operator {{recordType}}(string value) => null;
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    public async Task TestNoDiagnostic_RecordStruct()
+    {
+        await VerifyNoDiagnosticAsync("""
+record struct S
+{
+    void M() { }
+
+    void Test(S x)
+    {
+        if (x != null)
+            x.M();
+    }
+}
+""");
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
+    public async Task TestNoDiagnostic_ImplicitConversionInNullComparison()
+    {
+        await VerifyNoDiagnosticAsync("""
+struct S
+{
+    void M() { }
+
+    void Test(S x)
+    {
+        if ((x) != null)
+            x.M();
+    }
+
+    public static implicit operator string(S value) => null;
+}
+""");
     }
 
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseConditionalAccess)]
