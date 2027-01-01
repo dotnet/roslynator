@@ -185,12 +185,31 @@ public static class RulesConfiguratorTests
     [Theory]
     [InlineData("if (a) { M(a); }", RuleDecisionKind.Conflict, RuleDecisionKind.Enabled)]
     [InlineData("if (a) M(a);", RuleDecisionKind.Enabled, RuleDecisionKind.Conflict)]
-    [InlineData("if (a) { M(a); } if (a) { M(a); } if (a) M(a);", RuleDecisionKind.Conflict, RuleDecisionKind.Conflict)]
-    public static async Task MaxDiagnostics_ConflictingRules_RuleWithoutFindingsTakesPrecedence(string statements, object kind1, object kind2)
+    [InlineData("if (a) { M(a); } if (a) { M(a); } if (a) M(a);", RuleDecisionKind.Conflict, RuleDecisionKind.Enabled)]
+    [InlineData("if (a) { M(a); } if (a) M(a); if (a) M(a);", RuleDecisionKind.Enabled, RuleDecisionKind.Conflict)]
+    [InlineData("if (a) { M(a); } if (a) M(a);", RuleDecisionKind.Conflict, RuleDecisionKind.Conflict)]
+    public static async Task MaxDiagnostics_ConflictingRules_RuleWithLessFindingsTakesPrecedence(string statements, object kind1, object kind2)
     {
         ImmutableArray<RuleDecision> decisions = await DecideAsync("", $"class C {{ void M(bool a) {{ {statements} }} }}", ["RCS1002", "RCS1007"], maxDiagnostics: 10);
 
         Assert.Equal([("RCS1002", kind1), ("RCS1007", kind2)], decisions.Select(f => (f.Id, (object)f.Kind)));
+    }
+
+    [Theory]
+    [InlineData(0, new string[0])]
+    [InlineData(1, new[] { "RCS1002" })]
+    [InlineData(2, new[] { "RCS1002" })]
+    [InlineData(3, new[] { "RCS1002", "RCS1004" })]
+    [InlineData(10, new[] { "RCS1002", "RCS1004" })]
+    public static async Task MaxDiagnostics_ConflictingRules_HigherLimitDoesNotRejectRule(int maxDiagnostics, string[] expectedIds)
+    {
+        // RCS1002: 1, RCS1007: 2, RCS1004: 3. RCS1007 contradicts both other rules.
+        string statements = "if (a) { M(a); } if (a) M(a); if (a) M(a); " + string.Concat(Enumerable.Repeat("if (a) { M(a); } else { M(a); } ", 3));
+
+        ImmutableArray<RuleDecision> decisions = await DecideAsync("", $"class C {{ void M(bool a) {{ {statements} }} }}", ["RCS1002", "RCS1004", "RCS1007"], maxDiagnostics: maxDiagnostics);
+
+        Assert.Equal([("RCS1002", 1), ("RCS1004", 3), ("RCS1007", 2)], decisions.Select(f => (f.Id, f.FindingCount)));
+        Assert.Equal(expectedIds, decisions.Where(f => f.Kind == RuleDecisionKind.Enabled).Select(f => f.Id));
     }
 
     [Theory]
@@ -302,6 +321,45 @@ public static class RulesConfiguratorTests
         Assert.Equal(kind, Assert.Single(await new RulesConfigurator(configuration, CreateRunner(project, configuration), RulesConfigureMode.Suggest).DecideAsync()).Kind);
         Assert.Equal((isUsed) ? ".editorconfig" : null, configuration.GetConfiguredFiles("RCS1002"));
         Assert.Equal(isUsed, (await new RulesAuditor(configuration).GetIssuesAsync()).Any(f => f.FilePath == GetPath(".editorconfig")));
+    }
+
+    [Fact]
+    public static async Task ParentFileIsAppliedToExcludedFile_FileIsUsed()
+    {
+        using var workspace = new AdhocWorkspace();
+
+        Project project = CreateProject(
+            workspace,
+            [(".editorconfig", "[*.cs]\nindent_size = 4"), ("sub/.editorconfig", "root = true")],
+            [("A.cs", EmptyClass), ("sub/B.cs", "class B { }")]);
+
+        FileSystemFilter filter = FileSystemFilter.CreateOrDefault([], ["**/A.cs"]);
+        filter.RootDirectoryPath = Root;
+
+        var configuration = new RulesConfiguration(Root, filter);
+        await configuration.AddProjectAsync(project, CreateAnalyzerLoader(["RCS1002"]).GetAnalyzers(project).SelectMany(f => f.SupportedDiagnostics));
+
+        Assert.Equal([GetPath("sub/B.cs")], configuration.SourceFiles);
+        Assert.NotNull(configuration.FindConfigFile(GetPath(".editorconfig")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static async Task ParentFileIsAppliedToOtherProject_FileIsUsed(bool reverse)
+    {
+        using var workspace = new AdhocWorkspace();
+        using var workspace2 = new AdhocWorkspace();
+
+        (string, string) parentFile = (".editorconfig", "[*.cs]\nindent_size = 4");
+        Project nested = CreateProject(workspace, [parentFile, ("sub/.editorconfig", "root = true")], [("sub/B.cs", "class B { }")], projectPath: "sub/B.csproj");
+        Project other = CreateProject(workspace2, [parentFile], [("other/A.cs", EmptyClass)], projectPath: "other/A.csproj");
+
+        Assert.Null((await LoadConfigurationAsync([nested], ["RCS1002"])).FindConfigFile(GetPath(".editorconfig")));
+
+        RulesConfiguration configuration = await LoadConfigurationAsync((reverse) ? [other, nested] : [nested, other], ["RCS1002"]);
+
+        Assert.NotNull(configuration.FindConfigFile(GetPath(".editorconfig")));
     }
 
     [Theory]

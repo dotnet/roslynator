@@ -37,7 +37,7 @@ Use `--verbosity detailed` to show rules that were not enabled, grouped by reaso
 * Existing code does not comply with the rule, or the rule reports more diagnostics than allowed by `--max-diagnostics`.
 * No value of a required option reaches the threshold of 90 %.
 * There is no code that would show which value of a required option to use.
-* Another rule requires the opposite. If both rules can be enabled, the one without any diagnostic is used. If both or none of them are without diagnostics, neither is enabled. With `--mode all`, the one with fewer diagnostics is used.
+* Another rule requires the opposite. A rule is not enabled if the opposite rule is already enabled. If both rules can be enabled, the one with fewer diagnostics is used. If the number of diagnostics is the same, neither is enabled, unless `--mode all` is used.
 * The rule requires specific line endings (`RCS0044`, `RCS0045`). Line endings can be changed by Git so the rule has to be chosen manually.
 * New entries would change severity or an option that is already configured for some files.
 * Severity or option of the rule is invalid or missing. Use command `rules audit` to find it.

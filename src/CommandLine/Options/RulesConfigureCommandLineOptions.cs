@@ -5,7 +5,7 @@ using Roslynator.CommandLine.Rules;
 
 namespace Roslynator.CommandLine;
 
-[Verb(CommandGroups.Rules + " configure", HelpText = "Tries Roslynator analyzers that are not configured on existing code and enables those that the code complies with.")]
+[Verb(CommandGroups.Rules + " configure", HelpText = "Runs Roslynator analyzers that are not configured and enables those that existing code complies with.")]
 public sealed class RulesConfigureCommandLineOptions : RulesCommandLineOptions
 {
     [Option(
@@ -39,11 +39,9 @@ public sealed class RulesConfigureCommandLineOptions : RulesCommandLineOptions
         MetaValue = "<SEVERITY>")]
     public string Severity { get; set; }
 
-    internal bool TryGetMaxDiagnostics(RulesConfigureMode mode, out int maxDiagnostics)
+    internal bool VerifyMaxDiagnostics(RulesConfigureMode mode)
     {
-        maxDiagnostics = MaxDiagnostics ?? 0;
-
-        if (maxDiagnostics < 0)
+        if (MaxDiagnostics < 0)
         {
             Logger.WriteLine($"Value of option '--{OptionNames.MaxDiagnostics}' must be equal or greater than 0.", Roslynator.Verbosity.Quiet);
             return false;

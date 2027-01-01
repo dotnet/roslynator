@@ -19,7 +19,6 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         RulesConfigureCommandLineOptions options,
         RulesConfigureMode mode,
         RuleSeverity severity,
-        int maxDiagnostics,
         in ProjectFilter projectFilter,
         FileSystemFilter fileSystemFilter)
         : base(options, projectFilter, fileSystemFilter)
@@ -27,7 +26,6 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         Options = options;
         Mode = mode;
         Severity = severity;
-        MaxDiagnostics = maxDiagnostics;
     }
 
     public RulesConfigureCommandLineOptions Options { get; }
@@ -36,7 +34,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
 
     public RuleSeverity Severity { get; }
 
-    public int MaxDiagnostics { get; }
+    public int MaxDiagnostics => Options.MaxDiagnostics ?? 0;
 
     public override async Task<RulesConfigureCommandResult> ExecuteAsync(ProjectOrSolution projectOrSolution, CancellationToken cancellationToken = default)
     {
@@ -225,7 +223,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         foreach (IGrouping<RuleDecisionKind, RuleDecision> grouping in others.GroupBy(f => f.Kind).OrderBy(f => f.Key))
         {
             WriteLine(Verbosity.Detailed);
-            WriteLine($"{GetReason(grouping.Key)} ({grouping.Count()}):", ConsoleColors.Yellow, Verbosity.Detailed);
+            WriteLine($"{GetReason(grouping.Key, MaxDiagnostics)} ({grouping.Count()}):", ConsoleColors.Yellow, Verbosity.Detailed);
 
             foreach (RuleDecision decision in grouping)
                 WriteLine($"  {decision.Id} {configuration.GetTitle(decision.Id)}{GetDetails(decision)}", Verbosity.Detailed);
@@ -235,12 +233,12 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         WriteLine("Set severity of a rule to 'none' if you do not want to use it. The rule will not be offered again.", Verbosity.Detailed);
     }
 
-    private string GetReason(RuleDecisionKind kind)
+    internal static string GetReason(RuleDecisionKind kind, int maxDiagnostics)
     {
         return kind switch
         {
-            RuleDecisionKind.HasFindings => (MaxDiagnostics > 0)
-                ? $"The rule reports more than {FormatCount(MaxDiagnostics, "diagnostic", "diagnostics")} in existing code"
+            RuleDecisionKind.HasFindings => (maxDiagnostics > 0)
+                ? $"The rule reports more than {FormatCount(maxDiagnostics, "diagnostic", "diagnostics")} in existing code"
                 : "Existing code does not comply with the rule",
             RuleDecisionKind.NoPrevailingValue => "Existing code does not follow one style",
             RuleDecisionKind.NoOccurrence => "There is no code that would show which style to use",

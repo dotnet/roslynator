@@ -422,7 +422,7 @@ internal static class Program
         if (!TryParseOptionValueAsEnum(options.Severity, OptionNames.Severity, out RuleSeverity severity, RuleSeverity.Suggestion))
             return ExitCodes.Error;
 
-        if (!options.TryGetMaxDiagnostics(mode, out int maxDiagnostics))
+        if (!options.VerifyMaxDiagnostics(mode))
             return ExitCodes.Error;
 
         if (!options.TryGetProjectFilter(out ProjectFilter projectFilter))
@@ -431,7 +431,7 @@ internal static class Program
         if (!TryParsePaths(options.Paths, out ImmutableArray<PathInfo> paths))
             return ExitCodes.Error;
 
-        var command = new RulesConfigureCommand(options, mode, severity, maxDiagnostics, projectFilter, CreateFileSystemFilter(options));
+        var command = new RulesConfigureCommand(options, mode, severity, projectFilter, CreateFileSystemFilter(options));
 
         CommandStatus status = await command.ExecuteAsync(paths, options.MSBuildPath, options.Properties);
 
