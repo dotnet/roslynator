@@ -18,6 +18,15 @@ internal readonly struct MethodChain : IEnumerable<SyntaxNode>
 
     public ExpressionSyntax Expression { get; }
 
+    public int GetStartLinePosition()
+    {
+        SyntaxNode? node = Expression.GetFirstToken().Parent;
+
+        return (node is LiteralExpressionSyntax or InterpolatedStringExpressionSyntax)
+            ? node.Span.End
+            : Expression.SpanStart;
+    }
+
     IEnumerator<SyntaxNode> IEnumerable<SyntaxNode>.GetEnumerator()
     {
         if (Expression is not null)

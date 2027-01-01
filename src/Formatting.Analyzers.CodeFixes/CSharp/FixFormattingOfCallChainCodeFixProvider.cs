@@ -47,7 +47,7 @@ public sealed class FixFormattingOfCallChainCodeFixProvider : BaseCodeFixProvide
             {
                 TextLineCollection lines = expression.SyntaxTree.GetText(cancellationToken).Lines;
 
-                TextLine line = lines.GetLineFromPosition(expression.SpanStart);
+                TextLine line = lines.GetLineFromPosition(new MethodChain(expression).GetStartLinePosition());
 
                 TextSpan span = TextSpan.FromBounds(line.EndIncludingLineBreak, expression.Span.End);
 

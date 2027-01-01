@@ -223,4 +223,21 @@ class C
 }
 """, options: Options.WithAllowUnsafe(true));
     }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UseCoalesceExpressionInsteadOfConditionalExpression)]
+    public async Task TestNoDiagnostic_OverloadedNullComparison()
+    {
+        await VerifyNoDiagnosticAsync("""
+class C
+{
+    C M(C x, C y) => (x != null) ? x : y;
+
+    public static bool operator ==(C left, C right) => true;
+    public static bool operator !=(C left, C right) => false;
+
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
+    public override int GetHashCode() => 0;
+}
+""");
+    }
 }
