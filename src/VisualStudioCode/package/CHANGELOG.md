@@ -165,6 +165,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix analyzer [RCS0054](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0054) to not report a call chain on the same line as the end of a multi-line string literal ([PR](https://github.com/dotnet/roslynator/pull/1999))
 - Fix analyzer [RCS1171](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1171) crash (AD0001) when the field is `dynamic` or a pointer ([PR](https://github.com/dotnet/roslynator/pull/2000))
 - Fix analyzers [RCS1073](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1073), [RCS1103](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1103) and [RCS1173](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1173) and refactoring [RR0165](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0165) to not replace null comparisons that call an overloaded operator (except the generated operators of a record class) or a user-defined conversion, or that have a `dynamic` operand ([PR](https://github.com/dotnet/roslynator/pull/2001))
+- Fix analyzer [RCS1249](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1249) to also report null-forgiving operator on an expression that is known to be not null, e.g. `typeof(C).Assembly!` ([PR](https://github.com/dotnet/roslynator/pull/1993) by @MattFromRVA)
+- Fix analyzer [RCS1249](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1249) to not report an argument that may be null if the return value is annotated with `[return: NotNullIfNotNull]`, e.g. `Path.GetFileName(path!).Length` ([PR](https://github.com/dotnet/roslynator/pull/1993) by @MattFromRVA)
 
 ## [5.1.1] - 2026-12-26
 
