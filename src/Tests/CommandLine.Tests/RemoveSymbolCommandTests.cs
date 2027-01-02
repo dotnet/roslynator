@@ -83,7 +83,7 @@ public sealed class RemoveSymbolCommandTests : IDisposable
 
     [Theory]
     [InlineData("--match-from", "match.cs")]
-    [InlineData("--unused", "--match", "symbol.Name.EndsWith(\"sed\")")]
+    [InlineData("--unused", "--match", "symbol.Name != \"Main\"")]
     public async Task Remove_Match_OnlyMatchingSymbolRemoved(params string[] args)
     {
         WriteMatchFile("Unused");
