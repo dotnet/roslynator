@@ -19,12 +19,21 @@ internal sealed class RulesConfigurator
     private readonly RulesConfiguration _configuration;
     private readonly RuleTrialRunner _runner;
     private readonly RulesConfigureMode _mode;
+    private readonly int _maxDiagnostics;
 
-    public RulesConfigurator(RulesConfiguration configuration, RuleTrialRunner runner, RulesConfigureMode mode)
+    /// <summary>
+    /// Initializes a new instance of <see cref="RulesConfigurator"/>.
+    /// </summary>
+    /// <param name="configuration">Configuration of rules in analyzed projects.</param>
+    /// <param name="runner">Runs rules on existing code.</param>
+    /// <param name="mode">Defines which rules should be enabled.</param>
+    /// <param name="maxDiagnostics">Maximum number of findings of each rule in <see cref="RulesConfigureMode.Suggest"/> mode. Findings in files for which a value of an option is selected are not counted.</param>
+    public RulesConfigurator(RulesConfiguration configuration, RuleTrialRunner runner, RulesConfigureMode mode, int maxDiagnostics = 0)
     {
         _configuration = configuration;
         _runner = runner;
         _mode = mode;
+        _maxDiagnostics = maxDiagnostics;
     }
 
     /// <summary>
@@ -124,13 +133,13 @@ internal sealed class RulesConfigurator
             RuleState rule = decision.Rule;
             List<Finding> ruleFindings = findings[decision.Id].Where(f => rule.UnconfiguredFiles.Contains(f.FilePath)).ToList();
 
-            // Findings are tolerated only in files for which the value was selected.
-            bool isCompliant = ruleFindings.All(f => decision.OptionKey is not null && rule.FilesWithoutRequiredOption.Contains(f.FilePath));
+            // Findings in files for which the value was selected are already tolerated because the value prevails.
+            int limitedCount = ruleFindings.Count(f => decision.OptionKey is null || !rule.FilesWithoutRequiredOption.Contains(f.FilePath));
 
             decisions[decision.Id] = decision with
             {
                 FindingCount = ruleFindings.Count,
-                Kind = (_mode == RulesConfigureMode.Suggest && !isCompliant)
+                Kind = (_mode == RulesConfigureMode.Suggest && limitedCount > _maxDiagnostics)
                     ? RuleDecisionKind.HasFindings
                     : RuleDecisionKind.Enabled,
             };
@@ -176,19 +185,33 @@ internal sealed class RulesConfigurator
         }
         else
         {
-            // Code complies with both rules so it does not say which one should be enabled.
-            ImmutableHashSet<string> enabledIds = GetEnabled().Select(f => f.Id).ToImmutableHashSet();
+            // Rule with less findings takes precedence. Code does not say which rule should be enabled if the number of findings is the same.
+            var selectedIds = new HashSet<string>();
 
-            foreach (RuleDecision decision in GetEnabled())
+            foreach (IGrouping<int, RuleDecision> grouping in GetEnabled().GroupBy(f => f.FindingCount).OrderBy(f => f.Key))
             {
-                string otherId = GetConflictingRules(decision.Id).FirstOrDefault(f => enabledIds.Contains(f));
+                List<RuleDecision> candidates = grouping.ToList();
+
+                RejectConflicts(candidates, selectedIds);
+                candidates.RemoveAll(f => decisions[f.Id].Kind != RuleDecisionKind.Enabled);
+
+                RejectConflicts(candidates, candidates.Select(f => f.Id).ToHashSet());
+                selectedIds.UnionWith(candidates.Where(f => decisions[f.Id].Kind == RuleDecisionKind.Enabled).Select(f => f.Id));
+            }
+        }
+
+        List<RuleDecision> GetEnabled() => decisions.Values.Where(f => f.Kind == RuleDecisionKind.Enabled).ToList();
+
+        void RejectConflicts(List<RuleDecision> candidates, HashSet<string> otherIds)
+        {
+            foreach (RuleDecision decision in candidates)
+            {
+                string otherId = GetConflictingRules(decision.Id).FirstOrDefault(f => otherIds.Contains(f));
 
                 if (otherId is not null)
                     Reject(decision, otherId);
             }
         }
-
-        List<RuleDecision> GetEnabled() => decisions.Values.Where(f => f.Kind == RuleDecisionKind.Enabled).ToList();
 
         void Reject(RuleDecision decision, string otherId)
         {

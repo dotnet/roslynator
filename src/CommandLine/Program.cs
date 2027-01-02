@@ -422,6 +422,9 @@ internal static class Program
         if (!TryParseOptionValueAsEnum(options.Severity, OptionNames.Severity, out RuleSeverity severity, RuleSeverity.Suggestion))
             return ExitCodes.Error;
 
+        if (!options.VerifyMaxDiagnostics(mode))
+            return ExitCodes.Error;
+
         if (!options.TryGetProjectFilter(out ProjectFilter projectFilter))
             return ExitCodes.Error;
 

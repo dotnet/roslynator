@@ -89,6 +89,49 @@ public static class RulesConfiguratorTests
     }
 
     [Theory]
+    [InlineData(null, RuleDecisionKind.HasFindings)]
+    [InlineData(0, RuleDecisionKind.HasFindings)]
+    [InlineData(1, RuleDecisionKind.HasFindings)]
+    [InlineData(2, RuleDecisionKind.Enabled)]
+    [InlineData(3, RuleDecisionKind.Enabled)]
+    public static async Task MaxDiagnostics_LimitAppliesToEachRule(int? maxDiagnostics, object kind)
+    {
+        const string source = "using A = System.String; using B = System.Object; class C { void M(bool a) { if (a) { M(a); } if (a) { M(a); } } }";
+
+        ImmutableArray<RuleDecision> decisions = (maxDiagnostics is not null)
+            ? await DecideAsync("", source, ["RCS1002", "RCS1056"], maxDiagnostics: maxDiagnostics.Value)
+            : await DecideAsync("", source, ["RCS1002", "RCS1056"]);
+
+        Assert.Equal([("RCS1002", kind, 2), ("RCS1056", kind, 2)], decisions.Select(f => (f.Id, (object)f.Kind, f.FindingCount)));
+    }
+
+    [Theory]
+    [InlineData(9, 1, 0, RuleDecisionKind.Enabled)]
+    [InlineData(18, 2, 1, RuleDecisionKind.Enabled)]
+    [InlineData(8, 2, 10, RuleDecisionKind.NoPrevailingValue)]
+    [InlineData(0, 0, 10, RuleDecisionKind.NoOccurrence)]
+    public static async Task MaxDiagnostics_SelectionOfOptionValueIsNotAffected(int literalCount, int fieldCount, int maxDiagnostics, object kind)
+    {
+        RuleDecision decision = Assert.Single(await DecideAsync("", GetStrings(literalCount, fieldCount), ["RCS1078"], maxDiagnostics: maxDiagnostics));
+
+        Assert.Equal(kind, decision.Kind);
+    }
+
+    [Theory]
+    [InlineData(2, RuleDecisionKind.HasFindings)]
+    [InlineData(3, RuleDecisionKind.Enabled)]
+    public static async Task MaxDiagnostics_OptionIsSetForSomeFiles_LimitAppliesToTheseFiles(int maxDiagnostics, object kind)
+    {
+        RuleDecision decision = Assert.Single(await DecideAsync(
+            [(".editorconfig", "[sub/**.cs]\nroslynator_empty_string_style = field")],
+            [("A.cs", GetStrings(literalCount: 9, fieldCount: 1)), ("sub/B.cs", GetStrings(literalCount: 3, fieldCount: 0).Replace("class C", "class B"))],
+            ["RCS1078"],
+            maxDiagnostics: maxDiagnostics));
+
+        Assert.Equal((kind, "literal", 4), ((object)decision.Kind, decision.OptionValue, decision.FindingCount));
+    }
+
+    [Theory]
     [InlineData("none")]
     [InlineData("suggestion")]
     public static async Task ConfiguredRule_IsIgnored(string severity)
@@ -137,6 +180,36 @@ public static class RulesConfiguratorTests
 
             Assert.Equal(expectedId, Assert.Single(decisions, f => f.Kind == RuleDecisionKind.Enabled).Id);
         }
+    }
+
+    [Theory]
+    [InlineData("if (a) { M(a); }", RuleDecisionKind.Conflict, RuleDecisionKind.Enabled)]
+    [InlineData("if (a) M(a);", RuleDecisionKind.Enabled, RuleDecisionKind.Conflict)]
+    [InlineData("if (a) { M(a); } if (a) { M(a); } if (a) M(a);", RuleDecisionKind.Conflict, RuleDecisionKind.Enabled)]
+    [InlineData("if (a) { M(a); } if (a) M(a); if (a) M(a);", RuleDecisionKind.Enabled, RuleDecisionKind.Conflict)]
+    [InlineData("if (a) { M(a); } if (a) M(a);", RuleDecisionKind.Conflict, RuleDecisionKind.Conflict)]
+    public static async Task MaxDiagnostics_ConflictingRules_RuleWithLessFindingsTakesPrecedence(string statements, object kind1, object kind2)
+    {
+        ImmutableArray<RuleDecision> decisions = await DecideAsync("", $"class C {{ void M(bool a) {{ {statements} }} }}", ["RCS1002", "RCS1007"], maxDiagnostics: 10);
+
+        Assert.Equal([("RCS1002", kind1), ("RCS1007", kind2)], decisions.Select(f => (f.Id, (object)f.Kind)));
+    }
+
+    [Theory]
+    [InlineData(0, new string[0])]
+    [InlineData(1, new[] { "RCS1002" })]
+    [InlineData(2, new[] { "RCS1002" })]
+    [InlineData(3, new[] { "RCS1002", "RCS1004" })]
+    [InlineData(10, new[] { "RCS1002", "RCS1004" })]
+    public static async Task MaxDiagnostics_ConflictingRules_HigherLimitDoesNotRejectRule(int maxDiagnostics, string[] expectedIds)
+    {
+        // RCS1002: 1, RCS1007: 2, RCS1004: 3. RCS1007 contradicts both other rules.
+        string statements = "if (a) { M(a); } if (a) M(a); if (a) M(a); " + string.Concat(Enumerable.Repeat("if (a) { M(a); } else { M(a); } ", 3));
+
+        ImmutableArray<RuleDecision> decisions = await DecideAsync("", $"class C {{ void M(bool a) {{ {statements} }} }}", ["RCS1002", "RCS1004", "RCS1007"], maxDiagnostics: maxDiagnostics);
+
+        Assert.Equal([("RCS1002", 1), ("RCS1004", 3), ("RCS1007", 2)], decisions.Select(f => (f.Id, f.FindingCount)));
+        Assert.Equal(expectedIds, decisions.Where(f => f.Kind == RuleDecisionKind.Enabled).Select(f => f.Id));
     }
 
     [Theory]
@@ -227,6 +300,66 @@ public static class RulesConfiguratorTests
 
         Assert.Equal(("RCS1208", RuleDecisionKind.AnalyzerFailed), (decision.Id, decision.Kind));
         Assert.Equal(["RCS1999"], configuration.UnknownRules);
+    }
+
+    [Theory]
+    [InlineData(true, "sub/A.cs", RuleDecisionKind.Enabled)]
+    [InlineData(false, "sub/A.cs", RuleDecisionKind.InvalidEntry)]
+    [InlineData(true, "A.cs", RuleDecisionKind.InvalidEntry)]
+    public static async Task InvalidValueInParentFile_IsIgnoredIfNestedFileIsRoot(bool isRoot, string sourcePath, object kind)
+    {
+        using var workspace = new AdhocWorkspace();
+
+        Project project = CreateProject(
+            workspace,
+            [(".editorconfig", "[*.cs]\ndotnet_diagnostic.RCS1002.severity = unknown"), ("sub/.editorconfig", ((isRoot) ? "root = true\n" : "") + "[*.cs]\nindent_size = 4")],
+            [(sourcePath, EmptyClass), ("sub/B.cs", "class B { }")]);
+
+        RulesConfiguration configuration = await LoadConfigurationAsync([project], ["RCS1002"]);
+        bool isUsed = (RuleDecisionKind)kind == RuleDecisionKind.InvalidEntry;
+
+        Assert.Equal(kind, Assert.Single(await new RulesConfigurator(configuration, CreateRunner(project, configuration), RulesConfigureMode.Suggest).DecideAsync()).Kind);
+        Assert.Equal((isUsed) ? ".editorconfig" : null, configuration.GetConfiguredFiles("RCS1002"));
+        Assert.Equal(isUsed, (await new RulesAuditor(configuration).GetIssuesAsync()).Any(f => f.FilePath == GetPath(".editorconfig")));
+    }
+
+    [Fact]
+    public static async Task ParentFileIsAppliedToExcludedFile_FileIsUsed()
+    {
+        using var workspace = new AdhocWorkspace();
+
+        Project project = CreateProject(
+            workspace,
+            [(".editorconfig", "[*.cs]\nindent_size = 4"), ("sub/.editorconfig", "root = true")],
+            [("A.cs", EmptyClass), ("sub/B.cs", "class B { }")]);
+
+        FileSystemFilter filter = FileSystemFilter.CreateOrDefault([], ["**/A.cs"]);
+        filter.RootDirectoryPath = Root;
+
+        var configuration = new RulesConfiguration(Root, filter);
+        await configuration.AddProjectAsync(project, CreateAnalyzerLoader(["RCS1002"]).GetAnalyzers(project).SelectMany(f => f.SupportedDiagnostics));
+
+        Assert.Equal([GetPath("sub/B.cs")], configuration.SourceFiles);
+        Assert.NotNull(configuration.FindConfigFile(GetPath(".editorconfig")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static async Task ParentFileIsAppliedToOtherProject_FileIsUsed(bool reverse)
+    {
+        using var workspace = new AdhocWorkspace();
+        using var workspace2 = new AdhocWorkspace();
+
+        (string, string) parentFile = (".editorconfig", "[*.cs]\nindent_size = 4");
+        Project nested = CreateProject(workspace, [parentFile, ("sub/.editorconfig", "root = true")], [("sub/B.cs", "class B { }")], projectPath: "sub/B.csproj");
+        Project other = CreateProject(workspace2, [parentFile], [("other/A.cs", EmptyClass)], projectPath: "other/A.csproj");
+
+        Assert.Null((await LoadConfigurationAsync([nested], ["RCS1002"])).FindConfigFile(GetPath(".editorconfig")));
+
+        RulesConfiguration configuration = await LoadConfigurationAsync((reverse) ? [other, nested] : [nested, other], ["RCS1002"]);
+
+        Assert.NotNull(configuration.FindConfigFile(GetPath(".editorconfig")));
     }
 
     [Theory]
@@ -413,21 +546,22 @@ public static class RulesConfiguratorTests
         return new([project], configuration, ids => CreateAnalyzerLoader(ids));
     }
 
-    private static Task<ImmutableArray<RuleDecision>> DecideAsync(string config, string source, string[] ruleIds, RulesConfigureMode mode = default)
+    private static Task<ImmutableArray<RuleDecision>> DecideAsync(string config, string source, string[] ruleIds, RulesConfigureMode mode = default, int maxDiagnostics = 0)
     {
-        return DecideAsync([(".editorconfig", config)], [("A.cs", source)], ruleIds, mode);
+        return DecideAsync([(".editorconfig", config)], [("A.cs", source)], ruleIds, mode, maxDiagnostics);
     }
 
     private static async Task<ImmutableArray<RuleDecision>> DecideAsync(
         (string, string)[] configFiles,
         (string, string)[] sourceFiles,
         string[] ruleIds,
-        RulesConfigureMode mode = default)
+        RulesConfigureMode mode = default,
+        int maxDiagnostics = 0)
     {
         using var workspace = new AdhocWorkspace();
         Project project = CreateProject(workspace, configFiles, sourceFiles);
         RulesConfiguration configuration = await LoadConfigurationAsync([project], ruleIds);
 
-        return await new RulesConfigurator(configuration, CreateRunner(project, configuration), mode).DecideAsync();
+        return await new RulesConfigurator(configuration, CreateRunner(project, configuration), mode, maxDiagnostics).DecideAsync();
     }
 }

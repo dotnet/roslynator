@@ -34,6 +34,8 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
 
     public RuleSeverity Severity { get; }
 
+    public int MaxDiagnostics => Options.MaxDiagnostics ?? 0;
+
     public override async Task<RulesConfigureCommandResult> ExecuteAsync(ProjectOrSolution projectOrSolution, CancellationToken cancellationToken = default)
     {
         WriteLine($"Configure rules in '{GetFilePath(projectOrSolution)}'", ConsoleColors.Cyan, Verbosity.Minimal);
@@ -71,7 +73,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         await WriteCompilationErrorsAsync(projects, cancellationToken);
 
         var runner = new RuleTrialRunner(projects, configuration, f2 => CreateAnalyzerLoader(f2));
-        var configurator = new RulesConfigurator(configuration, runner, Mode);
+        var configurator = new RulesConfigurator(configuration, runner, Mode, MaxDiagnostics);
 
         ImmutableArray<RuleDecision> decisions = await configurator.DecideAsync(cancellationToken);
 
@@ -203,7 +205,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         }
     }
 
-    private static void WriteOtherRules(ImmutableArray<RuleDecision> decisions, RulesConfiguration configuration)
+    private void WriteOtherRules(ImmutableArray<RuleDecision> decisions, RulesConfiguration configuration)
     {
         List<RuleDecision> others = decisions.Where(f => f.Kind != RuleDecisionKind.Enabled).ToList();
 
@@ -221,7 +223,7 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         foreach (IGrouping<RuleDecisionKind, RuleDecision> grouping in others.GroupBy(f => f.Kind).OrderBy(f => f.Key))
         {
             WriteLine(Verbosity.Detailed);
-            WriteLine($"{GetReason(grouping.Key)} ({grouping.Count()}):", ConsoleColors.Yellow, Verbosity.Detailed);
+            WriteLine($"{GetReason(grouping.Key, MaxDiagnostics)} ({grouping.Count()}):", ConsoleColors.Yellow, Verbosity.Detailed);
 
             foreach (RuleDecision decision in grouping)
                 WriteLine($"  {decision.Id} {configuration.GetTitle(decision.Id)}{GetDetails(decision)}", Verbosity.Detailed);
@@ -231,11 +233,13 @@ internal class RulesConfigureCommand : RulesCommand<RulesConfigureCommandResult>
         WriteLine("Set severity of a rule to 'none' if you do not want to use it. The rule will not be offered again.", Verbosity.Detailed);
     }
 
-    private static string GetReason(RuleDecisionKind kind)
+    internal static string GetReason(RuleDecisionKind kind, int maxDiagnostics)
     {
         return kind switch
         {
-            RuleDecisionKind.HasFindings => "Existing code does not comply with the rule",
+            RuleDecisionKind.HasFindings => (maxDiagnostics > 0)
+                ? $"The rule reports more than {FormatCount(maxDiagnostics, "diagnostic", "diagnostics")} in existing code"
+                : "Existing code does not comply with the rule",
             RuleDecisionKind.NoPrevailingValue => "Existing code does not follow one style",
             RuleDecisionKind.NoOccurrence => "There is no code that would show which style to use",
             RuleDecisionKind.Conflict => "Another rule requires the opposite",

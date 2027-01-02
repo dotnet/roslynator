@@ -106,6 +106,48 @@ public sealed class RulesConfigureCommandTests : IDisposable
         Assert.Equal(Config, ReadConfig());
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task MaxDiagnostics_RuleIsEnabledIfLimitIsNotExceeded(int? maxDiagnostics, bool isEnabled)
+    {
+        const string source = "using A = C1; using B = C2; class C3 { }";
+
+        Project project = CreateProject()
+            .AddDocument("C3.cs", source, filePath: WriteFile("A/C3.cs", source))
+            .Project;
+
+        Assert.Equal(CommandStatus.Success, await ExecuteAsync(project, new RulesConfigureCommandLineOptions() { MaxDiagnostics = maxDiagnostics }));
+        Assert.Equal(isEnabled, ReadConfig().Contains("dotnet_diagnostic.RCS1056.severity = suggestion"));
+    }
+
+    [Theory]
+    [InlineData(null, false, true)]
+    [InlineData(null, true, true)]
+    [InlineData(0, false, true)]
+    [InlineData(10, false, true)]
+    [InlineData(-1, false, false)]
+    [InlineData(-1, true, false)]
+    [InlineData(0, true, false)]
+    [InlineData(10, true, false)]
+    public void MaxDiagnostics_IsValidated(int? value, bool all, bool expected)
+    {
+        var options = new RulesConfigureCommandLineOptions() { MaxDiagnostics = value };
+
+        Assert.Equal(expected, options.VerifyMaxDiagnostics((all) ? RulesConfigureMode.All : RulesConfigureMode.Suggest));
+    }
+
+    [Theory]
+    [InlineData(0, "Existing code does not comply with the rule")]
+    [InlineData(1, "The rule reports more than 1 diagnostic in existing code")]
+    [InlineData(10, "The rule reports more than 10 diagnostics in existing code")]
+    public void MaxDiagnostics_IsUsedInReason(int maxDiagnostics, string expected)
+    {
+        Assert.Equal(expected, RulesConfigureCommand.GetReason(RuleDecisionKind.HasFindings, maxDiagnostics));
+    }
+
     private static async Task<CommandStatus> ExecuteAsync(
         Project project,
         RulesConfigureCommandLineOptions options = null)
