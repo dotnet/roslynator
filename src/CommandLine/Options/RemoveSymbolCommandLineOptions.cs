@@ -23,11 +23,14 @@ public class RemoveSymbolCommandLineOptions : AbstractFindSymbolCommandLineOptio
             && SymbolKind?.Any() != true
             && Visibility?.Any() != true
             && WithAttribute?.Any() != true
-            && WithoutAttribute?.Any() != true)
+            && WithoutAttribute?.Any() != true
+            && Match is null
+            && MatchFrom is null)
         {
             throw new UserErrorException("At least one of these options is required to select symbols to be removed: "
                 + $"'--{OptionNames.Unused}', '--{OptionNames.SymbolKind}', '--{OptionNames.Visibility}', "
-                + $"'--{OptionNames.WithAttribute}', '--{OptionNames.WithoutAttribute}'.");
+                + $"'--{OptionNames.WithAttribute}', '--{OptionNames.WithoutAttribute}', "
+                + $"'--{OptionNames.Match}', '--{OptionNames.MatchFrom}'.");
         }
     }
 }

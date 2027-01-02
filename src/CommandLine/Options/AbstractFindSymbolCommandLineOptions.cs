@@ -17,6 +17,18 @@ public abstract class AbstractFindSymbolCommandLineOptions : MSBuildCommandLineO
     public bool IgnoreGeneratedCode { get; set; }
 
     [Option(
+        longName: OptionNames.Match,
+        HelpText = "C# expression that can be used as a expression body of a method 'bool M(ISymbol symbol)'.",
+        MetaValue = "<EXPRESSION>")]
+    public string Match { get; set; }
+
+    [Option(
+        longName: OptionNames.MatchFrom,
+        HelpText = "Path to a C# code file that contains publicly accessible method with signature 'bool M(ISymbol symbol)'.",
+        MetaValue = "<FILE_PATH>")]
+    public string MatchFrom { get; set; }
+
+    [Option(
         longName: OptionNames.SymbolKind,
         HelpText = "Space separated list of symbol kinds to be included. "
             + "Allowed values are class, delegate, enum, interface, struct, event, field, enum-field, const, method, property, indexer, member and type.")]

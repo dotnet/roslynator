@@ -475,6 +475,27 @@ internal static class Program
         if (withoutAttributes.Any())
             rules.Add(new SymbolWithoutAttributeFilterRule(withoutAttributes));
 
+        if (options.Match is not null
+            || options.MatchFrom is not null)
+        {
+            if (!TryParseCodeExpression(
+                options.Match,
+                options.MatchFrom,
+                OptionNames.Match,
+                OptionNames.MatchFrom,
+                "bool",
+                typeof(bool),
+                "ISymbol",
+                typeof(ISymbol),
+                "symbol",
+                out Func<ISymbol, bool> predicate))
+            {
+                return ExitCodes.Error;
+            }
+
+            rules.Add(new SymbolPredicateFilterRule(predicate));
+        }
+
         FileSystemFilter fileSystemFilter = CreateFileSystemFilter(options);
 
         var symbolFinderOptions = new SymbolFinderOptions(
