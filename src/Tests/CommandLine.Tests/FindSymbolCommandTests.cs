@@ -1,5 +1,6 @@
 // Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -148,6 +149,43 @@ public static class FindSymbolCommandTests
         Assert.Contains("Used(); public partial class Program", text);
         Assert.Contains(usedMethod, text);
         Assert.DoesNotContain(UnusedMethod, text);
+    }
+
+    [Fact]
+    public static async Task FindSymbols_Predicate_NamespaceAndContainingTypeDoNotHaveToMatch()
+    {
+        Assert.Equal(
+            new[] { "M" },
+            await FindSymbolNamesAsync("namespace N { class A { class B { void M() { } void M2() { } } } }", f => f.Name == "M"));
+    }
+
+    [Fact]
+    public static async Task FindSymbols_Predicate_CombinedWithOtherFilters()
+    {
+        Assert.Equal(
+            new[] { "M1" },
+            await FindSymbolNamesAsync(
+                "public class A { public void M1() { } private void M2() { } public int M3; public void X() { } }",
+                f => f.Name.StartsWith('M'),
+                VisibilityFilter.Public,
+                SymbolGroupFilter.Method));
+    }
+
+    private static async Task<string[]> FindSymbolNamesAsync(
+        string source,
+        Func<ISymbol, bool> predicate,
+        VisibilityFilter visibility = VisibilityFilter.All,
+        SymbolGroupFilter symbolGroups = SymbolGroupFilter.TypeOrMember)
+    {
+        using var workspace = new AdhocWorkspace();
+        Document document = AddProject(workspace, "A", source);
+
+        var options = new SymbolFinderOptions(
+            visibility: visibility,
+            symbolGroups: symbolGroups,
+            rules: [new SymbolPredicateFilterRule(predicate)]);
+
+        return (await SymbolFinder.FindSymbolsAsync(document.Project, options)).Select(f => f.Name).ToArray();
     }
 
     private static async Task<string> RemoveSymbolsAsync(

@@ -66,6 +66,56 @@ public sealed class RemoveSymbolCommandTests : IDisposable
         Assert.Equal(Source, File.ReadAllText(_filePath));
     }
 
+    [Theory]
+    [InlineData("symbol", "find", "A.csproj", "--match", "symbol.Name == \"Used\"")]
+    [InlineData("symbol", "find", "A.csproj", "--match-from", "match.cs")]
+    public async Task Match_OnlyMatchingSymbolListed(params string[] args)
+    {
+        WriteMatchFile("Used");
+
+        (int exitCode, string output, string error) = await RunAsync(args);
+
+        Assert.True(exitCode == 0, output + error);
+        Assert.Contains("C.Used()", output);
+        Assert.Contains("1 symbol found", output);
+        Assert.Equal(Source, File.ReadAllText(_filePath));
+    }
+
+    [Theory]
+    [InlineData("--match-from", "match.cs")]
+    [InlineData("--unused", "--match", "symbol.Name != \"Main\"")]
+    public async Task Remove_Match_OnlyMatchingSymbolRemoved(params string[] args)
+    {
+        WriteMatchFile("Unused");
+
+        (int exitCode, string output, string error) = await RunAsync(["symbol", "remove", "A.csproj", .. args]);
+
+        Assert.True(exitCode == 0, output + error);
+
+        string text = File.ReadAllText(_filePath);
+
+        Assert.DoesNotContain(UnusedMethod, text);
+        Assert.Contains("static void Main() { Used(); } static void Used() { }", text);
+    }
+
+    [Theory]
+    [InlineData("It is not allowed to specify both 'match' and 'match-from'.", "--match", "true", "--match-from", "match.cs")]
+    [InlineData("It is required to specify either 'match' or 'match-from'.", "--match", "")]
+    [InlineData("(1,1): CS0103: ", "--match", "missing")]
+    [InlineData("(1,1): CS0029: ", "--match", "symbol.Name")]
+    [InlineData("Cannot find public method with signature 'Boolean M(ISymbol)'", "--match-from", "C.cs")]
+    [InlineData("Could not find file '", "--match-from", "missing.cs")]
+    public async Task InvalidMatch_Error(string expectedMessage, params string[] args)
+    {
+        WriteMatchFile("Unused");
+
+        (int exitCode, string output, string error) = await RunAsync(["symbol", "remove", "A.csproj", .. args]);
+
+        Assert.Equal(2, exitCode);
+        Assert.Contains(expectedMessage, output + error);
+        Assert.Equal(Source, File.ReadAllText(_filePath));
+    }
+
     [Fact]
     public async Task DryRun_SolutionWithMultipleTargetFrameworks_ListsSameSymbolsAsRemove()
     {
@@ -157,6 +207,8 @@ public sealed class RemoveSymbolCommandTests : IDisposable
         new RemoveSymbolCommandLineOptions() { Visibility = values }.EnsureFilterIsSpecified();
         new RemoveSymbolCommandLineOptions() { WithAttribute = values }.EnsureFilterIsSpecified();
         new RemoveSymbolCommandLineOptions() { WithoutAttribute = values }.EnsureFilterIsSpecified();
+        new RemoveSymbolCommandLineOptions() { Match = "value" }.EnsureFilterIsSpecified();
+        new RemoveSymbolCommandLineOptions() { MatchFrom = "value" }.EnsureFilterIsSpecified();
     }
 
     [Fact]
@@ -170,6 +222,25 @@ public sealed class RemoveSymbolCommandTests : IDisposable
         Assert.Contains("unused", remove.Options.Select(f => f.Name));
         Assert.Contains("dry-run", remove.Options.Select(f => f.Name));
         Assert.Null(remove.Alias);
+    }
+
+    private void WriteMatchFile(string symbolName)
+    {
+        // The file is in a project directory so it has to be excluded from compilation.
+        File.WriteAllText(
+            Path.Combine(_directoryPath, "match.cs"),
+            $$"""
+            using Microsoft.CodeAnalysis;
+
+            public class Matcher
+            {
+                public bool IsMatch(ISymbol symbol) => symbol.Name == "{{symbolName}}";
+            }
+            """);
+
+        File.WriteAllText(
+            Path.Combine(_directoryPath, "Directory.Build.targets"),
+            "<Project><ItemGroup><Compile Remove=\"match.cs\" /></ItemGroup></Project>");
     }
 
     private async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] args)
