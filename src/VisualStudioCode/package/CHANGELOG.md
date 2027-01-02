@@ -7,6 +7,167 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.2.0] - 2027-01-01
+
+### Added
+
+- [CLI] Add command `rules audit` to find problems in the configuration of Roslynator analyzers ([PR](https://github.com/dotnet/roslynator/pull/1907))
+  - It finds rules that are disabled by default and have no configured severity, missing required options, invalid severities and option values, options of disabled rules, configured rules with no matching analyzer, duplicate keys and conflicting rules.
+  - Use option `--fix` to fix issues. Missing required options and conflicting rules are fixed according to existing code.
+  - Use option `--fail-on-issues` to return a non-zero exit code, for example in CI. Rules that are not configured are not considered as issues.
+- [CLI] Add command `rules configure` to enable Roslynator analyzers that are disabled by default according to existing code ([PR](https://github.com/dotnet/roslynator/pull/1986))
+  - It adds rules that existing code already complies with to `.editorconfig`, together with values of their options. Rules that are already configured are not changed.
+  - Use option `--config-file` to specify which `.editorconfig` should be changed if there are more of them.
+  - Use option `--mode all` to enable all rules that can be enabled.
+  - Use option `--severity` to change severity of enabled rules. Default is `suggestion`.
+  - Use option `--dry-run` to show the result without changing any file.
+- [CLI] Add command `symbol remove` to remove declarations of symbols, for example `symbol remove --unused` ([PR](https://github.com/dotnet/roslynator/pull/1988))
+  - At least one of options `--unused`, `--symbol-kind`, `--visibility`, `--with-attribute` and `--without-attribute` is required.
+  - Use option `--dry-run` to list symbols without changing files.
+  - It replaces option `--remove` of command `symbol find`. The option is still supported but it is no longer listed in help.
+- Add analyzer "Compared type does not implement IComparable" ([RCS1269](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1269)) ([PR](https://github.com/dotnet/roslynator/pull/1957) by @farisbasha)
+- Add analyzer "Call 'IsKind' instead of comparing 'Kind'" ([RCS9012](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS9012)) ([PR](https://github.com/dotnet/roslynator/pull/1820))
+- [CLI] Add members of extension blocks (C# 14) to the output of commands `list-symbols` and `generate-doc` ([PR](https://github.com/dotnet/roslynator/pull/1961))
+- [CLI] Display a warning when a project is not loaded properly, for example when it does not exist or its SDK is not found ([PR](https://github.com/dotnet/roslynator/pull/1959))
+- [CLI] Display a warning when NuGet packages of a project are not restored ([PR](https://github.com/dotnet/roslynator/pull/1959))
+
+### Breaking
+
+- [CLI] Command `generate-doc` no longer deletes the output directory ([PR](https://github.com/dotnet/roslynator/pull/1943))
+  - The command fails if the output directory is not empty.
+  - Delete the content of the directory before running the command or use option `--no-delete` to keep existing files.
+
+### Changed
+
+- [CLI] Rename commands `find-symbol`, `list-symbols` and `rename-symbol` to `symbol find`, `symbol list` and `symbol rename` ([PR](https://github.com/dotnet/roslynator/pull/1984))
+  - The original names are still supported.
+- [CLI] Command `analyze` with option `--output` writes an empty report when no diagnostics are found, in all formats (`xml`, `gitlab`, `sarif`) ([PR](https://github.com/dotnet/roslynator/pull/1948))
+  - Previously, no file was written and an existing file kept the diagnostics from an earlier run.
+  - The file is still not written when a project or solution fails to load and no diagnostics are found.
+- Analyzer [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) no longer suggests replacing `list.Select(...).ToList()` with `list.ConvertAll(...)` ([PR](https://github.com/dotnet/roslynator/pull/1925))
+  - The replacement brings no benefit on modern .NET.
+  - Other suggestions of [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) are not affected.
+- [CLI] Clarify versions in the help header and in the diagnostic output ([PR](https://github.com/dotnet/roslynator/pull/1908))
+  - The help header says that the tool uses the given version of Roslyn.
+  - The diagnostic output labels the version of the tool as "Roslynator Command Line Tool Version" instead of "Roslynator Version".
+- [CLI] Hide option `--culture` of command `format` from help ([PR](https://github.com/dotnet/roslynator/pull/1987))
+  - The option has no effect. It is still accepted.
+
+### Removed
+
+- [CLI] Remove obsolete command `migrate` ([PR](https://github.com/dotnet/roslynator/pull/1987))
+  - The command only migrated configuration to version 3.0 of the analyzers.
+- [CLI] Remove obsolete option `--end-of-line` (command `format`) ([PR](https://github.com/dotnet/roslynator/pull/1987))
+  - The option had no effect.
+
+### Fixed
+
+- Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not introduce conflicting local variable names ([PR](https://github.com/dotnet/roslynator/pull/1895) by @Cohenjikan)
+- Fix code fix for [RCS1260](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1260) to add trailing comma to the correct place when the last element ends with a nested initializer, collection expression, `switch` expression or property pattern ([PR](https://github.com/dotnet/roslynator/pull/1904))
+- Fix analyzer ROS0003 to report every enabled analyzer whose required option is not set ([PR](https://github.com/dotnet/roslynator/pull/1906))
+  - Previously, some analyzers were not reported when more required options were missing at once.
+  - [RCS0020](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0020), [RCS0021](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0021), [RCS0058](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0058), [RCS0059](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0059), [RCS0060](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0060), [RCS0061](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0061), [RCS1260](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1260) and [RCS1264](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1264) were never reported.
+- Fix analyzer [RCS1102](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1102) to not report a class that contains only nested types if any of them is a non-static class or a struct ([PR](https://github.com/dotnet/roslynator/pull/1909))
+- Fix analyzer [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to not report a long line of text with an interpolation inside a multi-line raw or verbatim interpolated string ([PR](https://github.com/dotnet/roslynator/pull/1910))
+- Fix analyzer [RCS0056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0056) to not report a long single-line raw string literal that is already on its own line ([PR](https://github.com/dotnet/roslynator/pull/1910))
+- Fix analyzer [RCS1155](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1155) to not report string comparison in an expression tree, e.g. in a LINQ query over `IQueryable<T>` ([PR](https://github.com/dotnet/roslynator/pull/1911))
+- Fix analyzer [RCS1256](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1256) to not report null checks in methods that override a base method or implement an interface member ([PR](https://github.com/dotnet/roslynator/pull/1912))
+- Fix analyzer [RCS1139](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1139) to not report a partial declaration when its summary is provided by another part ([PR](https://github.com/dotnet/roslynator/pull/1913))
+- Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not throw in a `switch` section and to not remove comments next to braces when inverting recursively ([PR](https://github.com/dotnet/roslynator/pull/1915))
+- Fix code fix for [RCS0058](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0058) to not remove comments and directives at the end of the file (when `roslynator_new_line_at_end_of_file = false`) ([PR](https://github.com/dotnet/roslynator/pull/1918))
+- Fix analyzer [RCS1207](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1207) to not suggest converting method group to anonymous function when subscribing to or unsubscribing from an event ([PR](https://github.com/dotnet/roslynator/pull/1919))
+  - An event handler converted to an anonymous function could not be unsubscribed.
+- Fix code fix for [RCS1210](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1210) to not generate `Task?.CompletedTask` when nullable reference types are enabled ([PR](https://github.com/dotnet/roslynator/pull/1920))
+- Fix code fix for [RCS1264](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1264) to not fail when `var (a, b)` deconstructs a type other than a tuple, e.g. `foreach (var (key, value) in dictionary)` ([PR](https://github.com/dotnet/roslynator/pull/1921))
+- Fix inversion of floating point comparison, e.g. `x > 1` is inverted to `!(x > 1)` instead of `x <= 1` because the result is different when `x` is `NaN` ([PR](https://github.com/dotnet/roslynator/pull/1922))
+  - This applies to code fixes for [RCS1049](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1049), [RCS1073](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1073), [RCS1104](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1104), [RCS1208](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1208), [RCS1218](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1218) and [RCS1236](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1236) and to refactorings that invert a condition, e.g. [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189).
+- Fix analyzer [RCS1268](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1268) to not report comparison when the result could change ([PR](https://github.com/dotnet/roslynator/pull/1923))
+  - Unsigned integers are reported only for `==`, nullable types are not reported for `==`.
+  - Floating point types and types with user-defined operator `-` or user-defined conversion to a number are not reported.
+- Fix "Fix All" for [RCS1032](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1032) to not produce invalid code when redundant parentheses are nested, e.g. `!(a.Equals((!b)))` ([PR](https://github.com/dotnet/roslynator/pull/1924))
+- Fix analyzers [RCS1014](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1014) and [RCS1250](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1250) to not suggest replacing a collection expression with explicit creation when `roslynator_use_collection_expression = true`, unless the creation type style is `explicit` ([PR](https://github.com/dotnet/roslynator/pull/1926))
+- Fix analyzer [RCS1250](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1250) to not report collection expression that cannot be converted to object creation (e.g. target type is an interface or the expression contains a spread element) ([PR](https://github.com/dotnet/roslynator/pull/1927))
+- Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) to not produce invalid code when the last statement is followed by a comment ([PR](https://github.com/dotnet/roslynator/pull/1929))
+- Fix refactoring [RR0189](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0189) (when `if` is followed only by a jump statement) and analyzer [RCS1061](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1061) to not introduce a local variable that conflicts with a variable in another `switch` section ([PR](https://github.com/dotnet/roslynator/pull/1930))
+- Fix analyzer [RCS1077](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1077) to not suggest swapping `OrderBy`/`OrderByDescending` with `Where` whose predicate uses the element's index, e.g. `items.OrderBy(x => x).Where((x, i) => i > 0)` ([PR](https://github.com/dotnet/roslynator/pull/1931))
+- Fix analyzer [RCS1190](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1190) to not join raw string literals ([PR](https://github.com/dotnet/roslynator/pull/1932))
+  - The code fix produced code that does not compile.
+- Fix analyzer [RCS1231](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1231) to not report a parameter that is assigned only in some code paths (e.g. inside `if` or a loop) or passed by `ref` ([PR](https://github.com/dotnet/roslynator/pull/1933))
+- Fix analyzer [RCS1174](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1174) and refactoring [RR0209](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0209) to not remove `async` from a method that contains `await foreach` or `await using` ([PR](https://github.com/dotnet/roslynator/pull/1935))
+- Fix analyzers [RCS1013](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1013), [RCS1020](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1020), [RCS1139](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1139), [RCS1141](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1141), [RCS1142](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1142), [RCS1226](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1226), [RCS1228](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1228), [RCS1232](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1232), [RCS1243](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1243), [RCS1253](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1253) and [RCS1263](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1263) to not report the same diagnostic twice in a documentation comment of a type with a primary constructor ([PR](https://github.com/dotnet/roslynator/pull/1936))
+  - This also fixes 'Fix All' for [RCS1228](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1228) and [RCS1263](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1263), which failed in that case
+- Fix code fix for [RCS1084](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1084) to not generate invalid cast such as `(int??)` and to not change the value when the other branch is `default` ([PR](https://github.com/dotnet/roslynator/pull/1937))
+- [CLI] Fix command `format` to save changes when it is run on a solution ([PR](https://github.com/dotnet/roslynator/pull/1938))
+  - A file that is included in more than one project (or target framework) is formatted and counted once
+- Fix analyzer [RCS1056](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1056) to not throw when an alias refers to a tuple, array or pointer (C# 12) ([PR](https://github.com/dotnet/roslynator/pull/1939))
+- Fix code fix for [RCS1124](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1124) to not throw when the type of the variable contains an anonymous type ([PR](https://github.com/dotnet/roslynator/pull/1940))
+- Fix analyzer [RCS1211](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1211) to not report `else` in top-level statements where the code fix throws an exception ([PR](https://github.com/dotnet/roslynator/pull/1941))
+- Fix code fix for [RCS1257](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1257) to not throw for zero value, e.g. `(RegexOptions)0`, and to not change the value of the expression (wrong field, missing parentheses) ([PR](https://github.com/dotnet/roslynator/pull/1942))
+- [CLI] Fix command `generate-doc` to not delete the generated root file ([PR](https://github.com/dotnet/roslynator/pull/1943))
+- [CLI] Fix command `generate-doc` to not generate documentation of types excluded with `--include` or `--exclude` ([PR](https://github.com/dotnet/roslynator/pull/1943))
+- [CLI] Fix command `generate-doc` to not list excluded types, namespaces that contain only excluded types and members from excluded files ([PR](https://github.com/dotnet/roslynator/pull/1943))
+- Fix analyzer [RCS1112](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1112) to not combine `Where` calls whose predicate uses an index ([PR](https://github.com/dotnet/roslynator/pull/1944))
+- Fix analyzer [RCS1174](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1174) and refactoring [RR0209](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0209) to not remove `async` from a method that contains `using` declaration in a nested block ([PR](https://github.com/dotnet/roslynator/pull/1945))
+- [CLI] Fix `analyze` command to write `gitlab` and `sarif` reports without a byte order mark ([PR](https://github.com/dotnet/roslynator/pull/1946))
+- [CLI] Fix `--include` and `--exclude` in command `rename-symbol` to be relative to the directory of the project or solution ([PR](https://github.com/dotnet/roslynator/pull/1947))
+- [CLI] Fix command `fix` to not format or add file banner to files excluded with `--include` or `--exclude` ([PR](https://github.com/dotnet/roslynator/pull/1947))
+- [CLI] Fix GitLab report of command `analyze` to contain relative paths even if no file filter is used ([PR](https://github.com/dotnet/roslynator/pull/1949))
+  - If multiple projects or solutions are analyzed, paths are relative to their common directory.
+  - Fingerprints of existing issues may change once because they contain the path.
+- [CLI] Fix commands `find-symbol`, `list-symbols` and `generate-doc` to not fail when the code contains an extension block (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1950))
+- [CLI] Fix help text of `--ignore-compiler-diagnostics` (command `analyze`) and `--file-banner` (command `fix`) ([PR](https://github.com/dotnet/roslynator/pull/1951))
+- [CLI] Fix supported .NET SDK versions in the NuGet readme ([PR](https://github.com/dotnet/roslynator/pull/1951))
+- [CLI] Fix examples in the documentation of command `rename-symbol` ([PR](https://github.com/dotnet/roslynator/pull/1951))
+  - Use `--new-name-from` and `--match-from` when the value is a path to a file.
+  - Fix quoting in the example with lambda parameters so it works in bash and zsh.
+- [CLI] Fix command `spellcheck` to not read escape sequence in string literal as part of a word ([PR](https://github.com/dotnet/roslynator/pull/1952))
+- [CLI] Display only a message instead of a stack trace when an error is caused by invalid input, such as a path that does not exist ([PR](https://github.com/dotnet/roslynator/pull/1953))
+  - The stack trace is still displayed with `--verbosity diagnostic`.
+- [CLI] Create missing directory for a file specified with option `--output` (commands `analyze` and `list-symbols`) ([PR](https://github.com/dotnet/roslynator/pull/1953))
+- [CLI] Fix command `find-symbol` to not ignore option `--remove` when the path is a project ([PR](https://github.com/dotnet/roslynator/pull/1954))
+- [CLI] Fix `--include` and `--exclude` to not exclude every file outside the directory of the project or solution; such a file can be matched with a pattern that starts with `**` or `../` ([PR](https://github.com/dotnet/roslynator/pull/1956))
+- [CLI] Fix commands `analyze`, `format`, `generate-doc`, `list-symbols`, `lloc`, `loc` and `rename-symbol` to skip projects in an unsupported language (F#) instead of failing with an exception ([PR](https://github.com/dotnet/roslynator/pull/1960))
+- Fix `SymbolRenamer.RenameSymbolsAsync` to skip projects in an unsupported language (F#) when renaming symbols in a solution or a list of projects ([PR](https://github.com/dotnet/roslynator/pull/1960))
+- [CLI] Fix command `list-symbols` with option `--external-assemblies` to not list methods that the compiler generates for members of extension blocks ([PR](https://github.com/dotnet/roslynator/pull/1961))
+- [CLI] Fix command `list-symbols` to not fail when a method returns a tuple and its parameter has an attribute ([PR](https://github.com/dotnet/roslynator/pull/1961))
+- [CLI] Fix command `list-symbols` with option `--wrap-list parameters` to not wrap a tuple in the return type ([PR](https://github.com/dotnet/roslynator/pull/1961))
+- [CLI] Fix command `generate-doc` with `--files-layout flat-namespaces` to not fail if a type declares an operator ([PR](https://github.com/dotnet/roslynator/pull/1962))
+- [CLI] Fix command `generate-doc` with `--files-layout flat-namespaces` to not overwrite files of generic types and explicit interface implementations ([PR](https://github.com/dotnet/roslynator/pull/1962))
+- [CLI] Fix command `generate-doc` to use valid and unique names of directories for explicitly implemented operators and generic methods ([PR](https://github.com/dotnet/roslynator/pull/1962))
+- [CLI] Fix command `generate-doc` to generate a page for the global namespace, so links to it are no longer broken ([PR](https://github.com/dotnet/roslynator/pull/1964))
+- [CLI] Fix command `find-symbol --remove` ([PR](https://github.com/dotnet/roslynator/pull/1965))
+  - It no longer fails or removes unrelated code when both a type and its members are found
+  - It no longer removes a type when only its primary constructor is found
+  - It no longer removes a top-level statement
+- [CLI] Fix command `find-symbol --unused` to not report class `Program` with top-level statements ([PR](https://github.com/dotnet/roslynator/pull/1965))
+- [CLI] Fix GitLab and SARIF reports of command `analyze` to contain the message of a diagnostic instead of the title of a rule ([PR](https://github.com/dotnet/roslynator/pull/1967))
+  - Compiler errors had an empty text because they do not have a title.
+- [CLI] Fix command `generate-doc` to not fail if a Visual Basic project contains a module ([PR](https://github.com/dotnet/roslynator/pull/1968))
+- [CLI] Fix command `generate-doc` with `--host sphinx` to generate working links to overloads ([PR](https://github.com/dotnet/roslynator/pull/1969))
+- Fix analyzer [RCS1202](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1202) to not report access to a member declared in an extension block (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1970))
+- Fix analyzer [RCS1231](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1231) to not report a parameter that is used as a `ref` receiver of an extension block member (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1971))
+- Fix analyzer [RCS1118](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1118) to not report a local variable when a member of an extension block (C# 14) takes it by `ref` or when an extension property is assigned through it ([PR](https://github.com/dotnet/roslynator/pull/1972))
+- Fix analyzers [RCS1169](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1169) and [RCS1170](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1170) to not report a field or property that is assigned using null-conditional assignment (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1973))
+- Fix analyzer [RCS1169](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1169) to not report a field that is used as a receiver of an extension member with `ref` receiver, including members of extension blocks (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1973))
+- Fix analyzer [RCS1169](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1169) to not report a field of a value type when a property of an extension block is assigned on it (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1973))
+- Fix analyzer [RCS1132](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1132) to not report `GetHashCode` when the type also overrides `Equals(object)`, because removing it would cause CS0659 ([PR](https://github.com/dotnet/roslynator/pull/1977))
+- Fix analyzers [RCS0009](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0009), [RCS0010](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0010), [RCS0012](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0012), [RCS0013](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0013), [RCS0023](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0023), [RCS0034](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0034), [RCS0036](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0036), [RCS0063](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0063) and [RCS1055](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1055) to analyze extension blocks (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1978))
+- [CLI] Fix command `analyze` to not report compiler diagnostics suppressed by a `DiagnosticSuppressor` ([PR](https://github.com/dotnet/roslynator/pull/1980))
+- [CLI] Fix command `fix` to not fix diagnostics suppressed by a `DiagnosticSuppressor` ([PR](https://github.com/dotnet/roslynator/pull/1981))
+- [CLI] Fix commands `analyze` and `fix` to not ignore a `DiagnosticSuppressor` when option `--supported-diagnostics` or `--ignored-diagnostics` is used ([PR](https://github.com/dotnet/roslynator/pull/1981))
+- Fix analyzers [RCS1163](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1163), [RCS1164](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1164) and [RCS1213](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1213) to analyze members of extension blocks (C# 14) ([PR](https://github.com/dotnet/roslynator/pull/1982))
+- Fix analyzer [RCS1250](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1250) to not suggest replacing `new ImmutableArray<T>()` with `[]`, which changes an uninitialized array to an empty one ([PR](https://github.com/dotnet/roslynator/pull/1985))
+  - The same applies to any other struct with `CollectionBuilderAttribute`.
+- [CLI] Fix command `generate-doc` to not ignore option `--include-system-namespace` ([PR](https://github.com/dotnet/roslynator/pull/1987))
+- Fix refactoring [RR0034](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0034) to preserve the order of operations when expanding a compound assignment ([PR](https://github.com/dotnet/roslynator/pull/1990) by @ZainnQureshii)
+- Fix analyzer [RCS1146](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1146) to not report null comparisons that call an overloaded operator (except the generated operators of a record class) or a user-defined conversion, or that have a `dynamic` operand ([PR](https://github.com/dotnet/roslynator/pull/1992) by @ZainnQureshii)
+- Fix analyzers [RCS1084](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1084), [RCS1128](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1128), [RCS1180](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1180) and [RCS1206](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1206) to not report null comparisons that call an overloaded operator (except the generated operators of a record class) or a user-defined conversion, or that have a `dynamic` operand ([PR](https://github.com/dotnet/roslynator/pull/1998))
+- Fix analyzer [RCS0054](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS0054) to not report a call chain on the same line as the end of a multi-line string literal ([PR](https://github.com/dotnet/roslynator/pull/1999))
+- Fix analyzer [RCS1171](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1171) crash (AD0001) when the field is `dynamic` or a pointer ([PR](https://github.com/dotnet/roslynator/pull/2000))
+- Fix analyzers [RCS1073](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1073), [RCS1103](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1103) and [RCS1173](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1173) and refactoring [RR0165](https://josefpihrt.github.io/docs/roslynator/refactorings/RR0165) to not replace null comparisons that call an overloaded operator (except the generated operators of a record class) or a user-defined conversion, or that have a `dynamic` operand ([PR](https://github.com/dotnet/roslynator/pull/2001))
+- Fix analyzer [RCS1249](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1249) to also report null-forgiving operator on an expression that is known to be not null, e.g. `typeof(C).Assembly!` ([PR](https://github.com/dotnet/roslynator/pull/1993) by @MattFromRVA)
+- Fix analyzer [RCS1249](https://josefpihrt.github.io/docs/roslynator/analyzers/RCS1249) to not report an argument that may be null if the return value is annotated with `[return: NotNullIfNotNull]`, e.g. `Path.GetFileName(path!).Length` ([PR](https://github.com/dotnet/roslynator/pull/1993) by @MattFromRVA)
+
 ## [5.1.1] - 2026-12-26
 
 ### Added
