@@ -207,6 +207,12 @@ namespace Roslynator
             defaultValuePlaceholder: "true|false", 
             description:             "Enable code analysis to detect Unity-specific code");
 
+        public static readonly ConfigOptionDescriptor UnusedParameter_IgnoreUnderscorePrefix = new(
+            key:                     ConfigOptionKeys.UnusedParameter_IgnoreUnderscorePrefix, 
+            defaultValue:            "false", 
+            defaultValuePlaceholder: "true|false", 
+            description:             "Do not report unused parameter whose name starts with underscore");
+
         public static readonly ConfigOptionDescriptor UseAnonymousFunctionOrMethodGroup = new(
             key:                     ConfigOptionKeys.UseAnonymousFunctionOrMethodGroup, 
             defaultValue:            null, 

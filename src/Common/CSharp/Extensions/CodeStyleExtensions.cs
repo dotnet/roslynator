@@ -606,4 +606,9 @@ internal static class CodeStyleExtensions
     {
         return ConfigOptions.TryGetValueAsBool(configOptions, ConfigOptions.NullConditionalOperator_AvoidNegativeBooleanComparison, out bool value) && value;
     }
+
+    public static bool IgnoreUnusedParameterWithUnderscorePrefix(this AnalyzerConfigOptions configOptions)
+    {
+        return ConfigOptions.TryGetValueAsBool(configOptions, ConfigOptions.UnusedParameter_IgnoreUnderscorePrefix, out bool value) && value;
+    }
 }

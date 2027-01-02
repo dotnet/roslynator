@@ -239,6 +239,12 @@
         <ValuePlaceholder>true|false</ValuePlaceholder>
         <Description>Do not suggest to use null-conditional operator when result would be `... != true/false`</Description>
     </Option>
+  <Option Id="UnusedParameter_IgnoreUnderscorePrefix">
+    <Key>unused_parameter.ignore_underscore_prefix</Key>
+    <DefaultValue>false</DefaultValue>
+    <ValuePlaceholder>true|false</ValuePlaceholder>
+    <Description>Do not report unused parameter whose name starts with underscore</Description>
+  </Option>
   <!--
   <Option Id="">
     <Key></Key>

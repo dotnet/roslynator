@@ -1,5 +1,6 @@
 ﻿// Copyright (c) .NET Foundation and Contributors. Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -423,7 +424,8 @@ public sealed class UnusedParameterAnalyzer : BaseDiagnosticAnalyzer
             {
                 DiagnosticHelpers.ReportDiagnostic(context, DiagnosticRules.UnusedThisParameter, parameter, parameter.Identifier.ValueText);
             }
-            else
+            else if (!parameter.Identifier.ValueText.StartsWith("_", StringComparison.Ordinal)
+                || !context.GetConfigOptions().IgnoreUnusedParameterWithUnderscorePrefix())
             {
                 DiagnosticHelpers.ReportDiagnostic(context, DiagnosticRules.UnusedParameter, parameter, parameter.Identifier.ValueText);
             }
