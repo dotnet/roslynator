@@ -39,6 +39,7 @@ namespace Roslynator
         public const string TabLength                                              = "roslynator_tab_length";
         public const string TrailingCommaStyle                                     = "roslynator_trailing_comma_style";
         public const string UnityCodeAnalysisEnabled                               = "roslynator_unity_code_analysis.enabled";
+        public const string UnusedParameter_IgnoreUnderscorePrefix                 = "roslynator_unused_parameter.ignore_underscore_prefix";
         public const string UseAnonymousFunctionOrMethodGroup                      = "roslynator_use_anonymous_function_or_method_group";
         public const string UseBlockBodyWhenDeclarationSpansOverMultipleLines      = "roslynator_use_block_body_when_declaration_spans_over_multiple_lines";
         public const string UseBlockBodyWhenExpressionSpansOverMultipleLines       = "roslynator_use_block_body_when_expression_spans_over_multiple_lines";

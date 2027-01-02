@@ -134,6 +134,10 @@ roslynator_analyzers.enabled_by_default = true|false
 #roslynator_unity_code_analysis.enabled = true|false
 # Applicable to: rcs1169, rcs1213
 
+#roslynator_unused_parameter.ignore_underscore_prefix = true|false
+# Default: false
+# Applicable to: rcs1163
+
 #roslynator_use_anonymous_function_or_method_group = anonymous_function|method_group
 # Applicable to: rcs1207
 
@@ -632,6 +636,7 @@ roslynator_analyzers.enabled_by_default = true|false
 
 # Unused parameter
 #dotnet_diagnostic.rcs1163.severity = suggestion
+# Options: roslynator_unused_parameter.ignore_underscore_prefix
 
 # Unused type parameter
 #dotnet_diagnostic.rcs1164.severity = suggestion

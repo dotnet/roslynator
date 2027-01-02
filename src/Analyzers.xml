@@ -5101,6 +5101,9 @@ public delegate void FooEventHandler(object sender, FooEventArgs args);]]></Befo
 }]]></Before>
       </Sample>
     </Samples>
+    <ConfigOptions>
+      <Option Key="unused_parameter.ignore_underscore_prefix" />
+    </ConfigOptions>
     <Remarks>This analyzer does not provide a code fix. Use built-in "Change signature.." dialog to remove a parameter.
 
 Unused parameter is not reported when its name consists of underscore(s).</Remarks>

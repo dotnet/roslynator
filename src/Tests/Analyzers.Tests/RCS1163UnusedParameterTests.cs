@@ -273,6 +273,78 @@ class C
  ");
     }
 
+    [Theory, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedParameter)]
+    [InlineData(null)]
+    [InlineData(false)]
+    public async Task Test_UnderscorePrefix_OptionDisabled(bool? value)
+    {
+        await VerifyDiagnosticAsync("""
+using System;
+
+class C
+{
+    C([|object _p|])
+    {
+    }
+
+    void M([|object _p|])
+    {
+        void LF([|object _p2|])
+        {
+        }
+
+        Action<string> a1 = [|_x|] => LF(null);
+        Action<string, string> a2 = ([|_x|], [|_y|]) => LF(null);
+    }
+}
+""", options: (value is not null)
+            ? Options.AddConfigOption(ConfigOptionKeys.UnusedParameter_IgnoreUnderscorePrefix, value.Value)
+            : null);
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedParameter)]
+    public async Task TestNoDiagnostic_UnderscorePrefix_OptionEnabled()
+    {
+        await VerifyNoDiagnosticAsync("""
+using System;
+
+class C
+{
+    C(object _p)
+    {
+    }
+
+    object this[int _i] => null;
+
+    public static C operator +(C _x, C _y) => null;
+
+    void M(object _p, object __p, object _1p)
+    {
+        void LF(object _p2)
+        {
+        }
+
+        Action<string> a1 = _x => LF(null);
+        Action<string, string> a2 = (_x, _y) => LF(null);
+        Action<string> a3 = delegate (string _x) { LF(null); };
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.UnusedParameter_IgnoreUnderscorePrefix, true));
+    }
+
+    [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedParameter)]
+    public async Task Test_NoUnderscorePrefix_OptionEnabled()
+    {
+        await VerifyDiagnosticAsync("""
+class C
+{
+    void M([|object p|], [|object p_|], object _p)
+    {
+    }
+}
+""", options: Options.AddConfigOption(ConfigOptionKeys.UnusedParameter_IgnoreUnderscorePrefix, true));
+    }
+
 #if ROSLYN_5_0
     [Fact, Trait(Traits.Analyzer, DiagnosticIdentifiers.UnusedParameter)]
     public async Task Test_ExtensionBlock()
