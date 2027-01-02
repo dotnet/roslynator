@@ -25,6 +25,36 @@ class C
     }
 
     [Theory, Trait(Traits.Refactoring, RefactoringIdentifiers.ExpandCoalesceExpression)]
+    [InlineData("(int a, int b)?", "(int c, int d)")]
+    [InlineData("(int a, (int b, int c) d)?", "(int a, (int e, int f) d)")]
+    [InlineData("List<object>", "List<dynamic>")]
+    [InlineData("A", "B")]
+    public async Task TestNoRefactoring_ConditionalExpressionHasDifferentType(string leftType, string rightType)
+    {
+        await VerifyNoRefactoringAsync($$"""
+using System.Collections.Generic;
+
+class C
+{
+    void M({{leftType}} left, {{rightType}} right)
+    {
+        var result = left [||]?? right;
+    }
+}
+
+class A
+{
+    public static implicit operator B(A value) => new();
+}
+
+class B
+{
+    public static implicit operator A(B value) => new();
+}
+""", equivalenceKey: EquivalenceKey.Create(RefactoringId));
+    }
+
+    [Theory, Trait(Traits.Refactoring, RefactoringIdentifiers.ExpandCoalesceExpression)]
     [InlineData("int", "30")]
     [InlineData("long", "4_000_000_000L")]
     [InlineData("var", "30")]
