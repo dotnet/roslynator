@@ -42,7 +42,7 @@ internal static class BinaryExpressionRefactoring
         if (context.IsRefactoringEnabled(RefactoringDescriptors.ExpandCoalesceExpression)
             && operatorToken.Span.Contains(context.Span))
         {
-            ExpandCoalesceExpressionRefactoring.ComputeRefactoring(context, binaryExpression);
+            await ExpandCoalesceExpressionRefactoring.ComputeRefactoringAsync(context, binaryExpression).ConfigureAwait(false);
         }
 
         if (context.IsAnyRefactoringEnabled(
